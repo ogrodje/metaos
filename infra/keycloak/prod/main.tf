@@ -47,7 +47,7 @@ module "realm" {
   discord_client_secret = var.discord_client_secret
 
   # Ogrodje's mail server, as iva@ogrodje.si (OG-61), with STARTTLS, as Hetzner blocks 25 and 465. Server, port and
-  # address are secretspec.toml's KEYCLOAK_SMTP_*, so they change in 1Password, not here
+  # address are secretspec.toml's KEYCLOAK_SMTP_*, so they change there (`secretspec set`), not here
   smtp = {
     host                  = var.smtp_host
     port                  = var.smtp_port
@@ -61,7 +61,7 @@ module "realm" {
   smtp_password = var.smtp_password
 }
 
-# Elysium's bridge's (infra/keycloak/realm/elysium.tf), into 1Password once:
+# Elysium's bridge's (infra/keycloak/realm/elysium.tf), into the secrets once:
 # `just keycloak output prod -raw elysium_client_secret | secretspec set ELYSIUM_METAOS_CLIENT_SECRET --from-file -`
 output "elysium_client_secret" {
   value     = module.realm.elysium_client_secret

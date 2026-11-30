@@ -78,28 +78,22 @@ first goes in a pull request of its own.
 
 ### CI's secrets
 
-CI loads what it needs from 1Password (`.github/actions/secrets`, a secretspec scope) with a service account's token,
-`OP_SERVICE_ACCOUNT_TOKEN`, which is **an environment's, never the repository's**: a repository's secret is every
-workflow's, on every branch, so a branch anyone with Write pushes (`elysium-og` too) could have read all of a vault
-with a workflow, or Terraform, of its own. An environment's is only its jobs', after its rules:
+CI loads what it needs from Google's Secret Manager (`.github/actions/secrets`, a secretspec scope), as a service
+account, through Workload Identity Federation: GitHub's token for the job, exchanged for the account's, with no key
+anywhere. Only the jobs of **an environment, never any of the repository's**, may (`gcp/secrets.tf`, by the subject
+GitHub gives them): a branch anyone with Write pushes (`elysium-og` too) could otherwise read secrets with a workflow,
+or Terraform, of its own. An environment's jobs run only after its rules:
 
-| Environment | Its token | Who may use it |
-|---|---|---|
-| `production` | "MetaOS CI", Ogrodje-Prod, read only | jobs on `master` only (its branch policy): the deploy, the images, `terraform.yml`'s applies |
-| `review` | the same | any branch, once a reviewer approves the job: pull requests' plans, a branch's images |
-| `elysium` | "Elysium CI", vault Elysium only, read only | once a reviewer approves: `elysium-factory.yml`, plans and applies (`elysium/README.md`, CI) |
+| Environment | As | Reads | Who may use it |
+|---|---|---|---|
+| `production` | `metaos-ci-secrets` | scopes `registry`, `terraform` | jobs on `master` only (its branch policy): the deploy, the images, `terraform.yml`'s applies |
+| `review` | the same | the same | any branch, once a reviewer approves the job: pull requests' plans, a branch's images |
+| `elysium` | `elysium-terraform-ci` | scope `elysium` | once a reviewer approves: `elysium-factory.yml`, plans and applies (`elysium/README.md`, CI) |
 
 A job picks `production` on `master` and `review` elsewhere (`${{ github.ref == 'refs/heads/master' && 'production' ||
-'review' }}`), so a pull request's job that has a secret waits for a person, who looks at the change first. Changing a
-token is `gh secret set OP_SERVICE_ACCOUNT_TOKEN --env <environment> --repo ogrodje/metaos`.
-
-The service account is rate-limited by 1Password: all of the account's service accounts share 1,000 requests a day,
-the devboxes' and the laptop's too (CLAUDE.md), and a load of a scope is ~9 of them, with the vaults named by their IDs
-(secretspec.toml). So a run that has many jobs asks it once: `deploy.yml`'s `secrets` job
-loads the scope with `share: true`, which puts it in an artifact encrypted with the environment's token (the repository
-is public, so its artifacts are too), and the images' and the deploy's jobs open it (`.github/actions/secrets-unpack`).
-That job's environment is theirs, so on a branch, where it's `review`, the approval is asked for twice: for it, then for
-the jobs after it. The artifact lasts a day: re-running a run's jobs after that, re-run the whole run.
+'review' }}`), so a pull request's job that has a secret waits for a person, who looks at the change first. A secret CI
+needs is in its scope in `secretspec.toml`, which `just infra gcp apply` then grants it. Each job loads its own: Secret
+Manager's quota is 90,000 reads a minute. GitHub holds no secret of CI's.
 
 ## The first time
 

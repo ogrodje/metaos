@@ -4,7 +4,7 @@
 # bridge gets (linear-bridge.tf). Idempotent: run it again after one changes, and what reads it restarts. After
 # `just infra elysium/factory apply`, which makes the namespace.
 #
-# From the environment: secretspec.toml's secrets, from 1Password, which the devenv shell has (or
+# From the environment: secretspec.toml's secrets, from Secret Manager, which the devenv shell has (or
 # `secretspec run -P default -- infra/elysium/factory/set_secrets.sh`). Into the cluster `just elysium-kubeconfig`
 # wrote the kubeconfig of (ELYSIUM_KUBECONFIG, by default ~/.kube/elysium).
 #   PROD_ANTHROPIC_API_KEY         a key of the Anthropic workspace the factory spends in, with its spend limit

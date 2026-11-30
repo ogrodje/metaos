@@ -89,7 +89,7 @@ if [[ $SCOPE == *youtube* ]]; then
   jq -r '.items[] | "  \(.snippet.title)  \(.snippet.customUrl // "")  id=\(.id)  videos=\(.statistics.videoCount)"' <<<"$CHANNELS"
   echo
   echo "If that isn't Ogrodje's, remove the app at https://myaccount.google.com/connections and re-run."
-  echo "In secretspec's vault (Ogrodje-Prod; then k8s/set_secrets.sh), or in .envrc to try it locally:"
+  echo "In secretspec.toml's secrets (secretspec set $VARIABLE; then k8s/set_secrets.sh), or in .envrc to try it locally:"
   echo "  export $VARIABLE='$REFRESH_TOKEN'"
   echo "And the channel's ID, so MetaOS refuses a token for any other (k8s/base/deployment-metaos.yaml, or .envrc):"
   echo "  export METAOS_YOUTUBE_CHANNEL_ID='$(jq -r '.items[0].id' <<<"$CHANNELS")'"

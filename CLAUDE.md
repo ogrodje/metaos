@@ -7,17 +7,20 @@ MetaOS was designed for scaling, optimising and helping grow the [Ogrodje] organ
 ## Development && Infrastructure notes
 
 - This project uses Nix and devenv for dependency isolation and reproducability.
-- **Secrets are in 1Password, declared in [`secretspec.toml`](secretspec.toml).** Its names, never their values:
-  vault `Ogrodje-Prod` has what production (`k8s/set_secrets.sh`), CI and Terraform need, `Ogrodje-Dev` what only the
-  local setup does. devenv.nix's `enterShell` loads them as the shell starts, at runtime, so they never reach Nix's
-  evaluation or `/nix/store`. `.envrc` (not committed) keeps only what isn't secret, e.g. bucket names and URLs; where
-  these notes say a secret is "in `.envrc`", it's in secretspec.toml now. A new secret: declare it there, in the vault
-  its users can read, then `secretspec set NAME`.
-  **1Password allows the account's service accounts 1,000 requests a day, all of them together** (`op service-account
-  ratelimit`): CI's, Elysium CI's, nuc8's and the laptop's (`.envrc`'s). So secretspec.toml names the vaults by ID
-  (an item is 1 request then, not 3), and the shell keeps what it read for 12 hours, shared by the machine's
-  shells (`$XDG_RUNTIME_DIR`, else `$TMPDIR`); after `secretspec set`, `METAOS_SECRETS_REFRESH=1 direnv reload`. Anything
-  new that reads 1Password counts against the same 1,000: read once and keep it, never per job or per shell.
+- **Secrets are in Google's Secret Manager, declared in [`secretspec.toml`](secretspec.toml)** (until 2026-12 they were
+  in 1Password, whose service accounts shared 1,000 requests a day). Its names, never their values, which are in
+  project `ogrodje-metaos`: [`infra/gcp/secrets.tf`](infra/gcp/secrets.tf) makes a secret there for each one in
+  secretspec.toml, in `europe-west3`, and says who reads which, by secretspec.toml's scopes: operators all of them and
+  they write, developers and agents (nuc8, Elysium's Canvases) scope `dev`, CI its scopes from its environments only
+  (Workload Identity, no key). Who's an operator or a developer is the secret `METAOS_TEAM`, never this public
+  repository. You sign in once with `just secrets-login` (gcloud's application default credentials); an agents' machine
+  has a key of `metaos-agent-secrets` (`just secrets-key`) in `METAOS_SECRETS_CREDENTIALS`, and `METAOS_SECRETS_SCOPE=dev`.
+  devenv.nix's `enterShell` loads them as the shell starts, at runtime, so they never reach Nix's evaluation or
+  `/nix/store`, and keeps them for 12 hours, shared by the machine's shells (`$XDG_RUNTIME_DIR`, else `$TMPDIR`); after
+  `secretspec set`, `METAOS_SECRETS_REFRESH=1 direnv reload`. `.envrc` (not committed) keeps only what isn't secret,
+  e.g. bucket names and URLs; where these notes say a secret is "in `.envrc`" or "in 1Password", it's in secretspec.toml
+  now. A new secret: declare it there (in the scope of whoever else reads it), `just infra gcp apply`, then
+  `secretspec set NAME`.
 - The project is written in Kotlin and uses Spring Boot at its core.
 - Services and infrastructure is deployed via Kubernetes
 - **MCP tools and the Usage page stay in sync.** Whenever an MCP tool (`@McpTool`) is added, renamed, removed or

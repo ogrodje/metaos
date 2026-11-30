@@ -5,7 +5,7 @@
 # MCP server signed in as them); in the team's, service identities only. Each browser adds the ones it may open as
 # backends, and switches between them.
 #
-# Who's who is FACTORY_USERS, from 1Password, never in this public repository: {"<name>": {"email": "<email>", "github":
+# Who's who is FACTORY_USERS, a secret (secretspec.toml), never in this public repository: {"<name>": {"email": "<email>", "github":
 # "<login>"}, ...}: their Linear and Access email and their GitHub login, whose requests the bridge runs in their Canvas.
 # A name is a Canvas' and its address' (lowercase letters and digits). Adding someone: their entry, then
 # `just infra elysium/factory apply` and `just canvas-settings`.

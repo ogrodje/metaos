@@ -6,7 +6,7 @@
 # it is: so a ConfigMap of it and Node's own image, nothing to build.
 #
 # Its secrets: the Canvases' session keys and whose each is (Terraform's, below), and Linear's app's client secret and
-# webhook signing secret (set_secrets.sh, from 1Password).
+# webhook signing secret (set_secrets.sh, from secretspec.toml's secrets).
 
 locals {
   linear_bridge_labels = { "app.kubernetes.io/name" = "linear-bridge" }

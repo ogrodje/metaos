@@ -2,7 +2,7 @@
 # Elysium's Canvas (infra/elysium/factory/canvas): OpenHands' Agent Canvas with what MetaOS' development takes, as
 # devenv.nix has it, so its agents build, check and run MetaOS as a developer does: JDK 25 (Gradle runs through its
 # wrapper), yarn 4 (fe/'s yarn.lock is Berry's) on the image's Node 24, just, psql, ffmpeg, terraform and tflint,
-# kubectl, helm and kustomize. Not devenv's 1Password, secretspec or gcloud: an agent has no account to use them with.
+# kubectl, helm and kustomize. Not devenv's secretspec or gcloud: an agent has no account to use them with (yet: infra/gcp/secrets.tf's agents' key).
 #
 # Built and pushed to the Vultr registry (ams.vultrcr.com/ogrodje) by CI, .github/workflows/elysium.yml, when this file
 # changes; `just canvas-image` says its tag, which goes into infra/elysium/factory's canvas_image.
