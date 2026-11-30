@@ -176,7 +176,6 @@ const rules = [
   .rows {
     padding: 0;
     list-style: none;
-    border-bottom: 1px solid var(--rule);
 
     li {
       display: grid;
