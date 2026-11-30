@@ -132,6 +132,13 @@ const pages: RouteRecordRaw[] = [
     meta: { title: 'pages.privacy' },
     component: () => import('../views/PrivacyView.vue'),
   },
+  // Vision and strategy, linked from the footer: its copy is Slovenian under /en too
+  {
+    path: '/vizija',
+    name: 'vision',
+    meta: { title: 'pages.vision' },
+    component: () => import('../views/VisionView.vue'),
+  },
   // Anything else: there's no such page, which says where to go instead
   {
     path: '/:path(.*)*',

@@ -132,7 +132,8 @@
     "privacy": "Zasebnost",
     "skip": "Na vsebino",
     "unconfirmed": "Vaše prijave ni bilo mogoče potrditi, ker storitev za prijavo ni odgovorila, zato vidite, kar vidijo vsi.",
-    "usage": "Uporaba API-ja in MCP"
+    "usage": "Uporaba API-ja in MCP",
+    "vision": "Vizija in strategija"
   },
   "attention": {
     "guestNotConfirmed": "Gost ni potrjen",
@@ -945,6 +946,7 @@
     "session": "Snemanje",
     "transcriptions": "Prepisi",
     "usage": "Uporaba API-ja in MCP",
+    "vision": "Vizija in strategija",
     "youtube": "YouTube"
   },
   "people": {
@@ -1631,6 +1633,9 @@
       "mcp": "Za asistente AI: Claude Code, Claude, Codex, ChatGPT",
       "tools": "{n} orodje | {n} orodji | {n} orodja | {n} orodij"
     }
+  },
+  "vision": {
+    "description": "Vizija, poslanstvo in temelji Ogrodja ter pravila neodvisnosti, ki veljajo za vsako podporo."
   },
   "youtube": {
     "cancel": "Prekliči pošiljanje",
