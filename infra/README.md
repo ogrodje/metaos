@@ -93,7 +93,9 @@ A job picks `production` on `master` and `review` elsewhere (`${{ github.ref == 
 'review' }}`), so a pull request's job that has a secret waits for a person, who looks at the change first. Changing a
 token is `gh secret set OP_SERVICE_ACCOUNT_TOKEN --env <environment> --repo ogrodje/metaos`.
 
-The service account is rate-limited by 1Password, so a run that has many jobs asks it once: `deploy.yml`'s `secrets` job
+The service account is rate-limited by 1Password: all of the account's service accounts share 1,000 requests a day,
+the devboxes' and the laptop's too (CLAUDE.md), and a load of a scope is ~9 of them, with the vaults named by their IDs
+(secretspec.toml). So a run that has many jobs asks it once: `deploy.yml`'s `secrets` job
 loads the scope with `share: true`, which puts it in an artifact encrypted with the environment's token (the repository
 is public, so its artifacts are too), and the images' and the deploy's jobs open it (`.github/actions/secrets-unpack`).
 That job's environment is theirs, so on a branch, where it's `review`, the approval is asked for twice: for it, then for
