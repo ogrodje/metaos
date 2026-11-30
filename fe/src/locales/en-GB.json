@@ -132,7 +132,8 @@
     "privacy": "Privacy",
     "skip": "Skip to content",
     "unconfirmed": "Couldn't confirm your sign-in, as the sign-in service didn't answer, so you see what everyone sees.",
-    "usage": "API and MCP usage"
+    "usage": "API and MCP usage",
+    "vision": "Vision and strategy"
   },
   "attention": {
     "guestNotConfirmed": "Guest not confirmed",
@@ -945,6 +946,7 @@
     "session": "Recording session",
     "transcriptions": "Transcriptions",
     "usage": "API and MCP usage",
+    "vision": "Vision and strategy",
     "youtube": "YouTube"
   },
   "people": {
@@ -1631,6 +1633,9 @@
       "mcp": "For AI assistants: Claude Code, Claude, Codex, ChatGPT",
       "tools": "{n} tool | {n} tools"
     }
+  },
+  "vision": {
+    "description": "Ogrodje's vision, mission and foundations, and the independence rules that apply to every form of support."
   },
   "youtube": {
     "cancel": "Cancel upload",

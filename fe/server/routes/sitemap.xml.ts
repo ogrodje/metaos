@@ -14,7 +14,7 @@ interface Listed {
   events: { id: string }[]
 }
 
-const LISTS = ['/', '/episodes', '/people', '/dogodki', '/usage', '/zasebnost']
+const LISTS = ['/', '/episodes', '/people', '/dogodki', '/usage', '/zasebnost', '/vizija']
 
 // A page's address in each language: Slovenian's is its own, English's under /en
 const LANGUAGES = [
