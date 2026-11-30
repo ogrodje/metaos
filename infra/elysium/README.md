@@ -145,6 +145,22 @@ of the factory node's 15, and up to 6 (the team's 8) while building.
 
 `just canvas [name]` port-forwards a Canvas, e.g. when Access is down.
 
+### Memory
+
+A Canvas' agents remember what they learned, across conversations: a memory a file, on its volume, so the team's is
+everyone's who works in it (a person's Canvas would have its own). OpenHands loads user skills from
+`~/.openhands/skills/` into every new conversation, those without triggers whole, which `canvas-settings` uses:
+
+- **`agent-memory.md`**, how to read and save memories (`elysium/canvas-settings/agent-memory.md`): written again on
+  each run, so it's changed in the repository, not in the Canvas. It replaces OpenHands' own skill of that name, which
+  kept memory in a repository's AGENTS.md;
+- **`agent-memory-index.md`**, a line a memory: made once, empty, then the agents' to keep;
+- **`~/.openhands/memory/<name>.md`**, the memories, read when the index says they bear on a task.
+
+The memories aren't versioned, nor anywhere but the volume: deleting `home-canvas-0` deletes them. A new memory is in
+the next conversation, not in one already running. To see or change them, ask an agent, or `kubectl exec` into the
+Canvas (`ls ~/.openhands/memory`).
+
 ### Previews
 
 MetaOS as an agent built it, at **`https://preview-N.ogrodje.dev`**, behind Access for the team (`factory/previews.tf`,

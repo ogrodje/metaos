@@ -8,12 +8,17 @@
 //   MCP servers (Customize > MCP):  github, GitHub's hosted server as elysium-og; linear, Linear's as the app Elysium,
 //                                   with a new client-credentials token each run; metaos, MetaOS' (Ogrodje's) as
 //                                   Keycloak's service account elysium, through the bridge, which holds its token
+//   Memory (user skills, on its     agent-memory, how its agents keep what they learned (agent-memory.md, written
+//   volume, in ~/.openhands):       again each run, in place of OpenHands' own skill by that name), and its index,
+//                                   agent-memory-index, made once and then the agents'; the memories in memory/
 //
 // The same in each Canvas, the team's and everyone's own; what a person connects themselves it leaves alone. A CronJob
 // in the cluster (infra/elysium/factory/canvas_settings.tf), weekly, as Linear's token lasts 30 days, from what the
 // cluster has already (the Canvases' session keys, LiteLLM's key, the bridge's GitHub and Linear secrets), so nothing
 // leaves it; `just canvas-settings` runs it now. Idempotent. New conversations get the change; running ones keep what
-// they started with. One file, Node's own modules only, run as TypeScript by Node itself, from a ConfigMap.
+// they started with. Node's own modules only, run as TypeScript by Node itself, from a ConfigMap, with agent-memory.md.
+
+import { existsSync, readFileSync } from "node:fs";
 
 // --- Configuration ---------------------------------------------------------------------------------------------------
 
@@ -32,7 +37,29 @@ export interface Config {
   previews?: { url: string; token: string };
   /** The bridge's route to MetaOS' MCP server, which signs in as Elysium */
   metaosMcpUrl?: string;
+  /** The memory skill's text (agent-memory.md), `~/` for the Canvas' home */
+  memorySkill?: string;
 }
+
+/** The memory skill's name, OpenHands' own one's, which a user skill of the same name replaces */
+export const MEMORY_SKILL = "agent-memory";
+
+/** The index as a Canvas starts with it, before its agents add to it */
+export const MEMORY_INDEX = `# Memory: the index
+
+Every memory in ~/.openhands/memory/, a line each, under its type (the skill agent-memory says how to add one). The
+conversations keep this file; \`just canvas-settings\` only made it.
+
+## People
+
+## Feedback
+
+## Project
+
+## Reference
+`;
+
+const memorySkillFile = new URL("./agent-memory.md", import.meta.url);
 
 /** Elysium's install in Linear: the scopes of its client-credentials token (elysium/linear-bridge: LINEAR_SCOPES) */
 const LINEAR_SCOPES = "read,write,app:assignable,app:mentionable";
@@ -65,6 +92,7 @@ export function configFromEnv(env: NodeJS.ProcessEnv): Config {
     },
     previews: env.PREVIEWS_URL && env.PREVIEWS_TOKEN ? { url: env.PREVIEWS_URL, token: env.PREVIEWS_TOKEN } : undefined,
     metaosMcpUrl: env.METAOS_MCP_URL || undefined,
+    memorySkill: existsSync(memorySkillFile) ? readFileSync(memorySkillFile, "utf8") : undefined,
   };
 }
 
@@ -124,6 +152,18 @@ export class Canvas {
       throw new Error(`${this.target.name}: ${what}: HTTP ${result.status} ${JSON.stringify(result.body)}`);
     }
     return result.body;
+  }
+
+  /** A file into the Canvas' filesystem, at an absolute path, replacing what's there */
+  async upload(path: string, content: string, what: string): Promise<void> {
+    const form = new FormData();
+    form.append("file", new Blob([content], { type: "text/markdown" }), path.split("/").pop());
+    const response = await fetch(`${this.target.url}/api/file/upload?path=${encodeURIComponent(path)}`, {
+      method: "POST",
+      headers: { "X-Session-API-Key": this.target.key },
+      body: form,
+    });
+    if (!response.ok) throw new Error(`${this.target.name}: ${what}: HTTP ${response.status} ${await response.text()}`);
   }
 }
 
@@ -203,6 +243,29 @@ export async function settle(canvas: Canvas, config: Config, linear: string): Pr
     }
   }
   done.push(`MCP ${servers.map(([n]) => n).join(", ")}`);
+
+  // Memory: user skills, which every new conversation loads, both always in its context, as they have no triggers. The
+  // skill is ours and written again; the index is the agents', so only made where there's none
+  if (config.memorySkill) {
+    const home = (await canvas.ok("GET", "/file/home", "home"))?.home;
+    if (!home) throw new Error(`${canvas.target.name}: home: no home directory`);
+    const absolute = (text: string) => text.replaceAll("~/", `${home}/`);
+    const skills = `${home}/.openhands/skills`;
+    const query = (path: string) => `?path=${encodeURIComponent(path)}`;
+
+    await canvas.ok("POST", `/file/create_directory${query(`${home}/.openhands/memory`)}`, "memory's directory");
+    await canvas.upload(`${skills}/${MEMORY_SKILL}.md`, absolute(config.memorySkill), "memory skill");
+    const index = `${skills}/${MEMORY_SKILL}-index.md`;
+    const found = await canvas.call("GET", `/file/download${query(index)}`);
+    if (found.status === 404) {
+      await canvas.upload(index, absolute(MEMORY_INDEX), "memory index");
+      done.push("memory, with a new index");
+    } else if (found.status < 200 || found.status >= 300) {
+      throw new Error(`${canvas.target.name}: memory index: HTTP ${found.status} ${JSON.stringify(found.body)}`);
+    } else {
+      done.push("memory");
+    }
+  }
   return done;
 }
 

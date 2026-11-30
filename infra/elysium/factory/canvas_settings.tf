@@ -1,5 +1,6 @@
 # Every Canvas' settings that Elysium gives it (elysium/canvas-settings/settings.ts): the LLM, Elysium's identity in
-# GitHub and Linear, MetaOS' MCP server and the previews' manager, through Canvas' API. A CronJob, weekly, as Linear's
+# GitHub and Linear, MetaOS' MCP server, the previews' manager and its agents' memory (agent-memory.md, a skill on its
+# volume), through Canvas' API. A CronJob, weekly, as Linear's
 # token lasts 30 days; `just canvas-settings` runs it now (after a new Canvas, or a token changing in set_secrets.sh).
 # From what the cluster has already: the Canvases and their session keys (the bridge's CANVASES), LiteLLM's key, the
 # bridge's GitHub token and Linear client secret, the previews' token. Only the keys it needs, not the secrets whole.
@@ -14,7 +15,8 @@ resource "kubernetes_config_map_v1" "canvas_settings" {
     namespace = local.namespace
   }
   data = {
-    "settings.ts" = file("${path.module}/../../../elysium/canvas-settings/settings.ts")
+    "settings.ts"     = file("${path.module}/../../../elysium/canvas-settings/settings.ts")
+    "agent-memory.md" = file("${path.module}/../../../elysium/canvas-settings/agent-memory.md")
   }
 }
 
@@ -45,7 +47,7 @@ resource "kubernetes_cron_job_v1" "canvas_settings" {
           metadata {
             labels = local.canvas_settings_labels
             annotations = {
-              "ogrodje.si/source" = sha256(kubernetes_config_map_v1.canvas_settings.data["settings.ts"])
+              "ogrodje.si/source" = sha256(join("\n", values(kubernetes_config_map_v1.canvas_settings.data)))
             }
           }
 
