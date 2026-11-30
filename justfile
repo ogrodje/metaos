@@ -172,7 +172,8 @@ infra stack command *ARGS:
     #!/usr/bin/env bash
     set -euo pipefail
     case "{{stack}}" in
-      gcp) ;;
+      # Who reads the secrets as themselves (infra/gcp/secrets.tf)
+      gcp) export TF_VAR_team="${METAOS_TEAM:?METAOS_TEAM: secretspec set METAOS_TEAM (infra/gcp/secrets.tf)}" ;;
       newrelic) export NEW_RELIC_API_KEY="${NEW_RELIC_USER_KEY:?NEW_RELIC_USER_KEY, a User API key}" ;;
       cloudflare) : "${CLOUDFLARE_API_TOKEN:?}" ;;
       tailscale) : "${TAILSCALE_OAUTH_CLIENT_ID:?}" "${TAILSCALE_OAUTH_CLIENT_SECRET:?}" ;;
@@ -380,3 +381,18 @@ storage-key env:
     fi
     # One line, which single quotes keep as it is: the private key's newlines are \n in JSON
     echo "export $variable='$(jq -c . "$key")'"
+
+# A key for the agents' secrets service account (infra/gcp/secrets.tf), which reads secretspec.toml's scope dev only,
+# for a machine whose agents start devenv shells, on stdout:
+#   just secrets-key | ssh nuc8 'umask 077; cat > ~/.config/gcloud/metaos-agent-secrets.json'
+# and there, METAOS_SECRETS_CREDENTIALS=~/.config/gcloud/metaos-agent-secrets.json and METAOS_SECRETS_SCOPE=dev (devenv.nix).
+# As storage-key, each run makes another, and the older ones keep working: delete those no longer used.
+secrets-key:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    account=metaos-agent-secrets@ogrodje-metaos.iam.gserviceaccount.com
+    key=$(mktemp)
+    trap 'rm -f "$key"' EXIT
+    CLOUDSDK_CORE_PROJECT=ogrodje-metaos CLOUDSDK_BILLING_QUOTA_PROJECT=ogrodje-metaos \
+      gcloud iam service-accounts keys create "$key" --iam-account="$account" >&2
+    cat "$key"

@@ -44,6 +44,8 @@ resource "google_project_service" "used" {
     # YouTube Data API v3, for Ogrodje's channel as the bot (YouTube.kt): 10,000 units a day, which an upload takes
     # the most of
     "youtube.googleapis.com",
+    # Secret Manager, which has secretspec.toml's secrets (secrets.tf)
+    "secretmanager.googleapis.com",
   ])
 
   service            = each.value
