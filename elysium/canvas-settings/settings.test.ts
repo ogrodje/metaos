@@ -4,20 +4,54 @@ import { createServer } from "node:http";
 import type { IncomingMessage, Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { describe, it } from "node:test";
-import { run } from "./settings.ts";
+import { configFromEnv, MEMORY_INDEX, run } from "./settings.ts";
 import type { Config } from "./settings.ts";
+
+/** What configFromEnv requires, so it reads agent-memory.md as the CronJob does */
+const fullEnv = {
+  CANVASES: "[]",
+  LITELLM_MASTER_KEY: "k",
+  GITHUB_TOKEN: "t",
+  LINEAR_CLIENT_ID: "i",
+  LINEAR_CLIENT_SECRET: "s",
+};
+
+const SKILL = "/home/openhands/.openhands/skills/agent-memory.md";
+const INDEX = "/home/openhands/.openhands/skills/agent-memory-index.md";
 
 type Call = { method: string; path: string; key?: string; body: any };
 
-/** A Canvas that knows no MCP servers yet and has no active agent profile, unless told otherwise */
-async function fakeCanvas(state: { mcp: Set<string>; active?: string; failSecrets?: boolean; secretsGone?: boolean }) {
+/**
+ * A Canvas that knows no MCP servers yet, has no active agent profile and no files, unless told otherwise. `files` is
+ * its filesystem: what's there, and what uploads write (each multipart body whole)
+ */
+async function fakeCanvas(state: {
+  mcp: Set<string>;
+  active?: string;
+  failSecrets?: boolean;
+  secretsGone?: boolean;
+  files?: Map<string, string>;
+}) {
   const calls: Call[] = [];
+  const files = state.files ?? new Map<string, string>();
   const server = createServer(async (request: IncomingMessage, response) => {
     let text = "";
     for await (const chunk of request) text += chunk;
-    const call = { method: request.method!, path: request.url!, key: request.headers["x-session-api-key"] as string, body: text ? JSON.parse(text) : null };
+    const json = String(request.headers["content-type"] ?? "").includes("json");
+    const call = { method: request.method!, path: request.url!, key: request.headers["x-session-api-key"] as string, body: text && json ? JSON.parse(text) : text || null };
     calls.push(call);
     const reply = (status: number, body: unknown = {}) => response.writeHead(status, { "Content-Type": "application/json" }).end(JSON.stringify(body));
+    const url = new URL(call.path, "http://canvas");
+    const file = url.searchParams.get("path");
+    if (call.method === "GET" && url.pathname === "/api/file/home") return reply(200, { home: "/home/openhands", favorites: [] });
+    if (call.method === "POST" && url.pathname === "/api/file/create_directory") return reply(200, { success: true });
+    if (call.method === "POST" && url.pathname === "/api/file/upload") {
+      files.set(file!, text);
+      return reply(200, { file_size: text.length });
+    }
+    if (call.method === "GET" && url.pathname === "/api/file/download") {
+      return files.has(file!) ? response.writeHead(200).end(files.get(file!)) : reply(404, { detail: "File not found" });
+    }
     const mcp = call.path.match(/^\/api\/settings\/mcp\/(\w+)$/);
     if (call.method === "GET" && call.path === "/api/settings") return reply(200, { active_agent_profile_id: state.active ?? null });
     if (call.method === "GET" && call.path === "/api/agent-profiles") return reply(200, { profiles: [] });
@@ -32,7 +66,7 @@ async function fakeCanvas(state: { mcp: Set<string>; active?: string; failSecret
     return reply(200);
   });
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
-  return { calls, server, url: `http://127.0.0.1:${(server.address() as AddressInfo).port}` };
+  return { calls, files, server, url: `http://127.0.0.1:${(server.address() as AddressInfo).port}` };
 }
 
 async function fakeLinear() {
@@ -57,6 +91,7 @@ function configFor(canvases: { name: string; url: string }[], linearUrl: string,
     linear: { clientId: "lin-id", clientSecret: linearSecret, tokenUrl: linearUrl, mcpUrl: "https://mcp.linear.app/mcp" },
     previews: { url: "http://manager.previews:8080", token: "pv-token" },
     metaosMcpUrl: "http://linear-bridge:8080/mcp/metaos",
+    memorySkill: configFromEnv(fullEnv).memorySkill,
   };
 }
 
@@ -118,6 +153,52 @@ describe("a Canvas' settings", () => {
       assert.ok(!paths.some((p) => p.includes("agent-profiles")));
       assert.ok(!paths.some((p) => p.startsWith("POST /api/settings/mcp/")));
       assert.equal(paths.filter((p) => p.startsWith("PATCH /api/settings/mcp/")).length, 3);
+    } finally {
+      close(linear.server, canvas.server);
+    }
+  });
+
+  it("memory: the skill, with the Canvas' own paths, its directory, and an index where there was none", async () => {
+    const linear = await fakeLinear();
+    const canvas = await fakeCanvas({ mcp: new Set() });
+    try {
+      assert.equal(await run(configFor([{ name: "team", url: canvas.url }], linear.url)), true);
+      const paths = canvas.calls.map((c) => `${c.method} ${decodeURIComponent(c.path)}`);
+      assert.ok(paths.includes("POST /api/file/create_directory?path=/home/openhands/.openhands/memory"));
+
+      const skill = canvas.files.get(SKILL)!;
+      assert.match(skill, /^# Memory$/m);
+      assert.match(skill, /\/home\/openhands\/\.openhands\/memory\/<name>\.md/);
+      assert.doesNotMatch(skill, /~\//);
+      assert.ok(canvas.files.get(INDEX)!.includes(MEMORY_INDEX.split("\n")[0]));
+      assert.doesNotMatch(canvas.files.get(INDEX)!, /~\//);
+    } finally {
+      close(linear.server, canvas.server);
+    }
+  });
+
+  it("memory again: the skill written anew, the index the agents keep left as it is", async () => {
+    const linear = await fakeLinear();
+    const files = new Map([[SKILL, "an older skill"], [INDEX, "the agents' index"]]);
+    const canvas = await fakeCanvas({ mcp: new Set(), files });
+    try {
+      assert.equal(await run(configFor([{ name: "team", url: canvas.url }], linear.url)), true);
+      assert.match(files.get(SKILL)!, /^# Memory$/m);
+      assert.equal(files.get(INDEX), "the agents' index");
+      const uploads = canvas.calls.filter((c) => c.path.startsWith("/api/file/upload")).map((c) => decodeURIComponent(c.path));
+      assert.deepEqual(uploads, [`/api/file/upload?path=${SKILL}`]);
+    } finally {
+      close(linear.server, canvas.server);
+    }
+  });
+
+  it("without the skill's file, no memory at all", async () => {
+    const linear = await fakeLinear();
+    const canvas = await fakeCanvas({ mcp: new Set() });
+    try {
+      const config = { ...configFor([{ name: "team", url: canvas.url }], linear.url), memorySkill: undefined };
+      assert.equal(await run(config), true);
+      assert.ok(!canvas.calls.some((c) => c.path.startsWith("/api/file/")));
     } finally {
       close(linear.server, canvas.server);
     }
