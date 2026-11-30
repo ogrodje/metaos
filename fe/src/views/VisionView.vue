@@ -11,10 +11,10 @@ const { t, locale } = useLocale()
 usePageMeta(() => ({ description: t('vision.description') }))
 
 const foundations = [
-  { title: 'Zabavno in vzdržno.', text: 'Sproščeno ob mikrofonu in v mejah tega, kar ekipa zmore ob službah in družinah.' },
+  { title: 'Zabavno in vzdržno.', text: 'Sproščeno ob mikrofonu in v mejah tega, kar ekipa zmore ob službah, študiju in družinah.' },
   { title: 'Strokovnjaki za strokovnjake in skupaj z njimi.', text: 'Voditelji, gostje in občinstvo so ljudje iz stroke.' },
-  { title: 'Kvaliteta.', text: 'Temeljito in globoko, brez poenostavljanja. Raje manj epizod kot slabše.' },
-  { title: 'Build to last.', text: 'Neodvisnost, arhiv, lastna platforma MetaOS in odločitve za več let.' },
+  { title: 'Kvaliteta.', text: 'Temeljito in globoko, brez poenostavljanja.' },
+  { title: 'Build to last.', text: 'Neodvisnost in odločitve za več let.' },
 ]
 
 const rules = [
@@ -22,7 +22,6 @@ const rules = [
   'Gostovanja ni mogoče kupiti. Človek iz podjetja podpornika je gost samo po uredniški presoji.',
   'Podpora je vedno javno označena.',
   'Podatkov o članih ne prodajamo in ne delimo.',
-  'Noben podpornik naj ne prinese več kot četrtine prihodkov.',
   'Podporo lahko zavrnemo.',
 ]
 </script>
