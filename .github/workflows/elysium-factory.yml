@@ -85,6 +85,10 @@ jobs:
           {
             echo "CLOUDFLARE_API_TOKEN=$ELYSIUM_CI_CLOUDFLARE_API_TOKEN"
             echo "GITHUB_TOKEN=$ELYSIUM_TERRAFORM_GITHUB_TOKEN"
+            # The Vultr provider wants a key even with nothing to read: main.tf reads the cluster from Vultr only
+            # without var.kubernetes, which CI has, and Vultr's API doesn't let CI's runners in anyway. So one that's
+            # no key, which the provider takes without calling Vultr
+            echo "VULTR_API_KEY=not-used-in-ci"
           } >> "$GITHUB_ENV"
           # Values over several lines (FACTORY_USERS' JSON, maybe; the cluster's): a delimiter, as GitHub has it for those
           delimiter="EOF_$(openssl rand -hex 8)"
