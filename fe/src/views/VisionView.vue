@@ -14,7 +14,7 @@ const foundations = [
   { title: 'Zabavno in vzdržno.', text: 'Sproščeno ob mikrofonu in v mejah tega, kar ekipa zmore ob službah, študiju in družinah.' },
   { title: 'Strokovnjaki za strokovnjake in skupaj z njimi.', text: 'Voditelji, gostje in občinstvo so ljudje iz stroke.' },
   { title: 'Kvaliteta.', text: 'Temeljito in globoko, brez poenostavljanja.' },
-  { title: 'Build to last.', text: 'Neodvisnost in odločitve za več let.' },
+  { title: 'Gradimo, da ostane.', text: 'Neodvisnost in odločitve za več let.' },
 ]
 
 const rules = [
