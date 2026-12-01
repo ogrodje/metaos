@@ -887,7 +887,7 @@ to the end through restarts and deploys, retrying what failed.
   (`k8s/set_secrets.sh`). Its `schema` init container (`temporalio/admin-tools`, the same version) sets their schemas up
   the first time and updates them after an upgrade, before every start; the Job `temporal-namespace` makes namespace
   `default` (two weeks' retention). MetaOS's two pods are its workers (`TEMPORAL_ADDRESS=temporal:7233`). Nothing signs
-  in to Temporal, so a NetworkPolicy lets only `metaos-prod`'s pods reach its frontend, and Prometheus its metrics
+  in to Temporal, so a NetworkPolicy lets only the pods labelled `metaos.ogrodje.si/temporal-client` (MetaOS, the gateway, the scrapers, the UI, the namespace Job) reach its frontend, and Prometheus its metrics
   (ServiceMonitor); its UI (`temporalio/ui`) is on the tailnet only, https://metaos-temporal.folk-decibel.ts.net.
   Upgrades go one minor version at a time, server and admin-tools together (k8s/README.md).
 - What an activity changes is in the audit log as whoever asked for the workflow, through client `metaos-workflows`
@@ -1243,7 +1243,7 @@ some users or a share of them, without a deploy. The flags are [Unleash]'s, its 
   Unleash's frontend SDK (`unleash-proxy-client`), which asks the front-end's own `/flags` (`server/routes/flags`,
   `server/unleash.ts`), which asks Unleash's frontend API with `NUXT_UNLEASH_TOKEN` (unleash-secret's `frontend_token`;
   compose's `default:development.metaos-dev-frontend`): so the browser never gets a token, and Unleash isn't reachable
-  from the internet. The server renders a page with the flags as they are for someone not signed in, which the page
+  from the internet; a NetworkPolicy lets only MetaOS, metaos-web, Prometheus and the tailnet's proxy reach it. The server renders a page with the flags as they are for someone not signed in, which the page
   comes with and the browser starts from, so it hydrates as rendered; then it asks for whoever's signed in (`userId`,
   and a context field `team`, `true` or `false`) every 30 s. A page that's kept (Cloudflare) has the flags it
   was rendered with until it's rendered again, a minute or so.

@@ -2,6 +2,7 @@ package si.ogrodje.metaos
 
 import io.temporal.client.WorkflowClient
 import io.temporal.client.WorkflowFailedException
+import io.temporal.client.WorkflowOptions
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -490,6 +491,25 @@ class YouTubeTest @Autowired constructor(
         assertEquals(listOf(done.videoId), mcp.listYouTubeVideos("S10E13", null, null, null, null, null).map { it.videoId })
         val over = assertFailsWith<IllegalArgumentException> { mcp.cancelYouTubeUpload(sending.id) }
         assertEquals("The upload of S10E13.mp4 is cancelled already", over.message)
+    }
+
+    @Test
+    fun `never sends again an upload that has ended`() {
+        val episode = episodes.saveAndFlush(Episode(title = "Končana", code = "S10E20"))
+        val video = file(episode, MediaKind.FULL_VIDEO, "S10E20.mp4")
+        signedInAs("ana")
+        val started = mcp.uploadYouTubeVideo("S10E20", null, null, null, null, "NONE", null)
+        await(video)
+        val chunks = fake.chunks.get()
+
+        // Its workflow run again, as a replay or a stray start would: it finds the upload ended, and sends nothing
+        val again = client.newWorkflowStub(
+            YouTubeUploadWorkflow::class.java,
+            WorkflowOptions.newBuilder().setTaskQueue(WORKFLOWS_QUEUE).setWorkflowId(YouTubeUploadWorkflow.workflowId(checkNotNull(video.id))).build(),
+        )
+        assertFailsWith<WorkflowFailedException> { again.upload(YouTubeUploadRequest(started.id, 10)) }
+        assertEquals(chunks, fake.chunks.get())
+        assertEquals(YouTubeUploadStatus.DONE, mcp.getYouTubeUpload(started.id).status)
     }
 
     @Test

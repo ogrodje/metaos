@@ -331,6 +331,8 @@ class YouTubeUploadActivitiesImpl(
     override fun sendVideo(uploadId: UUID): String {
         val context = Activity.getExecutionContext()
         val job = job(uploadId)
+        // Only its own workflow sends it, and only while it's on: one that ended, or a stray or replayed workflow, sends nothing
+        require(job.status.on && job.workflowId == context.info.workflowId) { "The upload of ${job.mediaName} isn't this workflow's to send" }
         val file = requireNotNull(media.findByIdOrNull(job.mediaId)) { "${job.mediaName} was removed from its episode" }
         val size = requireNotNull(storage.file(file.path)) { "${file.name} isn't in MetaOS's bucket" }.size
         val episode = episodes.findByIdOrNull(job.episodeId)

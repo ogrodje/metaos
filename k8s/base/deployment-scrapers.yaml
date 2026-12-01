@@ -12,7 +12,7 @@ spec:
   replicas: 1
   selector: { matchLabels: { app: scrapers } }
   template:
-    metadata: { labels: { app: scrapers } }
+    metadata: { labels: { app: scrapers, metaos.ogrodje.si/temporal-client: "true" } }
     spec:
       terminationGracePeriodSeconds: 30
       # Nothing in it talks to the Kubernetes API
@@ -31,7 +31,7 @@ spec:
           ports:
             - { containerPort: 8091, name: http }
           env:
-            # Temporal's frontend, which any pod of metaos-prod may reach (deployment-temporal.yaml's NetworkPolicy)
+            # Temporal's frontend, which the pods labelled temporal-client may reach (deployment-temporal.yaml's NetworkPolicy)
             - name: TEMPORAL_ADDRESS
               value: "temporal:7233"
             # Playwright's browser server in the container beside it, in the pod only
