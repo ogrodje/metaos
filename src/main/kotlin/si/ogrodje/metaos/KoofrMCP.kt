@@ -33,12 +33,23 @@ fun koofrPath(path: String?): String {
     return "/" + parts.joinToString("/")
 }
 
-/** A place by ID or name - only folders shared with the bot, not its own Koofr space */
-fun Koofr.sharedPlace(ref: String): KoofrPlace {
-    val places = places()
-    return places.firstOrNull { it.id == ref } ?: places.firstOrNull { it.name.equals(ref.trim(), ignoreCase = true) }
-        ?: throw IllegalArgumentException("$ref isn't a folder shared with the bot; there's ${places.joinToString { it.name }.ifEmpty { "none" }}")
+/** Of the places, those whose ID is in a comma-separated list (KOOFR_PLACES, DROPBOX_PLACES); all while it's empty - also for Dropbox's */
+fun <T> List<T>.inPlaces(ids: String, id: (T) -> String): List<T> {
+    val allowed = ids.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+    return if (allowed.isEmpty()) this else filter { id(it) in allowed }
 }
+
+/** A place by ID, else by its name, which has to be one place's, as anyone can share a folder named like ours - also for Dropbox's */
+fun <T> List<T>.placeFor(ref: String, id: (T) -> String, name: (T) -> String): T {
+    firstOrNull { id(it) == ref }?.let { return it }
+    val named = filter { name(it).equals(ref.trim(), ignoreCase = true) }
+    require(named.size < 2) { "More than one folder shared with the bot is called $ref, use an ID: ${named.joinToString { "${name(it)} (${id(it)})" }}" }
+    return named.singleOrNull()
+        ?: throw IllegalArgumentException("$ref isn't a folder shared with the bot; there's ${joinToString { name(it) }.ifEmpty { "none" }}")
+}
+
+/** A place by ID or name - only folders shared with the bot, not its own Koofr space */
+fun Koofr.sharedPlace(ref: String): KoofrPlace = places().placeFor(ref, { it.id }, { it.name })
 
 /** A file or folder moved through MetaOS, so that what's linked to it can follow (KoofrFoldersMCP) */
 data class KoofrMoved(val fromPlace: String, val fromPath: String, val toPlace: String, val toPath: String)

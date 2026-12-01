@@ -99,6 +99,8 @@ private fun join(folder: String, name: String) = folder.trimEnd('/') + "/" + nam
 class KoofrStorage(
     @Value("\${metaos.koofr.email}") email: String,
     @Value("\${metaos.koofr.app-password}") appPassword: String,
+    // Only these mounts (IDs, comma-separated) are places, as anyone can share a folder with the bot; all while empty
+    @Value("\${metaos.koofr.places:}") private val onlyPlaces: String = "",
 ) : Koofr {
 
     private val api = Api("https://app.koofr.net/api/v2", HttpBasicAuthenticator(email, appPassword), TimeoutClient())
@@ -116,7 +118,7 @@ class KoofrStorage(
 
     // Mounts of type "import" are the folders other users share with the bot
     override fun places(): List<KoofrPlace> = call {
-        api.mounts().get().mounts.filter { it.type == "import" }.map { mount ->
+        api.mounts().get().mounts.filter { it.type == "import" }.inPlaces(onlyPlaces) { it.id }.map { mount ->
             KoofrPlace(
                 id = mount.id, name = mount.name,
                 owner = mount.owner?.let { it.email ?: it.name },
@@ -144,7 +146,8 @@ class KoofrStorage(
             this.mountId = place
         }
         return call {
-            api.search().query(query).hits.orEmpty().map { hit ->
+            // With no place it searches every mount, those that aren't places too
+            api.search().query(query).hits.orEmpty().inPlaces(onlyPlaces) { it.mountId }.map { hit ->
                 KoofrFile(hit.mountId, hit.path, hit.name, hit.type == Files.File.TYPE_DIR, hit.size, millis(hit.modified), hit.contentType)
             }
         }
