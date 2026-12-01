@@ -181,6 +181,19 @@ resource "kubernetes_network_policy_v1" "litellm" {
       }
     }
 
+    # The Canvases' voice input, through the tunnel (access.tf: /v1/audio/transcriptions on a Canvas' address)
+    ingress {
+      from {
+        pod_selector {
+          match_labels = local.cloudflared_labels
+        }
+      }
+      ports {
+        protocol = "TCP"
+        port     = "4000"
+      }
+    }
+
     # The providers' APIs, over HTTPS
     egress {
       to {
@@ -197,7 +210,8 @@ resource "kubernetes_network_policy_v1" "litellm" {
   }
 }
 
-# cloudflared: Cloudflare's edge, on 7844 (QUIC, or HTTP/2 over TCP) and 443 (its API), and Canvas
+# cloudflared: Cloudflare's edge, on 7844 (QUIC, or HTTP/2 over TCP) and 443 (its API), Canvas, and LiteLLM for the
+# Canvases' voice input
 resource "kubernetes_network_policy_v1" "cloudflared" {
   metadata {
     name      = "cloudflared"
@@ -240,6 +254,18 @@ resource "kubernetes_network_policy_v1" "cloudflared" {
       ports {
         protocol = "TCP"
         port     = "8000"
+      }
+    }
+
+    egress {
+      to {
+        pod_selector {
+          match_labels = local.litellm_labels
+        }
+      }
+      ports {
+        protocol = "TCP"
+        port     = "4000"
       }
     }
 

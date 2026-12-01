@@ -2,7 +2,9 @@
 # has ogrodje.dev (Oto's own), not ogrodje.si's, and with that account's token, ELYSIUM_CLOUDFLARE_API_TOKEN
 # (secretspec.toml), which the justfile hands the provider:
 #
-#   agent.ogrodje.dev, agent-<name>.ogrodje.dev  the Canvases (canvas.tf), each behind Cloudflare Access for its people
+#   agent.ogrodje.dev, agent-<name>.ogrodje.dev  the Canvases (canvas.tf), each behind Cloudflare Access for its people;
+#                                                /v1/audio/transcriptions on them LiteLLM (litellm.tf), for the voice
+#                                                input the browser sends there itself, the same Access in front of it
 #   preview-N.ogrodje.dev                        the previews' slots (previews.tf), behind Access for the team
 #   hooks.ogrodje.dev/linear/webhook, /github/webhook
 #                                                the bridge (linear-bridge.tf), for Linear's and GitHub's signed
@@ -38,18 +40,25 @@ resource "cloudflare_zero_trust_tunnel_cloudflared_config" "factory" {
 
   config = {
     ingress = concat(
-      # Each Canvas, only with Access' token for its own application
-      [for name in local.canvas_names : {
-        hostname = module.canvas[name].hostname
-        service  = module.canvas[name].service_url
-        origin_request = {
-          access = {
-            required  = true
-            team_name = local.access_team
-            aud_tag   = [module.canvas[name].access_aud]
+      # Each Canvas, only with Access' token for its own application: its voice input to LiteLLM (an OpenAI-compatible
+      # transcription endpoint, which Canvas' browser side calls itself, so on the Canvas' own origin), the rest to it
+      flatten([for name in local.canvas_names : [
+        for route in [
+          { path = "^/v1/audio/transcriptions$", service = "http://${kubernetes_service_v1.litellm.metadata[0].name}.${local.namespace}.svc.cluster.local:4000" },
+          { path = null, service = module.canvas[name].service_url },
+          ] : {
+          hostname = module.canvas[name].hostname
+          path     = route.path
+          service  = route.service
+          origin_request = {
+            access = {
+              required  = true
+              team_name = local.access_team
+              aud_tag   = [module.canvas[name].access_aud]
+            }
           }
         }
-      }],
+      ]]),
       # The previews' slots (previews.tf)
       local.preview_ingress,
       [

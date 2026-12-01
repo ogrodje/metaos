@@ -247,6 +247,14 @@ Delegating a Linear issue to Elysium, or mentioning it in a comment, starts an a
 LiteLLM is the only thing that holds the providers' keys; Canvas has LiteLLM's key. Without a database it has no
 budgets of its own yet, so the spend limits are the providers', on the workspace and the project the keys are of.
 
+Voice input, the microphone in a Canvas' chat, is the browser's own speech recognition unless the browser is given an
+OpenAI-compatible transcription endpoint, which it then sends the recording to itself. Ours is ElevenLabs' Speech to
+Text (Scribe), through LiteLLM (`elevenlabs/*`, with `PROD_ELEVENLABS_API_KEY`, a key for Speech to Text only), at the
+Canvas' own address, so behind its Access (`/v1/audio/transcriptions`, `factory/access.tf`). Each person, once a
+browser, in the Canvas' Settings → Application → Voice input: the endpoint `https://agent.ogrodje.dev/v1` (or their own
+Canvas'), the model `elevenlabs/scribe_v2`, and LiteLLM's key, which `just litellm-key` copies to the clipboard. The
+browser keeps them, not the Canvas.
+
 What the factory's pods may reach (`factory/network.tf`): Canvas the internet and LiteLLM, LiteLLM the internet on
 443, both the cluster's DNS; neither the rest of the cluster, the VPC, the tailnet's addresses nor Vultr's metadata
 service.

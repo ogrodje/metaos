@@ -9,6 +9,7 @@
 # wrote the kubeconfig of (ELYSIUM_KUBECONFIG, by default ~/.kube/elysium).
 #   PROD_ANTHROPIC_API_KEY         a key of the Anthropic workspace the factory spends in, with its spend limit
 #   PROD_OPENAI_API_KEY            optional, a key of the OpenAI project the factory spends in, with its budget
+#   PROD_ELEVENLABS_API_KEY        optional, an ElevenLabs key for Speech to Text only: the Canvases' voice input
 #   ELYSIUM_LINEAR_CLIENT_SECRET   the Linear app Elysium's client secret: the bridge's tokens
 #   ELYSIUM_LINEAR_WEBHOOK_SECRET  its webhook's signing secret: what the bridge checks Linear's deliveries with
 #   ELYSIUM_GITHUB_TOKEN           elysium-og's token: the bridge's 👀 and answers on pull requests
@@ -29,6 +30,7 @@ NS=factory
 kubectl create secret generic llm-providers -n "$NS" \
   --from-literal=ANTHROPIC_API_KEY="$PROD_ANTHROPIC_API_KEY" \
   --from-literal=OPENAI_API_KEY="${PROD_OPENAI_API_KEY:-}" \
+  --from-literal=ELEVENLABS_API_KEY="${PROD_ELEVENLABS_API_KEY:-}" \
   --dry-run=client -o yaml | kubectl apply -f -
 
 kubectl create secret generic linear-bridge-linear -n "$NS" \

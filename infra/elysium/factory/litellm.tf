@@ -1,7 +1,9 @@
 # LiteLLM, as a proxy only: the one place the providers' keys are (secret llm-providers, set_secrets.sh), so an agent,
 # which can read everything in its own pod, has LiteLLM's key at most, never Anthropic's or OpenAI's. Every Claude and
 # OpenAI model by its own name, `anthropic/<model>` and `openai/<model>`; Agent Canvas asks for them as
-# `litellm_proxy/anthropic/<model>`.
+# `litellm_proxy/anthropic/<model>`. And ElevenLabs' speech to text, `elevenlabs/<model>` (e.g. scribe_v2), as OpenAI's
+# /v1/audio/transcriptions: the Canvases' voice input, which the browser sends to its Canvas' own address, and the
+# tunnel on to here (access.tf).
 #
 # No database yet, so no virtual keys or budgets of LiteLLM's own: the spend limits are the providers', on the keys'
 # workspace (Anthropic) and project (OpenAI). With Postgres on the cluster (elysium/platform), LiteLLM gets a database,
@@ -44,6 +46,10 @@ resource "kubernetes_config_map_v1" "litellm" {
         {
           model_name     = "openai/*"
           litellm_params = { model = "openai/*", api_key = "os.environ/OPENAI_API_KEY" }
+        },
+        {
+          model_name     = "elevenlabs/*"
+          litellm_params = { model = "elevenlabs/*", api_key = "os.environ/ELEVENLABS_API_KEY" }
         },
       ]
       litellm_settings = {
