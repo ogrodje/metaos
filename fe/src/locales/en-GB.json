@@ -133,7 +133,7 @@
     "skip": "Skip to content",
     "unconfirmed": "Couldn't confirm your sign-in, as the sign-in service didn't answer, so you see what everyone sees.",
     "usage": "API and MCP usage",
-    "vision": "Vision and strategy"
+    "vision": "Vision"
   },
   "attention": {
     "guestNotConfirmed": "Guest not confirmed",
