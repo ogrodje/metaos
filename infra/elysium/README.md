@@ -2,11 +2,11 @@
 
 Elysium is the Kubernetes cluster (Vultr's VKE, Amsterdam) that MetaOS moves to from ogrodje-one, and where the
 software factory runs: OpenHands' agents working on Ogrodje's code, with Claude and OpenAI models through their APIs.
-It's €120 a month, split 40/60 between the platform and the factory.
+It's about €165 a month, a little over half of it the platform's (two nodes since 2026-12-01), the rest the factory's.
 
 | Stack                   | What                                                                              | State             | Applied |
 |-------------------------|-----------------------------------------------------------------------------------|-------------------|---------|
-| [`cluster/`](cluster)   | VPC, the VKE cluster and its node pools (platform: `vhp-4c-8gb-amd`, factory: `vc2-6c-16gb`, tainted), the registry `ams.vultrcr.com/ogrodje` | `elysium/cluster` | `just infra elysium/cluster <command>`, by hand only |
+| [`cluster/`](cluster)   | VPC, the VKE cluster and its node pools (platform: two `vhp-4c-8gb-amd`, factory: `vc2-6c-16gb`, tainted), the registry `ams.vultrcr.com/ogrodje` | `elysium/cluster` | `just infra elysium/cluster <command>`, by hand only |
 | [`factory/`](factory)   | Namespace `factory`: Agent Canvas, LiteLLM, the NetworkPolicies between them      | `elysium/factory` | `just infra elysium/factory <command>`, by hand |
 | [`platform/`](platform) | What MetaOS and the other apps share. So far Postgres: the CloudNativePG operator and `pg/main-cluster`, its roles and databases (below). Still to come: ingress-nginx, Cloudflare's tunnel, the Tailscale operator, Prometheus, Sysbox | `elysium/platform` | `just infra elysium/platform <command>`, by hand only |
 
