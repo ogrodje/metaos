@@ -88,6 +88,10 @@ class OrganisationsGraphQL(
     @SchemaMapping(typeName = "Organisation")
     fun address(organisation: Organisation): String? = organisation.address.takeIf { signedIn() }
 
+    // A calendar's address may carry a secret in it
+    @SchemaMapping(typeName = "Organisation")
+    fun icalUrl(organisation: Organisation): String? = organisation.icalUrl.takeIf { signedIn() }
+
     @SchemaMapping(typeName = "Organisation")
     fun contactPerson(organisation: Organisation): Person? = organisation.contactPerson.takeIf { signedIn() }
 

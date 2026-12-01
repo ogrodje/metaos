@@ -401,7 +401,7 @@ them (OG-64): the start of its CRM. Finance is to build on them.
   [`OrganisationsGraphQL`](src/main/kotlin/si/ogrodje/metaos/OrganisationsGraphQL.kt) have the same rules, in
   `Organisations`. Public: `supporters` (name, tier, website, logo) and `Episode.supportedBy`; with an organisation's
   released episodes only. The rest is the team's: `organisations`, `organisation`, `Person.organisations`,
-  `Organisation.people`, the support dates and finance details, and every mutation (`metaos:write`).
+  `Organisation.people`, the support dates, finance details and calendar address (`icalUrl`), and every mutation (`metaos:write`).
 - V35 seeded ogrodje.si's eight, by fixed IDs, and `OrganisationLogos` gives them their logos once the public bucket
   is there, from ogrodje.si's files in `resources/organisations` (Kaldi's SVG as a PNG): only to one nobody has
   changed, as its history has none, so a logo someone took off doesn't come back (`metaos.organisations.seed-logos`,
@@ -451,7 +451,7 @@ Slovenia's tech, developer and startup events, which MetaOS gathers from the org
   Playwright's browser beside it, which works on Temporal's task queue `scrapers` (`ScraperActivities`: MetaOS has the
   same interface by the same name, so changing one is changing both). `EventsSyncWorkflow` asks them for each link of
   every organisation that gathers events (not archived, `collects_events`), at once, keeps what they found
-  (`Events.keep`: writes only what changed, nothing that ended over a year ago, `EVENTS_KEPT_FOR`; an event a
+  (`Events.keep`: writes only what changed, nothing that ended over a year ago, `EVENTS_KEPT_FOR`, a title or place cut at 300 characters and a description at 10,000; an event a
   scraper knew only the days of this time, `onlyDays`, e.g. as Tehnološki park Ljubljana's page didn't answer, keeps
   the times it has on those days, OG-75) and how each link
   went (`event_scrapes`, without an audit trigger: when, by which scraper, how many, or why it failed). A scraper whose

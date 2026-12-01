@@ -36,6 +36,14 @@ class EventsDigestTest {
         assertEquals("2026-03-31 18:00 – 20:00", digestMessages(monday, listOf(event)).single().embeds.single().fields.first().value)
     }
 
+    @Test fun `a scraped place makes no links or headings`() {
+        val event = event("2026-03-31T16:00:00Z").apply { locationAddress = "Pot 1, 1000 [x](<https://evil.test>)#" }
+        assertEquals("Pot 1, 1000 \\[x\\]\\(\\<https://evil.test\\>\\)\\#",
+            digestMessages(monday, listOf(event)).single().embeds.single().fields.last().value)
+        val line = previewMessages(monday, listOf(event)).single().content.lines().last()
+        kotlin.test.assertTrue(line.startsWith("\\[x\\]\\(\\<https://evil.test\\>\\)\\# · "), line)
+    }
+
     @Test fun `compact previews keep all events and repeat the day across message breaks`() {
         val events = (1..30).map { number ->
             event("2026-03-31T16:00:00Z").apply { locationAddress = "Večna pot 113, 1000 Ljubljana"; title = "Dogodek $number " + "x".repeat(100) }

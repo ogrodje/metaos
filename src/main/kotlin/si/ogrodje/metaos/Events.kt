@@ -314,7 +314,7 @@ class Events(
     fun keep(organisationId: UUID, found: List<FoundEvent>, now: Instant = Instant.now()): FoundCounts {
         val organisation = organisations.find(organisationId)
         val since = now.minus(EVENTS_KEPT_FOR)
-        val wanted = found.filter { (it.end ?: it.start) >= since }.distinctBy { it.externalId }
+        val wanted = found.filter { (it.end ?: it.start) >= since }.distinctBy { it.externalId }.map { capped(it) }
         if (wanted.isEmpty()) return FoundCounts(0, 0)
         val known = events.findByOrganisationAndExternalIdIn(organisation, wanted.map { it.externalId }).associateBy { it.externalId }
         var added = 0
@@ -368,6 +368,12 @@ class Events(
         return f.copy(start = event.startsAt.toInstant(), end = event.endsAt?.toInstant(),
             hasStartTime = event.hasStartTime, hasEndTime = event.hasEndTime)
     }
+
+    // A page says whatever it likes: its text is kept only up to a length, before it's compared with what's kept
+    private fun capped(f: FoundEvent) = f.copy(
+        title = f.title.take(300), description = f.description?.take(10_000), locationName = f.locationName?.take(300),
+        locationAddress = f.locationAddress?.take(300), sourceUrl = f.sourceUrl?.take(2000),
+    )
 
     private fun differs(event: Event, f: FoundEvent, description: String?) =
         event.title != f.title.trim() || event.startsAt.toInstant() != f.start || event.endsAt?.toInstant() != f.end ||
