@@ -67,7 +67,7 @@ const rules = [
             </li>
           </ol>
           <p class="note">
-            <strong>Brand povezuje ljudi in zgodbe.</strong>
+            <strong>Ogrodje povezuje ljudi in zgodbe.</strong>
             Podpornik in član ne kupita vsebine, ampak mesto v tem okviru.
           </p>
         </div>
