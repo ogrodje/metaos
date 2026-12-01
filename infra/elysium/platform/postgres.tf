@@ -104,6 +104,13 @@ resource "kubernetes_manifest" "main_cluster" {
       affinity = {
         nodeSelector = { "ogrodje.si/pool" = local.pool }
       }
+
+      # Its WAL archived, and its base backups made, by the Barman Cloud plugin, into the store (backups.tf)
+      plugins = [{
+        name          = "barman-cloud.cloudnative-pg.io"
+        isWALArchiver = true
+        parameters    = { barmanObjectName = local.backups_store }
+      }]
     }
   }
 

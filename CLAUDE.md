@@ -695,6 +695,9 @@ from the devenv shell.
 | `ogrodje-metaos-prod`       | `metaos-storage-prod` | production; deleted and replaced files are kept 30 days; Autoclass    |
 | `media.ogrodje.si`          | `metaos-storage-prod` | the same, public, at `https://media.ogrodje.si` through Cloudflare    |
 
+Beside them, `ogrodje-metaos-pg-backups` (`infra/gcp/backups.tf`) has the Postgres backups of Elysium, the Vultr cluster
+MetaOS moves to, with a service account of its own, `metaos-pg-backups` (`infra/elysium/README.md`, Backups).
+
 - All are in Frankfurt (`europe-west3`). The private ones have public access prevention: MetaOS hands out signed URLs
   instead, which it signs with the key itself: `uploadUrl` starts a resumable upload, so big files, e.g. an episode's
   artwork (Pictures) and its video and audio, go from the browser straight to the bucket, without MetaOS in between,

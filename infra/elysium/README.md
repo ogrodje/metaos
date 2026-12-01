@@ -84,11 +84,13 @@ first.
 A new app's database: a role and its databases in `postgres_roles`, its password in secretspec.toml and a line in
 `set_secrets.sh`, which is run before the apply.
 
-The first time, the operator comes before the cluster, as Terraform plans a `Cluster` only once its CRD is there, and
-the passwords between them, as the bootstrap reads `role-metaos`:
+The first time, the operators come before the cluster, as Terraform plans a `Cluster` or an `ObjectStore` only once
+its CRD is there, and the secrets between them, as the bootstrap reads `role-metaos` (with the backups' bucket and its
+key there first: `just infra gcp apply`, `just pg-backups-key`):
 
 ```bash
-just infra elysium/platform apply -target=helm_release.cnpg -target=kubernetes_namespace_v1.pg
+just infra elysium/platform apply -target=kubernetes_namespace_v1.pg -target=helm_release.cnpg \
+  -target=helm_release.cert_manager -target=helm_release.barman_cloud
 infra/elysium/platform/set_secrets.sh
 just infra elysium/platform apply
 ```
@@ -101,9 +103,47 @@ KUBECONFIG=~/.kube/elysium kubectl exec -it -n pg -c postgres \
   -- psql -U postgres
 ```
 
-Not yet: **backups**. CNPG keeps none without an object store; ogrodje-one's are SQL dumps by hand. Before MetaOS'
-data moves here, continuous backups to object storage (CNPG's Barman Cloud plugin, which takes cert-manager), for
-point-in-time recovery. Nor metrics, until Prometheus is here.
+### Backups
+
+[`platform/backups.tf`](platform/backups.tf): CNPG's Barman Cloud plugin (Helm release `barman-cloud` beside the
+operator, plugin v0.16.0, with cert-manager for the certificates they talk over) archives the WAL as it's written and
+makes a base backup every night at 02:00 UTC (`ScheduledBackup` `main-cluster-nightly`), into
+`gs://ogrodje-metaos-pg-backups/elysium`: Cloud Storage in Frankfurt (`../gcp/backups.tf`), off Vultr, so losing the
+cluster, its volumes or the Vultr account doesn't lose them too. Any moment of the last 30 days can be recovered
+(`retentionPolicy`); a file deleted, past retention or by anyone with the key, is kept 30 days more (the bucket's soft
+delete). The plugin writes with service account `metaos-pg-backups`, which may use that bucket's files and nothing
+else; its key is `ELYSIUM_PG_BACKUPS_KEY` (`just pg-backups-key`, never Terraform's), the Secret `backups-gcs`
+(`set_secrets.sh`).
+
+ogrodje-one's were SQL dumps by hand. Not yet: metrics, until Prometheus is here.
+
+**Restoring** is a new cluster, made from the store (tried on 2026-12-01: a row written after the base backup came back
+from the WAL). Beside main-cluster, by `kubectl apply` rather than Terraform, as one to look into and throw away:
+
+```yaml
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata: { name: restore-test, namespace: pg }
+spec:
+  instances: 1
+  imageName: ghcr.io/cloudnative-pg/postgresql:18.7-system-trixie   # postgres.tf's
+  storage: { size: 10Gi, storageClass: vultr-block-storage }        # deleted with it
+  affinity: { nodeSelector: { ogrodje.si/pool: platform } }
+  bootstrap:
+    recovery:
+      source: origin
+      # recoveryTarget: { targetTime: "2026-12-01 11:42:30+00" }    # a moment, else the latest
+  externalClusters:
+    - name: origin
+      plugin:
+        name: barman-cloud.cloudnative-pg.io
+        parameters: { barmanObjectName: main-cluster-backups, serverName: main-cluster }
+```
+
+It has no `plugins`, so it archives nothing, and never into main-cluster's backups. To replace main-cluster with one,
+it's postgres.tf's own cluster with that `bootstrap` (the volumes and the cluster made again), and its backups under a
+`serverName` of their own in the store's `plugins` parameters, as a recovered cluster's WAL mustn't go where the old
+one's is.
 
 ## Images: Vultr's registry
 

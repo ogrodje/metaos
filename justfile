@@ -382,6 +382,21 @@ storage-key env:
     # One line, which single quotes keep as it is: the private key's newlines are \n in JSON
     echo "export $variable='$(jq -c . "$key")'"
 
+# A key of service account metaos-pg-backups (infra/gcp/backups.tf), which Elysium's main-cluster writes its backups to
+# Cloud Storage with, into Secret Manager as ELYSIUM_PG_BACKUPS_KEY; then infra/elysium/platform/set_secrets.sh. Not
+# Terraform's, so none is in its state. As storage-key, each run makes another, and the older ones keep working: delete
+# those no longer used with `gcloud iam service-accounts keys list|delete --iam-account=...`.
+pg-backups-key:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    account=metaos-pg-backups@ogrodje-metaos.iam.gserviceaccount.com
+    key=$(mktemp)
+    trap 'rm -f "$key"' EXIT
+    CLOUDSDK_CORE_PROJECT=ogrodje-metaos CLOUDSDK_BILLING_QUOTA_PROJECT=ogrodje-metaos \
+      gcloud iam service-accounts keys create "$key" --iam-account="$account" >&2
+    jq -c . "$key" | secretspec set ELYSIUM_PG_BACKUPS_KEY --from-file - --reason "Elysium's Postgres backups (just pg-backups-key)" >/dev/null
+    echo "Key $(jq -r .private_key_id "$key") of $account is ELYSIUM_PG_BACKUPS_KEY: METAOS_SECRETS_REFRESH=1 direnv reload, then infra/elysium/platform/set_secrets.sh" >&2
+
 # Once on a machine, as yourself: gcloud's application default credentials, which secretspec reads Secret Manager with
 # (secretspec.toml). METAOS_TEAM says what you may read (infra/gcp/secrets.tf). It's Google's one such file for all your
 # projects, so its quota project stays whichever gcloud gives it: devenv's `secretspec` bills Secret Manager to
