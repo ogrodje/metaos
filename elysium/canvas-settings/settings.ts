@@ -1,7 +1,8 @@
 // Every Canvas' settings that Elysium gives it (infra/elysium/README.md, "Elysium in GitHub and Linear"), which Canvas
 // keeps, encrypted, on its volume rather than in Kubernetes: so neither Terraform nor set_secrets.sh, but its API.
 //
-//   LLM (Customize > LLM):          claude-sonnet-5-5, Claude Sonnet 5.5 through LiteLLM, with its key; the agent
+//   LLMs (Customize > LLM, and a    Claude's and OpenAI's latest (LLMS), a profile each, through LiteLLM with its key;
+//   conversation's model):          claude-sonnet-5-5 active where none is, so a person's choice stays; the agent
 //                                   profile using it
 //   Secrets (Settings > Secrets),   GITHUB_TOKEN, elysium-og's, which git and gh push, open and merge PRs with;
 //   exported to every agent:        PREVIEWS_URL/PREVIEWS_TOKEN: the previews' manager, for MetaOS' preview/preview.sh
@@ -31,7 +32,8 @@ export interface Target {
 
 export interface Config {
   canvases: Target[];
-  litellm: { url: string; key: string; model: string; profile: string };
+  /** The LLMs' profiles, and the one a Canvas starts with */
+  litellm: { url: string; key: string; profiles: Llm[]; active: string };
   github: { token: string; login: string; mcpUrl: string };
   linear: { clientId: string; clientSecret: string; tokenUrl: string; mcpUrl: string };
   previews?: { url: string; token: string };
@@ -40,6 +42,28 @@ export interface Config {
   /** The memory skill's text (agent-memory.md), `~/` for the Canvas' home */
   memorySkill?: string;
 }
+
+/** An LLM profile: its name in Canvas, and the model through LiteLLM */
+export interface Llm {
+  name: string;
+  model: string;
+}
+
+/**
+ * The LLMs every Canvas offers, each by its model's name, all through LiteLLM (infra/elysium/factory/litellm.tf, which
+ * passes every `anthropic/<model>` and `openai/<model>` on, with the factory's keys): Claude's and OpenAI's latest of
+ * each kind. A new one is a line here; LiteLLM needs nothing
+ */
+export const LLMS: Llm[] = [
+  "anthropic/claude-sonnet-5-5",
+  "anthropic/claude-fable-5-2",
+  "anthropic/claude-opus-5-5",
+  "anthropic/claude-haiku-5-5",
+  "openai/gpt-6.2-sol",
+  "openai/gpt-6.2-astra",
+  "openai/gpt-6.1-terra",
+  "openai/gpt-6-luna",
+].map((model) => ({ name: model.split("/")[1], model: `litellm_proxy/${model}` }));
 
 /** The memory skill's name, OpenHands' own one's, which a user skill of the same name replaces */
 export const MEMORY_SKILL = "agent-memory";
@@ -76,8 +100,8 @@ export function configFromEnv(env: NodeJS.ProcessEnv): Config {
     litellm: {
       url: env.LITELLM_URL ?? "http://litellm.factory.svc.cluster.local:4000",
       key: required("LITELLM_MASTER_KEY"),
-      model: env.MODEL ?? "litellm_proxy/anthropic/claude-sonnet-5-5",
-      profile: env.LLM_PROFILE ?? "claude-sonnet-5-5",
+      profiles: LLMS,
+      active: env.LLM_PROFILE ?? "claude-sonnet-5-5",
     },
     github: {
       token: required("GITHUB_TOKEN"),
@@ -175,12 +199,21 @@ export async function settle(canvas: Canvas, config: Config, linear: string): Pr
   const done: string[] = [];
   const { litellm, github } = config;
 
-  // The LLM: the profile, active, and an agent profile using it (a new Canvas' server makes "default" itself)
-  await canvas.ok("POST", `/profiles/${litellm.profile}`, "LLM profile", {
-    llm: { model: litellm.model, base_url: litellm.url, api_key: litellm.key, usage_id: "default" },
-  });
-  await canvas.ok("POST", `/profiles/${litellm.profile}/activate`, "LLM profile activation");
-  done.push(`LLM ${litellm.profile}`);
+  // The LLMs: a profile each, written anew; the default one active only where the Canvas has none active, or one it no
+  // longer has, so the model a person chose stays. Then an agent profile using it (a new Canvas' server makes "default"
+  // itself)
+  for (const llm of litellm.profiles) {
+    await canvas.ok("POST", `/profiles/${encodeURIComponent(llm.name)}`, `LLM profile ${llm.name}`, {
+      llm: { model: llm.model, base_url: litellm.url, api_key: litellm.key, usage_id: "default" },
+    });
+  }
+  done.push(`LLMs ${litellm.profiles.map((p) => p.name).join(", ")}`);
+  const llms = await canvas.ok("GET", "/profiles", "LLM profiles");
+  const active = llms?.active_profile;
+  if (!active || !(llms?.profiles ?? []).some((p: any) => p.name === active)) {
+    await canvas.ok("POST", `/profiles/${encodeURIComponent(litellm.active)}/activate`, "LLM profile activation");
+    done.push(`LLM ${litellm.active} active`);
+  }
 
   const settings = await canvas.ok("GET", "/settings", "settings");
   if (!settings?.active_agent_profile_id) {
@@ -192,7 +225,7 @@ export async function settle(canvas: Canvas, config: Config, linear: string): Pr
         schema_version: 4,
         agent_kind: "openhands",
         name: "default",
-        llm_profile_ref: litellm.profile,
+        llm_profile_ref: litellm.active,
       });
       id = created?.id ?? created?.profile?.id;
     }

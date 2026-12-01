@@ -1,4 +1,4 @@
-# Every Canvas' settings that Elysium gives it (elysium/canvas-settings/settings.ts): the LLM, Elysium's identity in
+# Every Canvas' settings that Elysium gives it (elysium/canvas-settings/settings.ts): the LLMs, Elysium's identity in
 # GitHub and Linear, MetaOS' MCP server, the previews' manager and its agents' memory (agent-memory.md, a skill on its
 # volume), through Canvas' API. A CronJob, weekly, as Linear's
 # token lasts 30 days; `just canvas-settings` runs it now (after a new Canvas, or a token changing in set_secrets.sh).

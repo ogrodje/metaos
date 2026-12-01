@@ -4,7 +4,7 @@ import { createServer } from "node:http";
 import type { IncomingMessage, Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { describe, it } from "node:test";
-import { configFromEnv, MEMORY_INDEX, run } from "./settings.ts";
+import { configFromEnv, LLMS, MEMORY_INDEX, run } from "./settings.ts";
 import type { Config } from "./settings.ts";
 
 /** What configFromEnv requires, so it reads agent-memory.md as the CronJob does */
@@ -22,12 +22,14 @@ const INDEX = "/home/openhands/.openhands/skills/agent-memory-index.md";
 type Call = { method: string; path: string; key?: string; body: any };
 
 /**
- * A Canvas that knows no MCP servers yet, has no active agent profile and no files, unless told otherwise. `files` is
- * its filesystem: what's there, and what uploads write (each multipart body whole)
+ * A Canvas that knows no MCP servers yet, has no LLM profiles, no active agent profile and no files, unless told
+ * otherwise. `files` is its filesystem: what's there, and what uploads write (each multipart body whole)
  */
 async function fakeCanvas(state: {
   mcp: Set<string>;
   active?: string;
+  llms?: Set<string>;
+  activeLlm?: string;
   failSecrets?: boolean;
   secretsGone?: boolean;
   files?: Map<string, string>;
@@ -51,6 +53,17 @@ async function fakeCanvas(state: {
     }
     if (call.method === "GET" && url.pathname === "/api/file/download") {
       return files.has(file!) ? response.writeHead(200).end(files.get(file!)) : reply(404, { detail: "File not found" });
+    }
+    const llms = (state.llms ??= new Set());
+    const profile = url.pathname.match(/^\/api\/profiles\/([^/]+)(\/activate)?$/);
+    if (call.method === "GET" && url.pathname === "/api/profiles") {
+      return reply(200, { profiles: [...llms].map((name) => ({ name })), active_profile: state.activeLlm ?? null });
+    }
+    if (profile && call.method === "POST") {
+      const name = decodeURIComponent(profile[1]);
+      if (profile[2]) state.activeLlm = name;
+      else llms.add(name);
+      return reply(200);
     }
     const mcp = call.path.match(/^\/api\/settings\/mcp\/(\w+)$/);
     if (call.method === "GET" && call.path === "/api/settings") return reply(200, { active_agent_profile_id: state.active ?? null });
@@ -86,7 +99,7 @@ async function fakeLinear() {
 function configFor(canvases: { name: string; url: string }[], linearUrl: string, linearSecret = "lin-secret"): Config {
   return {
     canvases: canvases.map((c) => ({ ...c, key: `key-${c.name}` })),
-    litellm: { url: "http://litellm:4000", key: "llm-key", model: "litellm_proxy/anthropic/claude-sonnet-5-5", profile: "claude-sonnet-5-5" },
+    litellm: { url: "http://litellm:4000", key: "llm-key", profiles: LLMS, active: "claude-sonnet-5-5" },
     github: { token: "gh-token", login: "elysium-og", mcpUrl: "https://api.githubcopilot.com/mcp/" },
     linear: { clientId: "lin-id", clientSecret: linearSecret, tokenUrl: linearUrl, mcpUrl: "https://mcp.linear.app/mcp" },
     previews: { url: "http://manager.previews:8080", token: "pv-token" },
@@ -98,7 +111,7 @@ function configFor(canvases: { name: string; url: string }[], linearUrl: string,
 const close = (...servers: Server[]) => servers.forEach((s) => s.close());
 
 describe("a Canvas' settings", () => {
-  it("a new Canvas: the LLM and an agent profile, Elysium's secrets, and the three MCP servers added", async () => {
+  it("a new Canvas: the LLMs, Sonnet active, an agent profile, Elysium's secrets, and the three MCP servers added", async () => {
     const linear = await fakeLinear();
     const canvas = await fakeCanvas({ mcp: new Set() });
     try {
@@ -106,16 +119,32 @@ describe("a Canvas' settings", () => {
       assert.equal(linear.asked[0].get("scope"), "read,write,app:assignable,app:mentionable");
       assert.ok(canvas.calls.every((c) => c.key === "key-team"));
 
-      const paths = canvas.calls.map((c) => `${c.method} ${c.path}`);
-      assert.deepEqual(paths.slice(0, 6), [
+      const paths = canvas.calls.map((c) => `${c.method} ${decodeURIComponent(c.path)}`);
+      assert.deepEqual(paths.slice(0, 14), [
         "POST /api/profiles/claude-sonnet-5-5",
+        "POST /api/profiles/claude-fable-5-2",
+        "POST /api/profiles/claude-opus-5-5",
+        "POST /api/profiles/claude-haiku-5-5",
+        "POST /api/profiles/gpt-6.2-sol",
+        "POST /api/profiles/gpt-6.2-astra",
+        "POST /api/profiles/gpt-6.1-terra",
+        "POST /api/profiles/gpt-6-luna",
+        "GET /api/profiles",
         "POST /api/profiles/claude-sonnet-5-5/activate",
         "GET /api/settings",
         "GET /api/agent-profiles",
         "POST /api/agent-profiles/default",
         "POST /api/agent-profiles/ap-1/activate",
       ]);
-      assert.equal(canvas.calls[0].body.llm.api_key, "llm-key");
+      const llm = (name: string) => canvas.calls.find((c) => decodeURIComponent(c.path) === `/api/profiles/${name}`)!.body.llm;
+      assert.deepEqual(llm("claude-fable-5-2"), {
+        model: "litellm_proxy/anthropic/claude-fable-5-2",
+        base_url: "http://litellm:4000",
+        api_key: "llm-key",
+        usage_id: "default",
+      });
+      assert.equal(llm("gpt-6.2-sol").model, "litellm_proxy/openai/gpt-6.2-sol");
+      assert.equal(canvas.calls.find((c) => c.path === "/api/agent-profiles/default")!.body.llm_profile_ref, "claude-sonnet-5-5");
 
       const secrets = canvas.calls.filter((c) => c.path === "/api/settings/secrets").map((c) => [c.body.name, c.body.value]);
       assert.deepEqual(Object.fromEntries(secrets), {
@@ -144,15 +173,34 @@ describe("a Canvas' settings", () => {
     }
   });
 
-  it("again: the profile it has stays active, and the MCP servers it has are updated, not added twice", async () => {
+  it("again: the model and profile a person chose stay active, and the MCP servers it has are updated, not added twice", async () => {
     const linear = await fakeLinear();
-    const canvas = await fakeCanvas({ mcp: new Set(["github", "linear", "metaos"]), active: "ap-9", secretsGone: true });
+    const canvas = await fakeCanvas({
+      mcp: new Set(["github", "linear", "metaos"]),
+      active: "ap-9",
+      secretsGone: true,
+      llms: new Set(["claude-sonnet-5-5", "claude-fable-5-2"]),
+      activeLlm: "claude-fable-5-2",
+    });
     try {
       assert.equal(await run(configFor([{ name: "team", url: canvas.url }], linear.url)), true);
       const paths = canvas.calls.map((c) => `${c.method} ${c.path}`);
+      assert.ok(!paths.some((p) => p.endsWith("/activate")));
       assert.ok(!paths.some((p) => p.includes("agent-profiles")));
       assert.ok(!paths.some((p) => p.startsWith("POST /api/settings/mcp/")));
       assert.equal(paths.filter((p) => p.startsWith("PATCH /api/settings/mcp/")).length, 3);
+    } finally {
+      close(linear.server, canvas.server);
+    }
+  });
+
+  it("an active model the Canvas no longer has: the default active again", async () => {
+    const linear = await fakeLinear();
+    const canvas = await fakeCanvas({ mcp: new Set(), active: "ap-9", activeLlm: "claude-sonnet-4-6" });
+    try {
+      assert.equal(await run(configFor([{ name: "team", url: canvas.url }], linear.url)), true);
+      const activated = canvas.calls.filter((c) => c.path.endsWith("/activate")).map((c) => c.path);
+      assert.deepEqual(activated, ["/api/profiles/claude-sonnet-5-5/activate"]);
     } finally {
       close(linear.server, canvas.server);
     }
