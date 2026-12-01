@@ -540,6 +540,21 @@ class GraphQLTest @Autowired constructor(
             .andExpect(jsonPath("$.errors[0].message", containsString("maximum query depth exceeded")))
     }
 
+    // An event's others by its organiser, each with its own
+    private fun more(levels: Int) = "{ events { " + "moreFromOrganiser { ".repeat(levels) + "id" + " }".repeat(levels) + " } }"
+
+    @Test
+    fun `refuses lists nested in themselves, before running them, and still answers an event's page`() {
+        graphql(more(2)).andExpect(jsonPath("$.errors").doesNotExist())
+        graphql(more(12))
+            .andExpect(jsonPath("$.data").doesNotExist())
+            .andExpect(jsonPath("$.errors[0].message", containsString("maximum query complexity exceeded")))
+        val event = "id title url start end hasStartTime hasEndTime locationName locationAddress promoted region " +
+            "place { name address fromOrganisation } meetup { name logo mainColor backgroundColor }"
+        graphql("{ event(id: \"${java.util.UUID.randomUUID()}\") { $event description moreFromOrganiser { $event } } }")
+            .andExpect(jsonPath("$.errors").doesNotExist())
+    }
+
     @Test
     fun `answers the standard introspection query, for GraphiQL and code generators`() {
         graphql(IntrospectionQuery.INTROSPECTION_QUERY).andExpect(jsonPath("$.errors").doesNotExist())

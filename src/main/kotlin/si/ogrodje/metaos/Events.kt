@@ -1,6 +1,7 @@
 package si.ogrodje.metaos
 
 import jakarta.persistence.*
+import org.springframework.data.domain.Pageable
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Query
 import org.springframework.data.repository.findByIdOrNull
@@ -149,8 +150,11 @@ interface EventsRepository : JpaRepository<Event, UUID> {
     @Query("select e from Event e join fetch e.organisation where e.organisation in :organisations order by e.startsAt desc")
     fun findByOrganisations(organisations: Collection<Organisation>): List<Event>
 
-    @Query("select e from Event e join fetch e.organisation where e.organisation = :organisation and e.hiddenAt is null and e.id <> :id")
-    fun findVisibleOfOrganisationBut(organisation: Organisation, id: UUID): List<Event>
+    @Query("select e from Event e join fetch e.organisation where e.organisation = :organisation and e.hiddenAt is null and e.id <> :id and coalesce(e.endsAt, e.startsAt) >= :now order by e.startsAt")
+    fun findVisibleUpcomingOfOrganisationBut(organisation: Organisation, id: UUID, now: OffsetDateTime, page: Pageable): List<Event>
+
+    @Query("select e from Event e join fetch e.organisation where e.organisation = :organisation and e.hiddenAt is null and e.id <> :id and coalesce(e.endsAt, e.startsAt) < :now order by e.startsAt desc")
+    fun findVisiblePastOfOrganisationBut(organisation: Organisation, id: UUID, now: OffsetDateTime, page: Pageable): List<Event>
 
     fun findByOrganisationAndExternalIdIn(organisation: Organisation, externalIds: Collection<String>): List<Event>
 }
@@ -234,8 +238,11 @@ class Events(
      * organiser: those that haven't ended yet, the soonest first, then the past ones, the latest first
      */
     fun moreFromOrganiser(event: Event, limit: Int = MORE_FROM_ORGANISER, now: Instant = Instant.now()): List<Event> {
-        val (upcoming, past) = events.findVisibleOfOrganisationBut(event.organisation, checkNotNull(event.id)).partition { it.upcoming(now) }
-        return (upcoming.sortedBy { it.startsAt } + past.sortedByDescending { it.startsAt }).take(limit)
+        val id = checkNotNull(event.id)
+        val at = now.atOffset(java.time.ZoneOffset.UTC)
+        val upcoming = events.findVisibleUpcomingOfOrganisationBut(event.organisation, id, at, Pageable.ofSize(limit))
+        if (upcoming.size >= limit) return upcoming
+        return upcoming + events.findVisiblePastOfOrganisationBut(event.organisation, id, at, Pageable.ofSize(limit - upcoming.size))
     }
 
     /** Every event of each of [organisations], the latest first */
