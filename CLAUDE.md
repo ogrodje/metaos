@@ -145,7 +145,7 @@ yarn test       # the tests in src/**/__tests__, with vitest (also ./gradlew feT
   does with people's data: who gets some of it (Cloudflare, Google, New Relic, Discord), what's kept in the browser,
   members' accounts and how long they're kept. A change to any of that, e.g. a new service or a new thing in
   `localStorage`, changes it too, in both languages, with the date it's effective from.
-- Vision and strategy, `/vizija` (OG-89; `VisionView.vue`), is Ogrodje's vision, mission, four foundations and rules of
+- Vision and mission, `/vizija` (OG-89; `VisionView.vue`), is Ogrodje's vision, mission, four foundations and rules of
   independence, linked first in the footer. Its copy is Ogrodje's own, in Slovenian, written in the view as the privacy
   policy's is (from the "Vizija in strategija 2027" draft), so it stays Slovenian under `/en/vizija` too, with a line
   in English that says so; only its title, footer link and description are in the messages. A change to the copy is a

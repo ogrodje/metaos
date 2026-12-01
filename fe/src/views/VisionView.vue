@@ -2,7 +2,7 @@
 import { usePageMeta } from '@/seo'
 import { useLocale } from '@/useLocale'
 
-// Vision and strategy, at /vizija: Ogrodje's vision, mission and foundations, and the rules that keep its supporters
+// Vision and mission, at /vizija: Ogrodje's vision, mission and foundations, and the rules that keep its supporters
 // from buying content. Its copy is Ogrodje's own, in Slovenian, written here rather than in the messages, as the privacy
 // policy's is, and it stays Slovenian under /en, as the Events page's content does, with a line in English that says so.
 
@@ -14,7 +14,7 @@ const foundations = [
   { title: 'Zabavno in vzdržno.', text: 'Sproščeno ob mikrofonu in v mejah tega, kar ekipa zmore ob službah, študiju in družinah.' },
   { title: 'Strokovnjaki za strokovnjake in skupaj z njimi.', text: 'Voditelji, gostje in občinstvo so ljudje iz stroke.' },
   { title: 'Kvaliteta.', text: 'Temeljito in globoko, brez poenostavljanja.' },
-  { title: 'Build to last.', text: 'Neodvisnost in odločitve za več let.' },
+  { title: 'Gradimo, da ostane.', text: 'Neodvisnost in odločitve za več let.' },
 ]
 
 const rules = [
@@ -30,7 +30,7 @@ const rules = [
   <main class="content">
     <article class="vision" lang="sl">
       <header>
-        <h1>Vizija in strategija</h1>
+        <h1>Vizija in poslanstvo</h1>
         <p class="meta">Vizija, poslanstvo in temelji</p>
         <p v-if="locale === 'en'" class="meta" lang="en">This page is in Slovenian.</p>
       </header>
@@ -67,7 +67,7 @@ const rules = [
             </li>
           </ol>
           <p class="note">
-            <strong>Brand povezuje ljudi in zgodbe.</strong>
+            <strong>Ogrodje povezuje ljudi in zgodbe.</strong>
             Podpornik in član ne kupita vsebine, ampak mesto v tem okviru.
           </p>
         </div>
@@ -182,6 +182,11 @@ const rules = [
       gap: 0 8px;
       padding: 14px 0;
       border-top: 1px solid var(--rule);
+
+      &:first-child {
+        padding-top: 0;
+        border-top: 0;
+      }
     }
 
     h3 {

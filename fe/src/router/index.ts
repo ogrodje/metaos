@@ -132,7 +132,7 @@ const pages: RouteRecordRaw[] = [
     meta: { title: 'pages.privacy' },
     component: () => import('../views/PrivacyView.vue'),
   },
-  // Vision and strategy, linked from the footer: its copy is Slovenian under /en too
+  // Vision and mission, linked from the footer: its copy is Slovenian under /en too
   {
     path: '/vizija',
     name: 'vision',
