@@ -182,6 +182,11 @@ const rules = [
       gap: 0 8px;
       padding: 14px 0;
       border-top: 1px solid var(--rule);
+
+      &:first-child {
+        padding-top: 0;
+        border-top: 0;
+      }
     }
 
     h3 {
