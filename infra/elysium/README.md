@@ -171,7 +171,7 @@ then it routes nothing. `ogrodje.si`'s record is an A record now, and a record t
 
 **Its token.** The account is its owner's, where MetaOS' people have the zone's roles only, which can't make tunnels, so
 the token is the owner's: a user token with Cloudflare One Connector: cloudflared Edit alone,
-`ELYSIUM_TUNNEL_CLOUDFLARE_API_TOKEN`, which **expires on 2027-12-01**. Terraform makes and changes the tunnel and its
+`ELYSIUM_TUNNEL_CLOUDFLARE_API_TOKEN`, which **expires on 2027-03-01** (90 days, the account's policy; ask its owner for a new one before then). Terraform makes and changes the tunnel and its
 routes with it; `cloudflared` runs with the tunnel's own credential, which doesn't expire, so the tunnel runs on without
 the token, and only changes to it, a plan of this stack too, wait for a new one. That's why the tunnel is a stack of its
 own, and not `platform`'s.
