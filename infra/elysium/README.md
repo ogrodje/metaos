@@ -151,7 +151,7 @@ one's is.
 
 `ogrodje.si` and `metaos-auth.ogrodje.si` come in through a Cloudflare Tunnel, `elysium-ogrodje-si`
 (`40a5e91a-45fb-4280-9e8a-70784be1e61b`, [`tunnel/tunnel.tf`](tunnel/tunnel.tf)), of ogrodje.si's Cloudflare account.
-Two `cloudflared` in namespace `tunnel` dial out to Cloudflare, so nothing on the cluster is published, and send each
+Two `cloudflared` in namespace `tunnel`, one on each platform node, dial out to Cloudflare, so nothing on the cluster is published, and send each
 request straight to its Service, routed as ogrodje-one's Ingresses route (`k8s/base`):
 
 | Name, path | Service in `metaos-prod` |

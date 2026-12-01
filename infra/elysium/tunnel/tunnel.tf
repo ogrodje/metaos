@@ -87,7 +87,8 @@ locals {
   cloudflared_labels = { "app.kubernetes.io/name" = "cloudflared" }
 }
 
-# Two, so a restart doesn't drop the tunnel, on the platform node. Its version as the factory's (../factory/cloudflared.tf)
+# Two, so a restart doesn't drop the tunnel, on the platform nodes, one on each. Its version as the factory's
+# (../factory/cloudflared.tf)
 resource "kubernetes_deployment_v1" "cloudflared" {
   metadata {
     name      = "cloudflared"
@@ -110,6 +111,19 @@ resource "kubernetes_deployment_v1" "cloudflared" {
       spec {
         automount_service_account_token = false
         node_selector                   = { "ogrodje.si/pool" = local.pool }
+
+        # One on each platform node, so the tunnel stays up when one goes; both on one, rather than none, while the
+        # other is away. Counting the pods of their own rollout only (pod-template-hash): counting the old ones too, a
+        # rollout put both new ones on the node the old ones weren't on
+        topology_spread_constraint {
+          max_skew           = 1
+          topology_key       = "kubernetes.io/hostname"
+          when_unsatisfiable = "ScheduleAnyway"
+          match_label_keys   = ["pod-template-hash"]
+          label_selector {
+            match_labels = local.cloudflared_labels
+          }
+        }
 
         security_context {
           run_as_non_root = true
