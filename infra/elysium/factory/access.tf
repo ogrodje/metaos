@@ -3,8 +3,9 @@
 # (secretspec.toml), which the justfile hands the provider:
 #
 #   agent.ogrodje.dev, agent-<name>.ogrodje.dev  the Canvases (canvas.tf), each behind Cloudflare Access for its people;
-#                                                /v1/audio/transcriptions on them LiteLLM (litellm.tf), for the voice
-#                                                input the browser sends there itself, the same Access in front of it
+#                                                /v1/audio/transcriptions on them LiteLLM's voice door (litellm.tf),
+#                                                for the voice input the browser sends there itself, with no key: the
+#                                                same Access in front of it, and the door adds LiteLLM's
 #   preview-N.ogrodje.dev                        the previews' slots (previews.tf), behind Access for the team
 #   hooks.ogrodje.dev/linear/webhook, /github/webhook
 #                                                the bridge (linear-bridge.tf), for Linear's and GitHub's signed
@@ -44,7 +45,7 @@ resource "cloudflare_zero_trust_tunnel_cloudflared_config" "factory" {
       # transcription endpoint, which Canvas' browser side calls itself, so on the Canvas' own origin), the rest to it
       flatten([for name in local.canvas_names : [
         for route in [
-          { path = "^/v1/audio/transcriptions$", service = "http://${kubernetes_service_v1.litellm.metadata[0].name}.${local.namespace}.svc.cluster.local:4000" },
+          { path = "^/v1/audio/transcriptions$", service = "http://${kubernetes_service_v1.litellm.metadata[0].name}.${local.namespace}.svc.cluster.local:8081" },
           { path = null, service = module.canvas[name].service_url },
           ] : {
           hostname = module.canvas[name].hostname

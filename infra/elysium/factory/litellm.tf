@@ -3,7 +3,8 @@
 # OpenAI model by its own name, `anthropic/<model>` and `openai/<model>`; Agent Canvas asks for them as
 # `litellm_proxy/anthropic/<model>`. And ElevenLabs' speech to text, `elevenlabs/<model>` (e.g. scribe_v2), as OpenAI's
 # /v1/audio/transcriptions: the Canvases' voice input, which the browser sends to its Canvas' own address, and the
-# tunnel on to here (access.tf).
+# tunnel on to the pod's `voice` container (access.tf), which adds LiteLLM's key and passes that path alone on, so no
+# browser holds the key: Access has let only the Canvas' people that far.
 #
 # No database yet, so no virtual keys or budgets of LiteLLM's own: the spend limits are the providers', on the keys'
 # workspace (Anthropic) and project (OpenAI). With Postgres on the cluster (elysium/platform), LiteLLM gets a database,
@@ -63,6 +64,35 @@ resource "kubernetes_config_map_v1" "litellm" {
   }
 }
 
+# The voice input's door (access.tf): /v1/audio/transcriptions alone, with LiteLLM's key added, to LiteLLM beside it in
+# the pod; anything else 404. nginx makes default.conf of the template, with the key, as it starts
+resource "kubernetes_config_map_v1" "litellm_voice" {
+  metadata {
+    name      = "litellm-voice"
+    namespace = local.namespace
+  }
+
+  data = {
+    "default.conf.template" = <<-EOT
+      server {
+        listen 8081;
+        client_max_body_size 25m;
+
+        location = /v1/audio/transcriptions {
+          limit_except POST { deny all; }
+          proxy_set_header Authorization "Bearer $${LITELLM_MASTER_KEY}";
+          proxy_pass http://127.0.0.1:4000;
+          proxy_read_timeout 120s;
+        }
+
+        location / {
+          return 404;
+        }
+      }
+    EOT
+  }
+}
+
 resource "kubernetes_deployment_v1" "litellm" {
   metadata {
     name      = "litellm"
@@ -88,6 +118,7 @@ resource "kubernetes_deployment_v1" "litellm" {
         # A change to the configuration rolls the pod
         annotations = {
           "ogrodje.si/config" = sha256(kubernetes_config_map_v1.litellm.data["config.yaml"])
+          "ogrodje.si/voice"  = sha256(kubernetes_config_map_v1.litellm_voice.data["default.conf.template"])
         }
       }
 
@@ -159,10 +190,59 @@ resource "kubernetes_deployment_v1" "litellm" {
           }
         }
 
+        # The voice input's door (above), with LiteLLM's key from the same secret
+        container {
+          name  = "voice"
+          image = "nginxinc/nginx-unprivileged:1.30.6-alpine"
+
+          port {
+            name           = "voice"
+            container_port = 8081
+          }
+
+          env {
+            name = "LITELLM_MASTER_KEY"
+            value_from {
+              secret_key_ref {
+                name = kubernetes_secret_v1.litellm.metadata[0].name
+                key  = "LITELLM_MASTER_KEY"
+              }
+            }
+          }
+
+          # Only the key into the template, not nginx's own $variables
+          env {
+            name  = "NGINX_ENVSUBST_FILTER"
+            value = "^LITELLM_MASTER_KEY$"
+          }
+
+          volume_mount {
+            name       = "voice"
+            mount_path = "/etc/nginx/templates"
+            read_only  = true
+          }
+
+          resources {
+            requests = { cpu = "10m", memory = "16Mi" }
+            limits   = { memory = "64Mi" }
+          }
+
+          security_context {
+            allow_privilege_escalation = false
+          }
+        }
+
         volume {
           name = "config"
           config_map {
             name = kubernetes_config_map_v1.litellm.metadata[0].name
+          }
+        }
+
+        volume {
+          name = "voice"
+          config_map {
+            name = kubernetes_config_map_v1.litellm_voice.metadata[0].name
           }
         }
       }
@@ -183,6 +263,12 @@ resource "kubernetes_service_v1" "litellm" {
       name        = "http"
       port        = 4000
       target_port = "http"
+    }
+
+    port {
+      name        = "voice"
+      port        = 8081
+      target_port = "voice"
     }
   }
 }

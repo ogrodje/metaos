@@ -250,10 +250,12 @@ budgets of its own yet, so the spend limits are the providers', on the workspace
 Voice input, the microphone in a Canvas' chat, is the browser's own speech recognition unless the browser is given an
 OpenAI-compatible transcription endpoint, which it then sends the recording to itself. Ours is ElevenLabs' Speech to
 Text (Scribe), through LiteLLM (`elevenlabs/*`, with `PROD_ELEVENLABS_API_KEY`, a key for Speech to Text only), at the
-Canvas' own address, so behind its Access (`/v1/audio/transcriptions`, `factory/access.tf`). Each person, once a
-browser, in the Canvas' Settings → Application → Voice input: the endpoint `https://agent.ogrodje.dev/v1` (or their own
-Canvas'), the model `elevenlabs/scribe_v2`, and LiteLLM's key, which `just litellm-key` copies to the clipboard. The
-browser keeps them, not the Canvas.
+Canvas' own address, so behind its Access (`/v1/audio/transcriptions`, `factory/access.tf`). The tunnel sends that
+path to a door in LiteLLM's pod (`voice`, nginx, `factory/litellm.tf`), which adds LiteLLM's key and passes nothing else
+on, so no browser needs a key: Access has let only the Canvas' people that far. Each person, once a browser, in the
+Canvas' Settings → Application → Voice input: the Base URL `https://agent.ogrodje.dev/v1` (or their own Canvas'), the
+model `elevenlabs/scribe_v2`, and no API key. The browser keeps both, not the Canvas (an API key it would keep only for
+the tab).
 
 What the factory's pods may reach (`factory/network.tf`): Canvas the internet and LiteLLM, LiteLLM the internet on
 443, both the cluster's DNS; neither the rest of the cluster, the VPC, the tailnet's addresses nor Vultr's metadata
