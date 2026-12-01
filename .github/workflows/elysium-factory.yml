@@ -5,9 +5,9 @@ name: Elysium's factory
 # merge into master applies it, and then the Canvases' settings are given again (the CronJob canvas-settings, once).
 # Actions → Elysium's factory → Run workflow plans it by hand, and applies it when asked to.
 #
-# Every job here is in GitHub's environment elysium, which waits until someone approves it (its required reviewers,
-# infra/elysium/README.md, CI): a plan runs the change's own Terraform with the factory's credentials, and elysium-og,
-# which opens pull requests and may merge them, mustn't have that run unseen. So look at the change, then approve. Only
+# Every job here is in GitHub's environment elysium, which has no required reviewers since 2026-12-01
+# (infra/elysium/README.md, CI): a job runs at once, a plan the change's own Terraform with the factory's credentials,
+# so whoever pushes a branch, elysium-og too, may run it. Only
 # such a job gets the state, as elysium-terraform-ci (infra/gcp/ci.tf, by the environment's subject), and, as the same,
 # Secret Manager's secretspec.toml scope elysium (infra/gcp/secrets.tf): the cluster as the service account elysium-terraform (ELYSIUM_KUBE_*, `just
 # elysium-ci-credentials`), CI's own Cloudflare token (ELYSIUM_CI_CLOUDFLARE_API_TOKEN), the org webhook's

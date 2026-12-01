@@ -8,7 +8,7 @@ name: Build and Deploy
 # branch, it builds and pushes that branch's images (not as latest) and deploys nothing.
 #
 # Secrets: from Google's Secret Manager, which each job reads as metaos-ci-secrets, through Workload Identity Federation
-# with no key, in environment production (master only) or review (any branch, once someone approves), whose jobs alone
+# with no key, in environment production (master only) or review (any branch, without approval), whose jobs alone
 # may (.github/actions/secrets, secretspec.toml's scope `registry`, infra/gcp/secrets.tf):
 #   TS_OAUTH_CLIENT_ID / TS_OAUTH_SECRET                Tailscale OAuth client for tag:ci
 #   DOCKER_REGISTRY_USERNAME / DOCKER_REGISTRY_PASSWORD  the registry
@@ -61,7 +61,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # The secrets are only the environment's jobs' (infra/README.md, CI's secrets): production's on master, and on any
-    # other branch review's, which waits until someone approves the job
+    # other branch review's, which runs without approval (since 2026-12-01)
     environment:
       name: ${{ github.ref == 'refs/heads/master' && 'production' || 'review' }}
       deployment: false

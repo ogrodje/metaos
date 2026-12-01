@@ -70,22 +70,22 @@ secretspec's scope `registry`); the factory's pods pull with a read-only one, th
 `factory/set_secrets.sh` makes once. For pushing from a laptop, `just registry-login` logs Docker in for an hour.
 Each login is a new one Vultr makes from `VULTR_API_KEY`; they last as long as the registry.
 
-## CI: the factory from GitHub Actions, once someone approves
+## CI: the factory from GitHub Actions
 
 `infra/elysium/factory` is applied by **`.github/workflows/elysium-factory.yml`**: a pull request that changes it (or
 the bridge, the previews' manager or the settings' job, which it runs from ConfigMaps) plans it, its merge into master
 applies it and gives the Canvases their settings again. `elysium/cluster` stays by hand.
 
-Every job of it runs in GitHub's environment **`elysium`**, whose required reviewers approve it first, the plans too:
-a plan runs the change's own Terraform with the factory's credentials, and `elysium-og`, which opens pull requests and
-may merge them, mustn't have that run unseen. So: read the change, then approve (Actions, the run, Review deployments).
-Only such a job gets the state, as `elysium-terraform-ci` (`infra/gcp/ci.tf`, by the environment's subject, so not a
+Every job of it runs in GitHub's environment **`elysium`**, which has no required reviewers since 2026-12-01: a job runs
+at once, a plan the change's own Terraform with the factory's credentials, so whoever pushes a branch, `elysium-og` too,
+may run it. Required reviewers there (`"reviewers":[{"type":"User","id":<your id>}]` in the command below) put a person
+in between again. Only such a job gets the state, as `elysium-terraform-ci` (`infra/gcp/ci.tf`, by the environment's subject, so not a
 pull request's own workflow), and secretspec's scope `elysium` from Secret Manager. The run's summary lists what changes, by
-address, never the plan: the repository is public. The environment isn't Terraform's, or the pipeline could take its own
-approval away; once, by hand:
+address, never the plan: the repository is public. The environment isn't Terraform's, or the pipeline could change its own
+rules; once, by hand:
 
 ```sh
-gh api -X PUT repos/ogrodje/metaos/environments/elysium --input - <<<'{"reviewers":[{"type":"User","id":<your id>}],"prevent_self_review":false,"can_admins_bypass":false}'
+gh api -X PUT repos/ogrodje/metaos/environments/elysium --input - <<<'{"reviewers":[]}'
 just infra gcp apply                          # elysium-terraform-ci
 secretspec set ELYSIUM_TERRAFORM_GITHUB_TOKEN # an owner's fine-grained token, ogrodje, Webhooks read/write only
 ```

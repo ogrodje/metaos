@@ -81,17 +81,19 @@ first goes in a pull request of its own.
 CI loads what it needs from Google's Secret Manager (`.github/actions/secrets`, a secretspec scope), as a service
 account, through Workload Identity Federation: GitHub's token for the job, exchanged for the account's, with no key
 anywhere. Only the jobs of **an environment, never any of the repository's**, may (`gcp/secrets.tf`, by the subject
-GitHub gives them): a branch anyone with Write pushes (`elysium-og` too) could otherwise read secrets with a workflow,
-or Terraform, of its own. An environment's jobs run only after its rules:
+GitHub gives them). `production`'s run on `master` only; `review` and `elysium` have no required reviewers (since
+2026-12-01), so a job of any branch runs in them at once, and whoever pushes a branch (`elysium-og` too) may read their
+scopes, with a workflow or Terraform of its own. Required reviewers there (Settings → Environments) put a person in
+between again:
 
 | Environment | As | Reads | Who may use it |
 |---|---|---|---|
 | `production` | `metaos-ci-secrets` | scopes `registry`, `terraform` | jobs on `master` only (its branch policy): the deploy, the images, `terraform.yml`'s applies |
-| `review` | the same | the same | any branch, once a reviewer approves the job: pull requests' plans, a branch's images |
-| `elysium` | `elysium-terraform-ci` | scope `elysium` | once a reviewer approves: `elysium-factory.yml`, plans and applies (`elysium/README.md`, CI) |
+| `review` | the same | the same | any branch, without approval: pull requests' plans, a branch's images |
+| `elysium` | `elysium-terraform-ci` | scope `elysium` | any branch, without approval: `elysium-factory.yml`, plans and applies (`elysium/README.md`, CI) |
 
 A job picks `production` on `master` and `review` elsewhere (`${{ github.ref == 'refs/heads/master' && 'production' ||
-'review' }}`), so a pull request's job that has a secret waits for a person, who looks at the change first. A secret CI
+'review' }}`). A secret CI
 needs is in its scope in `secretspec.toml`, which `just infra gcp apply` then grants it. Each job loads its own: Secret
 Manager's quota is 90,000 reads a minute. GitHub holds no secret of CI's.
 
