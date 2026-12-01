@@ -8,7 +8,8 @@ It's €120 a month, split 40/60 between the platform and the factory.
 |-------------------------|-----------------------------------------------------------------------------------|-------------------|---------|
 | [`cluster/`](cluster)   | VPC, the VKE cluster and its node pools (platform: `vhp-4c-8gb-amd`, factory: `vc2-6c-16gb`, tainted), the registry `ams.vultrcr.com/ogrodje` | `elysium/cluster` | `just infra elysium/cluster <command>`, by hand only |
 | [`factory/`](factory)   | Namespace `factory`: Agent Canvas, LiteLLM, the NetworkPolicies between them      | `elysium/factory` | `just infra elysium/factory <command>`, by hand |
-| [`platform/`](platform) | What MetaOS and the other apps share. So far Postgres: the CloudNativePG operator and `pg/main-cluster`, its roles and databases (below). Still to come: ingress-nginx, Cloudflare's tunnel, the Tailscale operator, Prometheus, Sysbox | `elysium/platform` | `just infra elysium/platform <command>`, by hand only |
+| [`platform/`](platform) | What MetaOS and the other apps share: Postgres, the CloudNativePG operator and `pg/main-cluster`, its roles, databases and backups (below). Still to come: the Tailscale operator, Prometheus, Sysbox | `elysium/platform` | `just infra elysium/platform <command>`, by hand only |
+| [`tunnel/`](tunnel)     | The way in for `ogrodje.si`: Cloudflare Tunnel `elysium-ogrodje-si` of ogrodje.si's account and its `cloudflared` (below). Apart, as its Cloudflare token expires | `elysium/tunnel` | `just infra elysium/tunnel <command>`, by hand only |
 
 None of these are CI's. Their states hold what opens the cluster to an admin, so CI's service account can't read
 anything under `elysium/` in the states' bucket (`../gcp/ci.tf`). They sign in with `VULTR_API_KEY` (secretspec.toml),
@@ -25,6 +26,7 @@ stacks may rely on:
 | `ogrodje.si/pool`: `platform`, `factory`    | The nodes' label; `factory` is also a `NoSchedule` taint with that key |
 | `ams.vultrcr.com/ogrodje`                   | The registry |
 | `main-cluster-rw.pg.svc.cluster.local:5432` | Postgres' primary (`-ro`, `-r`: the replicas), as on ogrodje-one |
+| `elysium-ogrodje-si`                        | The tunnel of ogrodje.si's Cloudflare account that its names come in through (`tunnel_cname`) |
 | `litellm.factory.svc.cluster.local:4000`    | LiteLLM, for what's in namespace `factory` only (NetworkPolicy `litellm`) |
 | `agent.ogrodje.dev`, `agent-<name>.ogrodje.dev` | The team's Canvas and each person's, behind Access (Cloudflare account of ogrodje.dev, tunnel `elysium-factory`) |
 | `hooks.ogrodje.dev/linear/webhook`, `/github/webhook` | The bridge, for the Linear app Elysium's webhook and ogrodje's GitHub org webhook |
@@ -144,6 +146,40 @@ It has no `plugins`, so it archives nothing, and never into main-cluster's backu
 it's postgres.tf's own cluster with that `bootstrap` (the volumes and the cluster made again), and its backups under a
 `serverName` of their own in the store's `plugins` parameters, as a recovered cluster's WAL mustn't go where the old
 one's is.
+
+## Ingress: the tunnel, no controller
+
+`ogrodje.si` and `metaos-auth.ogrodje.si` come in through a Cloudflare Tunnel, `elysium-ogrodje-si`
+(`40a5e91a-45fb-4280-9e8a-70784be1e61b`, [`tunnel/tunnel.tf`](tunnel/tunnel.tf)), of ogrodje.si's Cloudflare account.
+Two `cloudflared` in namespace `tunnel` dial out to Cloudflare, so nothing on the cluster is published, and send each
+request straight to its Service, routed as ogrodje-one's Ingresses route (`k8s/base`):
+
+| Name, path | Service in `metaos-prod` |
+|---|---|
+| `ogrodje.si` `/graphql`, `/events`, `/mcp`, `/.well-known`, `/koofr`, `/dropbox` (and under them), `/livez`, `/readyz` | `metaos:80` |
+| `ogrodje.si`, the rest | `metaos-web:80` |
+| `metaos-auth.ogrodje.si` | `keycloak:80` |
+
+No ingress controller: ingress-nginx is retired since March 2026 (no fixes, security ones neither), and three routes
+that seldom change don't need another; cloudflared passes event streams on as they're written (`/events`, MCP's), and
+Cloudflare's own 100 s limit on a silent one is what the heartbeats are for. A path MetaOS starts to serve on its own is
+a route in `tunnel.tf` too, beside its Ingress, while ogrodje-one has one. Cloudflare terminates TLS, as it does now.
+
+The names go through it once their DNS records are the tunnel's, proxied CNAMEs to `tunnel_cname` (`just infra
+elysium/tunnel output tunnel_cname`), in `../cloudflare/dns.tf`: the cutover, in seconds, and back as quickly. Until
+then it routes nothing. `ogrodje.si`'s record is an A record now, and a record that changes its type is made again.
+
+**Its token.** The account is its owner's, where MetaOS' people have the zone's roles only, which can't make tunnels, so
+the token is the owner's: a user token with Cloudflare One Connector: cloudflared Edit alone,
+`ELYSIUM_TUNNEL_CLOUDFLARE_API_TOKEN`, which **expires on 2027-12-01**. Terraform makes and changes the tunnel and its
+routes with it; `cloudflared` runs with the tunnel's own credential, which doesn't expire, so the tunnel runs on without
+the token, and only changes to it, a plan of this stack too, wait for a new one. That's why the tunnel is a stack of its
+own, and not `platform`'s.
+
+**Checked** (2026-12-01): Cloudflare has it healthy, 8 connections from the two pods; `cloudflared tunnel ingress rule`
+sends each path where the Ingresses do (`/graphql` and under it to MetaOS, `/graphqlx` to the pages, `/livez` exactly).
+Its pods set `runAsNonRoot` on the container as well as the pod: the provider writes the container's as `false` unless
+it's set, which `restricted` refuses (the factory's `cloudflared` runs only as its namespace is `baseline`).
 
 ## Images: Vultr's registry
 

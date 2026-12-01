@@ -10,7 +10,7 @@ Nothing in it is set up by hand or by a script: a change to it is a change here,
 | [`newrelic/`](newrelic)       | New Relic: the browser apps, uptime checks, alerts and where they go, the dashboard       | Cloud Storage          | CI, on merge |
 | [`cloudflare/`](cloudflare)   | Zone `ogrodje.si`, as far as MetaOS goes: its five names (the apex and www too), the zone's cache, configuration and redirect rules, Smart Tiered Caching | Cloud Storage          | CI, on merge |
 | [`tailscale/`](tailscale)     | The tailnet's policy file, all of it. **Private:** never in git, never in CI (below)     | Cloud Storage          | `just infra tailscale <command>`, on a machine that has the file |
-| [`elysium/`](elysium/README.md) | Elysium, the Vultr cluster MetaOS moves to, what its apps share and the software factory in it: `elysium/cluster`, `elysium/platform` (Postgres so far), `elysium/factory` | Cloud Storage, which CI can't read | `just infra elysium/<stack> <command>`, by hand only |
+| [`elysium/`](elysium/README.md) | Elysium, the Vultr cluster MetaOS moves to, what its apps share and the software factory in it: `elysium/cluster`, `elysium/platform` (Postgres), `elysium/tunnel` (the way in), `elysium/factory` | Cloud Storage, which CI can't read | `just infra elysium/<stack> <command>`, by hand only |
 
 ## Public and private
 
