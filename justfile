@@ -223,7 +223,7 @@ registry-login:
 
 # CI's way into the Elysium cluster (.github/workflows/elysium-factory.yml), in place of Vultr's kubeconfig, which takes
 # the Vultr API key, limited to its owners' addresses: the service account elysium-terraform in kube-system,
-# cluster-admin as that kubeconfig is, and its token, the API's address and its CA into 1Password's vault Elysium
+# cluster-admin as that kubeconfig is, and its token, the API's address and its CA into the secrets, scope elysium
 # (secretspec's ELYSIUM_KUBE_*). Again replaces the token: the old one stops working
 elysium-ci-credentials:
     #!/usr/bin/env bash
@@ -265,7 +265,7 @@ elysium-ci-credentials:
     "${k[@]}" config view --minify --raw -o jsonpath='{.clusters[0].cluster.certificate-authority-data}' | base64 -d |
       secretspec set ELYSIUM_KUBE_CA --from-file - --reason "$reason" >/dev/null
     printf '%s' "$token" | secretspec set ELYSIUM_KUBE_TOKEN --from-file - --reason "$reason" >/dev/null
-    echo "elysium-terraform's token, the API's address and its CA are in 1Password (vault Elysium)"
+    echo "elysium-terraform's token, the API's address and its CA are in Secret Manager (scope elysium)"
 
 # Elysium's Canvas image, as CI names it (.github/workflows/elysium.yml): the tag for infra/elysium/factory's
 # canvas_image once the workflow has pushed this Dockerfile
@@ -381,6 +381,13 @@ storage-key env:
     fi
     # One line, which single quotes keep as it is: the private key's newlines are \n in JSON
     echo "export $variable='$(jq -c . "$key")'"
+
+# Once on a machine, as yourself: gcloud's application default credentials, which secretspec reads Secret Manager with
+# (secretspec.toml). METAOS_TEAM says what you may read (infra/gcp/secrets.tf). It's Google's one such file for all your
+# projects, so its quota project stays whichever gcloud gives it: devenv's `secretspec` bills Secret Manager to
+# ogrodje-metaos itself (devenv.nix)
+secrets-login:
+    gcloud auth application-default login
 
 # A key for the agents' secrets service account (infra/gcp/secrets.tf), which reads secretspec.toml's scope dev only,
 # for a machine whose agents start devenv shells, on stdout:

@@ -5,8 +5,8 @@ name: Elysium's Canvas image
 # pushed to Vultr's registry as elysium-canvas:<Canvas' version>-<the Dockerfile's hash>, which `just canvas-image` says
 # too, and as latest from master. A Dockerfile whose image is there already isn't built again.
 #
-# Secrets: as deploy.yml's, OP_SERVICE_ACCOUNT_TOKEN, environment production's on master and review's (once someone
-# approves) on an elysium/ branch, with which it loads secretspec.toml's scope registry:
+# Secrets: as deploy.yml's, from Secret Manager as metaos-ci-secrets, in environment production on master and review
+# (once someone approves) on an elysium/ branch, secretspec.toml's scope registry:
 #   VULTR_REGISTRY_USERNAME / VULTR_REGISTRY_PASSWORD  Vultr's registry: a push login that doesn't run out
 
 on:
@@ -19,6 +19,11 @@ concurrency:
   group: elysium-canvas-${{ github.ref }}
   cancel-in-progress: true
 
+# GitHub's token for the job, which the secrets are read with (.github/actions/secrets)
+permissions:
+  contents: read
+  id-token: write
+
 env:
   REGISTRY: ams.vultrcr.com
   IMAGE: ams.vultrcr.com/ogrodje/elysium-canvas
@@ -28,8 +33,8 @@ jobs:
     name: elysium-canvas
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    # CI's 1Password token is an environment's, not the repository's (infra/README.md, CI's secrets): production's on
-    # master, and on any other branch review's, which waits until someone approves the job
+    # The secrets are only the environment's jobs' (infra/README.md, CI's secrets): production's on master, and on any
+    # other branch review's, which waits until someone approves the job
     environment:
       name: ${{ github.ref == 'refs/heads/master' && 'production' || 'review' }}
       deployment: false
@@ -39,7 +44,7 @@ jobs:
       - uses: ./.github/actions/secrets
         with:
           scope: registry
-          token: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
+          service_account: metaos-ci-secrets@ogrodje-metaos.iam.gserviceaccount.com
 
       - uses: docker/login-action@v4
         with:

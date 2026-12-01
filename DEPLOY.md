@@ -270,7 +270,7 @@ Terraform's applies lands first:
    deleted and made again), www too, behind a Single Redirect to the apex (`redirects.tf`), the pages' cache rule
    covers both hosts, `public-urls` and Keycloak's URLs become `ogrodje.si`'s with `metaos.ogrodje.si` as the other,
    and the monitors, the smoke test and the User-Agents follow. Before merging it:
-   - `CLOUDFLARE_API_TOKEN` gets **Single Redirect: Edit** (in 1Password, which CI reads too), or the apply fails;
+   - `CLOUDFLARE_API_TOKEN` gets **Single Redirect: Edit** (in secretspec.toml's secrets, which CI reads too), or the apply fails;
    - Google's OAuth consent screen (project `ogrodje-metaos`, Branding) gets home page `https://ogrodje.si` and privacy
      policy `https://ogrodje.si/zasebnost`, and the app is published, not in Testing, so members can sign in with
      Google.
@@ -310,8 +310,8 @@ domain.
 
 ## Weekly Discord event digest (OG-65)
 
-Ogrodje-Prod has both webhooks: `PROD_DISCORD_EVENTS_TEST_WEBHOOK`, a test channel's, and `PROD_DISCORD_EVENTS_WEBHOOK`,
-the live channel's, Goo's own (Ogrodje-Dev has only the test channel's, as `DISCORD_EVENTS_TEST_WEBHOOK`: with the live
+The secrets have both webhooks: `PROD_DISCORD_EVENTS_TEST_WEBHOOK`, a test channel's, and `PROD_DISCORD_EVENTS_WEBHOOK`,
+the live channel's, Goo's own (scope `dev` has only the test channel's, as `DISCORD_EVENTS_TEST_WEBHOOK`: with the live
 one, every machine running MetaOS with Temporal would post the week). So `k8s/set_secrets.sh`, with a restart of the
 MetaOS deployment, turns on the weekly post as well as the sample: do it on a weekday, outside the Sunday 19:00 to Monday
 noon window. Then, in the project's Temporal namespace, start `EventsDigestWorkflow` on queue `metaos` with two JSON

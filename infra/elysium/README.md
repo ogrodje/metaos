@@ -31,7 +31,7 @@ stacks may rely on:
 ## The first time
 
 1. CI's way into the states stops at `elysium/`: `just infra gcp apply`, before any of Elysium's states exist.
-2. A Vultr API key (Account → API), its access control allowing your address, in 1Password:
+2. A Vultr API key (Account → API), its access control allowing your address, in secretspec.toml's secrets:
    `secretspec set VULTR_API_KEY`.
 3. `just infra elysium/cluster apply`. The cluster takes over 20 minutes, longer than the provider waits for it (20
    minutes, which can't be changed): the apply then fails with "context deadline exceeded" and marks the cluster
@@ -65,7 +65,7 @@ private, the free plan's 10 GB; 20 GB is $5 a month). **CI pushes them**, as it 
   `elysium.yml`, when its Dockerfile changes on master or an `elysium/` branch, tagged `<Canvas' version>-<the
   Dockerfile's hash>`; `just canvas-image` says the tag, which goes into the factory's `canvas_image`.
 
-CI pushes with a login that doesn't run out, `VULTR_REGISTRY_USERNAME`/`VULTR_REGISTRY_PASSWORD` (1Password,
+CI pushes with a login that doesn't run out, `VULTR_REGISTRY_USERNAME`/`VULTR_REGISTRY_PASSWORD` (Secret Manager,
 secretspec's scope `registry`); the factory's pods pull with a read-only one, the secret `vultr-registry`, which
 `factory/set_secrets.sh` makes once. For pushing from a laptop, `just registry-login` logs Docker in for an hour.
 Each login is a new one Vultr makes from `VULTR_API_KEY`; they last as long as the registry.
@@ -80,7 +80,7 @@ Every job of it runs in GitHub's environment **`elysium`**, whose required revie
 a plan runs the change's own Terraform with the factory's credentials, and `elysium-og`, which opens pull requests and
 may merge them, mustn't have that run unseen. So: read the change, then approve (Actions, the run, Review deployments).
 Only such a job gets the state, as `elysium-terraform-ci` (`infra/gcp/ci.tf`, by the environment's subject, so not a
-pull request's own workflow), and secretspec's scope `elysium` from 1Password. The run's summary lists what changes, by
+pull request's own workflow), and secretspec's scope `elysium` from Secret Manager. The run's summary lists what changes, by
 address, never the plan: the repository is public. The environment isn't Terraform's, or the pipeline could take its own
 approval away; once, by hand:
 
@@ -132,7 +132,7 @@ A Canvas' settings, MCP servers, secrets, conversations and automations are its 
 (`factory/canvas/`): a browser adds each Canvas its person may open as a backend, and switches between them. Files
 aren't shared between Canvases: the shared workspace is GitHub, where they all clone, branch and open pull requests.
 
-Who gets in is decided twice: **Cloudflare Access** lets in only the Canvas' people (`FACTORY_USERS`, in 1Password,
+Who gets in is decided twice: **Cloudflare Access** lets in only the Canvas' people (`FACTORY_USERS`, a secret,
 not this public repository), signing in with a code Cloudflare emails them or their Cloudflare account, for 24 hours
 at a time; and only cloudflared, which checks Access' token too, and the Linear bridge reach a Canvas (NetworkPolicy
 `canvas`). So Canvas puts its session key, which Terraform makes (`canvas-<name>-session`), into its own page:

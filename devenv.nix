@@ -54,11 +54,17 @@ in {
     # Terraform, for infra/; unfree (BUSL), which `unstable` allows. tflint checks it (infra/.tflint.hcl, just tflint)
     unstable.terraform
     unstable.tflint
-    # The secrets (secretspec.toml): secretspec reads them from 1Password through its CLI, `op`, which signs in with the
-    # 1Password app (Settings > Developer > Integrate with 1Password CLI)
-    unstable.secretspec
+    # 1Password's CLI, only for importing from where the secrets were, until 1Password goes (secretspec: below)
     unstable._1password-cli
   ];
+
+  # The secrets (secretspec.toml): secretspec reads them from Google's Secret Manager, as you (`just secrets-login`) or as
+  # the agents' service account (METAOS_SECRETS_CREDENTIALS, enterShell). `secretspec` in the shell is this, which bills
+  # Secret Manager's calls to project ogrodje-metaos, whatever quota project gcloud's credentials have (yours may be
+  # another project's), and only its: the app's Google clients, with keys of their own, don't get it
+  scripts.secretspec.exec = ''
+    GOOGLE_CLOUD_QUOTA_PROJECT=ogrodje-metaos exec ${unstable.secretspec}/bin/secretspec "$@"
+  '';
 
   env = {
     METAOS_ENV = "development";
@@ -67,21 +73,28 @@ in {
     SECRETSPEC_PROFILE = "default";
   };
 
-  # The secrets come from 1Password as the shell starts, not through devenv.yaml's secretspec integration: that one
-  # hands them to Nix's evaluation, and `env` would then put them in /nix/store, which every user of the machine can
-  # read. The first call after a while sometimes fails at once, as 1Password's CLI session has lapsed, so it's tried
-  # twice. Without 1Password (locked, offline), the shell starts without them and says so: `direnv reload` tries again.
+  # The secrets come from Google's Secret Manager as the shell starts, not through devenv.yaml's secretspec integration:
+  # that one hands them to Nix's evaluation, and `env` would then put them in /nix/store, which every user of the
+  # machine can read. A failed read is tried once more, a second later. Without them (offline, not signed in), the shell
+  # starts without them and says so: `direnv reload` tries again.
+  #
+  # On a machine whose shells read as the agents' service account (nuc8, a Canvas), METAOS_SECRETS_CREDENTIALS is its
+  # key, which only this call gets, and METAOS_SECRETS_SCOPE=dev what it may read.
   #
   # A machine's shells share what one of them read for 12 hours, in a file of the user's own: in $XDG_RUNTIME_DIR on
   # Linux (a tmpfs, gone at logout and reboot), else in $TMPDIR (macOS's per-user temp directory, 0700), by scope and
-  # secretspec.toml, so a new secret there is read at once. Every service account of the 1Password account shares
-  # 1,000 requests a day, CI's too, and a shell is ~80 of them for its 72 secrets (~20 for nuc8's 15): the laptop's
-  # dozens of shells a day and nuc8's hundreds used up the day for everyone (2026-11-27). Shells that start together
-  # wait for the first one's read, up to 30 s, rather than each reading 1Password. A read that failed isn't kept.
-  # After `secretspec set`, `METAOS_SECRETS_REFRESH=1 direnv reload` reads them again.
+  # secretspec.toml, so a new secret there is read at once. A shell then starts at once, not after its 75 reads; shells
+  # that start together wait for the first one's read, up to 30 s. A read that failed isn't kept. After
+  # `secretspec set`, `METAOS_SECRETS_REFRESH=1 direnv reload` reads them again.
   enterShell = ''
-    # METAOS_SECRETS_SCOPE=dev on a machine that may only read Ogrodje-Dev, e.g. nuc8 (secretspec.toml's [scopes.dev])
     _secretspec_load() {
+      if [ -n "''${METAOS_SECRETS_CREDENTIALS:-}" ]; then
+        GOOGLE_APPLICATION_CREDENTIALS="$METAOS_SECRETS_CREDENTIALS" _secretspec_export
+      else
+        _secretspec_export
+      fi
+    }
+    _secretspec_export() {
       secretspec export --profile default --format shell --reason "devenv shell" \
         ''${METAOS_SECRETS_SCOPE:+--scope "$METAOS_SECRETS_SCOPE"} 2>/dev/null
     }
@@ -111,10 +124,10 @@ in {
         (umask 077 && printf '%s\n' "$_secrets" > "$_secrets_cache.$$" && mv -f "$_secrets_cache.$$" "$_secrets_cache.sh")
       fi
     else
-      echo "secretspec: couldn't read MetaOS's secrets from 1Password (is the app unlocked?); see secretspec check" >&2
+      echo "secretspec: couldn't read MetaOS's secrets from Secret Manager (signed in? just secrets-login); see secretspec check" >&2
     fi
     if [ -n "$_secrets_locked" ]; then rmdir "$_secrets_cache.lock" 2>/dev/null; fi
     unset _secrets _secrets_dir _secrets_cache _secrets_locked _i
-    unset -f _secretspec_load
+    unset -f _secretspec_load _secretspec_export
   '';
 }

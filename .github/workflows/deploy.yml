@@ -7,16 +7,13 @@ name: Build and Deploy
 # Elysium cluster MetaOS moves to (infra/elysium); production still pulls from the tailnet's. Started by hand on another
 # branch, it builds and pushes that branch's images (not as latest) and deploys nothing.
 #
-# Secrets: OP_SERVICE_ACCOUNT_TOKEN, 1Password service account "MetaOS CI"'s, environment production's (master only) and
-# review's (any branch, once someone approves), never the repository's, with which each job loads what it needs from
-# 1Password (.github/actions/secrets, secretspec.toml's scope `registry`):
+# Secrets: from Google's Secret Manager, which each job reads as metaos-ci-secrets, through Workload Identity Federation
+# with no key, in environment production (master only) or review (any branch, once someone approves), whose jobs alone
+# may (.github/actions/secrets, secretspec.toml's scope `registry`, infra/gcp/secrets.tf):
 #   TS_OAUTH_CLIENT_ID / TS_OAUTH_SECRET                Tailscale OAuth client for tag:ci
 #   DOCKER_REGISTRY_USERNAME / DOCKER_REGISTRY_PASSWORD  the registry
 #   VULTR_REGISTRY_USERNAME / VULTR_REGISTRY_PASSWORD    Vultr's registry: a push login that doesn't run out
 # The kubeconfig is the Tailscale operator's, which has no credential (tag:ci's identity is), so the deploy writes it.
-#
-# 1Password's service account is rate-limited, and every job reading its secrets from it was a run's six reads times its
-# jobs: the `secrets` job reads them once, and the jobs that need them open its encrypted artifact (secrets-unpack).
 
 on:
   push:
@@ -29,6 +26,11 @@ on:
 concurrency:
   group: deploy-production
   cancel-in-progress: false
+
+# GitHub's token for the job, which the secrets are read with (.github/actions/secrets)
+permissions:
+  contents: read
+  id-token: write
 
 env:
   REGISTRY: registry.folk-decibel.ts.net
@@ -54,30 +56,12 @@ jobs:
       - name: Test the app
         run: ./gradlew --build-cache test -PtestForks=3
 
-  # The one job that asks 1Password, for the `registry` scope: the images' and the deploy's jobs open what it shares. Its
-  # environment is theirs, as the token (and so the bundle's passphrase) is the environment's
-  secrets:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    environment:
-      name: ${{ github.ref == 'refs/heads/master' && 'production' || 'review' }}
-      deployment: false
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: ./.github/actions/secrets
-        with:
-          scope: registry
-          token: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
-          share: true
-
   image:
     name: ${{ matrix.image }}
-    needs: secrets
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    # CI's 1Password token is an environment's, not the repository's (infra/README.md, CI's secrets): production's on
-    # master, and on any other branch review's, which waits until someone approves the job
+    # The secrets are only the environment's jobs' (infra/README.md, CI's secrets): production's on master, and on any
+    # other branch review's, which waits until someone approves the job
     environment:
       name: ${{ github.ref == 'refs/heads/master' && 'production' || 'review' }}
       deployment: false
@@ -121,10 +105,10 @@ jobs:
           # `git describe` needs the tags, which a shallow clone omits
           fetch-depth: 0
 
-      - uses: ./.github/actions/secrets-unpack
+      - uses: ./.github/actions/secrets
         with:
           scope: registry
-          token: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
+          service_account: metaos-ci-secrets@ogrodje-metaos.iam.gserviceaccount.com
 
       # Before the build, which an image of the same sources spares
       - name: Connect to Tailscale
@@ -235,7 +219,7 @@ jobs:
           cache-to: ${{ matrix.cache && format('type=gha,scope={0},mode=max', matrix.image) || '' }}
 
   deploy:
-    needs: [ test, secrets, image ]
+    needs: [ test, image ]
     if: github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -245,10 +229,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: ./.github/actions/secrets-unpack
+      - uses: ./.github/actions/secrets
         with:
           scope: registry
-          token: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
+          service_account: metaos-ci-secrets@ogrodje-metaos.iam.gserviceaccount.com
 
       - name: Connect to Tailscale
         uses: tailscale/github-action@v4

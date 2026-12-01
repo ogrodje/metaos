@@ -1,5 +1,5 @@
 variable "factory_users" {
-  description = "Who has a Canvas, and gets into the team's: {\"<name>\": {\"email\": \"<email>\", \"github\": \"<login>\"}, ...}. FACTORY_USERS, from 1Password (secretspec.toml), never in this public repository"
+  description = "Who has a Canvas, and gets into the team's: {\"<name>\": {\"email\": \"<email>\", \"github\": \"<login>\"}, ...}. FACTORY_USERS, a secret (secretspec.toml), never in this public repository"
   type        = string
   sensitive   = true
 
