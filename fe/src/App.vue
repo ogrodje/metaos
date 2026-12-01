@@ -182,7 +182,7 @@ function reload() {
     </div>
     <div class="wrapper">
       <span class="name">Ogrodje MetaOS</span>
-      <!-- Vision and strategy, how to connect to MetaOS over MCP or GraphQL, the privacy policy, then where Ogrodje is elsewhere -->
+      <!-- Vision, how to connect to MetaOS over MCP or GraphQL, the privacy policy, then where Ogrodje is elsewhere -->
       <div class="links">
         <RouterLink class="page-link" :to="path('/vizija')">{{ t('app.vision') }}</RouterLink>
         <RouterLink class="page-link" :to="path('/usage')">{{ t('app.usage') }}</RouterLink>
@@ -445,7 +445,7 @@ footer {
     margin-left: auto;
   }
 
-  // Quiet as the name, in a hit area as tall as the icons' beside it: vision and strategy, API and MCP usage, and the privacy policy
+  // Quiet as the name, in a hit area as tall as the icons' beside it: vision, API and MCP usage, and the privacy policy
   .page-link {
     display: inline-flex;
     align-items: center;

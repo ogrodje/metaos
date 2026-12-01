@@ -2,7 +2,7 @@
 import { usePageMeta } from '@/seo'
 import { useLocale } from '@/useLocale'
 
-// Vision and strategy, at /vizija: Ogrodje's vision, mission and foundations, and the rules that keep its supporters
+// Vision and mission, at /vizija: Ogrodje's vision, mission and foundations, and the rules that keep its supporters
 // from buying content. Its copy is Ogrodje's own, in Slovenian, written here rather than in the messages, as the privacy
 // policy's is, and it stays Slovenian under /en, as the Events page's content does, with a line in English that says so.
 
@@ -30,7 +30,7 @@ const rules = [
   <main class="content">
     <article class="vision" lang="sl">
       <header>
-        <h1>Vizija in strategija</h1>
+        <h1>Vizija in poslanstvo</h1>
         <p class="meta">Vizija, poslanstvo in temelji</p>
         <p v-if="locale === 'en'" class="meta" lang="en">This page is in Slovenian.</p>
       </header>
