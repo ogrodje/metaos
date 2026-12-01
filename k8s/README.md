@@ -15,7 +15,9 @@ k8s/base/
                              NetworkPolicy; the Job that makes its namespace; its UI, on the tailnet only
   deployment-unleash.yaml    Unleash, the feature flags: its server, Service, ServiceMonitor, its UI on the tailnet only
   kustomization.yaml         the resources, the public URLs and the image tags
-k8s/set_secrets.sh           Postgres roles + databases, secrets, registry pull secret
+k8s/set_secrets.sh           Postgres roles + databases, secrets, registry pull secret (on Elysium too; --bare)
+k8s/elysium/                 base on Elysium, the Vultr cluster MetaOS moves to, and copy_databases.sh
+                             (infra/elysium/README.md, "Moving MetaOS here")
 k8s/prometheus/              what the cluster's Prometheus passes on to New Relic (newrelic.sh applies it)
 k8s/ci/deployer.yaml         what CI may do in the cluster
 docker/Dockerfile            the app: boot jar on distroless java25, non-root
