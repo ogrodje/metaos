@@ -12,9 +12,11 @@
 #   PROD_KEYCLOAK_DB_PASSWORD  Keycloak's
 #   PROD_TEMPORAL_DB_PASSWORD  Temporal's
 #   PROD_UNLEASH_DB_PASSWORD   Unleash's
+#   ELYSIUM_PG_BACKUPS_KEY     the key its backups go to Cloud Storage with (backups.tf, `just pg-backups-key`)
 set -euo pipefail
 
 : "${PROD_METAOS_DB_PASSWORD:?}" "${PROD_KEYCLOAK_DB_PASSWORD:?}" "${PROD_TEMPORAL_DB_PASSWORD:?}" "${PROD_UNLEASH_DB_PASSWORD:?}"
+: "${ELYSIUM_PG_BACKUPS_KEY:?ELYSIUM_PG_BACKUPS_KEY: just pg-backups-key}"
 
 export KUBECONFIG="${ELYSIUM_KUBECONFIG:-$HOME/.kube/elysium}"
 [[ $(kubectl config current-context) == vke-* ]] || { echo "Not Elysium's kubeconfig: just elysium-kubeconfig" >&2; exit 1; }
@@ -32,3 +34,7 @@ role metaos "$PROD_METAOS_DB_PASSWORD"
 role metaos_keycloak "$PROD_KEYCLOAK_DB_PASSWORD"
 role metaos_temporal "$PROD_TEMPORAL_DB_PASSWORD"
 role metaos_unleash "$PROD_UNLEASH_DB_PASSWORD"
+
+# The backups' key (backups.tf's ObjectStore), service account metaos-pg-backups', which writes to its bucket only
+kubectl create secret generic backups-gcs -n "$NS" \
+  --from-literal=credentials.json="$ELYSIUM_PG_BACKUPS_KEY" --dry-run=client -o yaml | kubectl apply -f -
