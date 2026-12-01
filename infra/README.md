@@ -10,7 +10,7 @@ Nothing in it is set up by hand or by a script: a change to it is a change here,
 | [`newrelic/`](newrelic)       | New Relic: the browser apps, uptime checks, alerts and where they go, the dashboard       | Cloud Storage          | CI, on merge |
 | [`cloudflare/`](cloudflare)   | Zone `ogrodje.si`, as far as MetaOS goes: its five names (the apex and www too), the zone's cache, configuration and redirect rules, Smart Tiered Caching | Cloud Storage          | CI, on merge |
 | [`tailscale/`](tailscale)     | The tailnet's policy file, all of it. **Private:** never in git, never in CI (below)     | Cloud Storage          | `just infra tailscale <command>`, on a machine that has the file |
-| [`elysium/`](elysium/README.md) | Elysium, the Vultr cluster MetaOS moves to, and the software factory in it: `elysium/cluster`, `elysium/factory` | Cloud Storage, which CI can't read | `just infra elysium/<stack> <command>`, by hand only |
+| [`elysium/`](elysium/README.md) | Elysium, the Vultr cluster MetaOS moves to, what its apps share and the software factory in it: `elysium/cluster`, `elysium/platform` (Postgres so far), `elysium/factory` | Cloud Storage, which CI can't read | `just infra elysium/<stack> <command>`, by hand only |
 
 ## Public and private
 
@@ -124,7 +124,8 @@ The states' bucket is made by a stack, so the first applies go in this order:
   each in its state.
 - **What has no API:** the Google OAuth clients (MetaOS's, and Keycloak's for Sign in with Google), the Discord and
   Dropbox apps, Search Console.
-- **The cluster's shared pieces:** the Postgres cluster `main-cluster` (MetaOS's roles and databases:
-  `k8s/set_secrets.sh`) and kube-prometheus-stack (`k8s/prometheus/newrelic.sh`), which other apps use too.
+- **The cluster's shared pieces:** ogrodje-one's Postgres cluster `main-cluster` (MetaOS's roles and databases:
+  `k8s/set_secrets.sh`) and kube-prometheus-stack (`k8s/prometheus/newrelic.sh`), which other apps use too. Elysium's
+  `main-cluster` is Terraform's (`elysium/platform`), but for its roles' passwords (`elysium/platform/set_secrets.sh`).
 - **The servers:** ogrodje-one (its kubelet) and low.
 - **MetaOS's own Deployments:** `k8s/base`, rolled out by `deploy.yml` with each change.

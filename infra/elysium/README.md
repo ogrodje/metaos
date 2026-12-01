@@ -8,7 +8,7 @@ It's €120 a month, split 40/60 between the platform and the factory.
 |-------------------------|-----------------------------------------------------------------------------------|-------------------|---------|
 | [`cluster/`](cluster)   | VPC, the VKE cluster and its node pools (platform: `vhp-4c-8gb-amd`, factory: `vc2-6c-16gb`, tainted), the registry `ams.vultrcr.com/ogrodje` | `elysium/cluster` | `just infra elysium/cluster <command>`, by hand only |
 | [`factory/`](factory)   | Namespace `factory`: Agent Canvas, LiteLLM, the NetworkPolicies between them      | `elysium/factory` | `just infra elysium/factory <command>`, by hand |
-| `platform/` (not yet)   | What MetaOS and the other apps share: ingress-nginx, Cloudflare's tunnel, CloudNativePG and `main-cluster`, the Tailscale operator, Prometheus, Sysbox | `elysium/platform` | by hand |
+| [`platform/`](platform) | What MetaOS and the other apps share. So far Postgres: the CloudNativePG operator and `pg/main-cluster`, its roles and databases (below). Still to come: ingress-nginx, Cloudflare's tunnel, the Tailscale operator, Prometheus, Sysbox | `elysium/platform` | `just infra elysium/platform <command>`, by hand only |
 
 None of these are CI's. Their states hold what opens the cluster to an admin, so CI's service account can't read
 anything under `elysium/` in the states' bucket (`../gcp/ci.tf`). They sign in with `VULTR_API_KEY` (secretspec.toml),
@@ -24,6 +24,7 @@ stacks may rely on:
 | `elysium`                                   | The VKE cluster's label |
 | `ogrodje.si/pool`: `platform`, `factory`    | The nodes' label; `factory` is also a `NoSchedule` taint with that key |
 | `ams.vultrcr.com/ogrodje`                   | The registry |
+| `main-cluster-rw.pg.svc.cluster.local:5432` | Postgres' primary (`-ro`, `-r`: the replicas), as on ogrodje-one |
 | `litellm.factory.svc.cluster.local:4000`    | LiteLLM, for what's in namespace `factory` only (NetworkPolicy `litellm`) |
 | `agent.ogrodje.dev`, `agent-<name>.ogrodje.dev` | The team's Canvas and each person's, behind Access (Cloudflare account of ogrodje.dev, tunnel `elysium-factory`) |
 | `hooks.ogrodje.dev/linear/webhook`, `/github/webhook` | The bridge, for the Linear app Elysium's webhook and ogrodje's GitHub org webhook |
@@ -54,6 +55,55 @@ stacks may rely on:
    `elysium/canvas-settings/settings.ts`; Claude Sonnet 5.5 active where none is), its agent profile (up to 4 tool calls of a step
    at once, e.g. terminal commands, each in a tmux pane of its own), GitHub and Linear. Settings changed in Canvas'
    own UI since, it puts back.
+
+## Postgres: `main-cluster`
+
+One CloudNativePG cluster, `pg/main-cluster` ([`platform/postgres.tf`](platform/postgres.tf)), that MetaOS' apps
+share, as on ogrodje-one and by the same name, so they connect to `main-cluster-rw.pg.svc.cluster.local` there as
+here. PostgreSQL 18, two instances (`postgres_instances`), a primary and a replica, on the platform node, each on a
+10 GiB volume of Vultr's NVMe block storage (`postgres_storage_size`; `-retain`, so a volume outlives its PVC). The
+operator is Helm release `cnpg` in `cnpg-system` (chart 0.29.2, operator 1.30.2); a change that restarts the
+instances promotes the replica first (`primaryUpdateMethod: switchover`).
+
+Unlike ogrodje-one's, its roles and databases are Terraform's: CNPG's managed roles in the `Cluster` and a `Database`
+each, as `postgres_roles` lists them, each role owning its databases, as `k8s/set_secrets.sh` made them there:
+
+| Role | Databases |
+|---|---|
+| `metaos` | `metaos` (also the cluster's bootstrap database, rather than CNPG's `app`) |
+| `metaos_keycloak` | `metaos_keycloak` |
+| `metaos_temporal` | `metaos_temporal`, `metaos_temporal_visibility` |
+| `metaos_unleash` | `metaos_unleash` |
+
+A role's password is its Secret's, `role-<name>` in `pg` (`kubernetes.io/basic-auth`, `cnpg.io/reload`), which
+[`platform/set_secrets.sh`](platform/set_secrets.sh) makes from the same secrets as ogrodje-one's
+(`PROD_*_DB_PASSWORD`), so the apps' own secrets don't change; run it again after one changes, and CNPG sets it. A
+database removed from the list stays in Postgres (`databaseReclaimPolicy: retain`): dropping one is `ensure = "absent"`
+first.
+
+A new app's database: a role and its databases in `postgres_roles`, its password in secretspec.toml and a line in
+`set_secrets.sh`, which is run before the apply.
+
+The first time, the operator comes before the cluster, as Terraform plans a `Cluster` only once its CRD is there, and
+the passwords between them, as the bootstrap reads `role-metaos`:
+
+```bash
+just infra elysium/platform apply -target=helm_release.cnpg -target=kubernetes_namespace_v1.pg
+infra/elysium/platform/set_secrets.sh
+just infra elysium/platform apply
+```
+
+As `postgres`, through the primary's pod (no superuser from outside):
+
+```bash
+KUBECONFIG=~/.kube/elysium kubectl exec -it -n pg -c postgres \
+  $(KUBECONFIG=~/.kube/elysium kubectl get pod -n pg -l cnpg.io/cluster=main-cluster,cnpg.io/instanceRole=primary -o name) \
+  -- psql -U postgres
+```
+
+Not yet: **backups**. CNPG keeps none without an object store; ogrodje-one's are SQL dumps by hand. Before MetaOS'
+data moves here, continuous backups to object storage (CNPG's Barman Cloud plugin, which takes cert-manager), for
+point-in-time recovery. Nor metrics, until Prometheus is here.
 
 ## Images: Vultr's registry
 
