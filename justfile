@@ -177,7 +177,7 @@ infra stack command *ARGS:
       newrelic) export NEW_RELIC_API_KEY="${NEW_RELIC_USER_KEY:?NEW_RELIC_USER_KEY, a User API key}" ;;
       cloudflare) : "${CLOUDFLARE_API_TOKEN:?}" ;;
       tailscale) : "${TAILSCALE_OAUTH_CLIENT_ID:?}" "${TAILSCALE_OAUTH_CLIENT_SECRET:?}" ;;
-      elysium/cluster) : "${VULTR_API_KEY:?VULTR_API_KEY: secretspec set VULTR_API_KEY}" ;;
+      elysium/cluster|elysium/platform) : "${VULTR_API_KEY:?VULTR_API_KEY: secretspec set VULTR_API_KEY}" ;;
       elysium/factory)
         : "${VULTR_API_KEY:?VULTR_API_KEY: secretspec set VULTR_API_KEY}"
         # ogrodje.dev's Cloudflare account, not ogrodje.si's, whose token CLOUDFLARE_API_TOKEN otherwise is
@@ -187,7 +187,7 @@ infra stack command *ARGS:
         # The org webhook's own token, as CI's: GitHub shows a webhook only to the kind of token that made it, so gh's
         # and this one would each make their own (infra/elysium/factory/github.tf)
         export GITHUB_TOKEN="${ELYSIUM_TERRAFORM_GITHUB_TOKEN:?ELYSIUM_TERRAFORM_GITHUB_TOKEN, the org webhook token (secretspec)}" ;;
-      *) echo "gcp, newrelic, cloudflare, tailscale, elysium/cluster or elysium/factory (Keycloak's is just keycloak)" >&2; exit 2 ;;
+      *) echo "gcp, newrelic, cloudflare, tailscale, elysium/cluster, elysium/platform or elysium/factory (Keycloak's is just keycloak)" >&2; exit 2 ;;
     esac
     export GOOGLE_OAUTH_ACCESS_TOKEN="${GOOGLE_OAUTH_ACCESS_TOKEN:-$(gcloud auth print-access-token)}"
     cd infra/{{stack}}
