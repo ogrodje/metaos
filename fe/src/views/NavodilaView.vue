@@ -96,7 +96,7 @@ usePageMeta(() => ({ description: t('instructions.description') }))
       <h3>Meta</h3>
       <ul>
         <li>Različica: 1.3.</li>
-        <li>Zadnja posodobitev: November 2025.</li>
+        <li>Zadnja posodobitev: 2.12.2026.</li>
       </ul>
     </article>
   </main>
