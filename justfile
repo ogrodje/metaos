@@ -64,19 +64,24 @@ push: jar web gateway scrapers
       -t "{{scrapers_image}}:latest" -t "{{scrapers_image}}:$TAG" .
     cd k8s/base && kustomize edit set image "{{app_image}}:$TAG" "{{web_image}}:$TAG" "{{keycloak_image}}:$TAG" "{{gateway_image}}:$TAG" "{{scrapers_image}}:$TAG"
 
-# Apply the manifests and wait for the rollout.
-deploy:
-    kubectl apply -k k8s/base/
-    kubectl rollout status deployment/keycloak -n {{ns}} --timeout=5m
-    kubectl rollout status deployment/metaos -n {{ns}} --timeout=5m
-    kubectl rollout status deployment/metaos-web -n {{ns}} --timeout=5m
-    kubectl rollout status deployment/patreon-gateway -n {{ns}} --timeout=5m
-    kubectl rollout status deployment/scrapers -n {{ns}} --timeout=5m
-    kubectl rollout status deployment/unleash -n {{ns}} --timeout=5m
+# Apply the manifests and wait for the rollout: base on ogrodje-one, elysium on Elysium (k8s/elysium), each its own.
+deploy where="base":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    context=$(kubectl config current-context)
+    case "{{where}}" in
+      base) [[ $context != vke-* ]] || { echo "That's Elysium's kubeconfig: just deploy elysium" >&2; exit 1; } ;;
+      elysium) [[ $context == vke-* ]] || { echo "Not Elysium's kubeconfig: just elysium-kubeconfig" >&2; exit 1; } ;;
+      *) echo "base or elysium" >&2; exit 2 ;;
+    esac
+    kubectl apply -k "k8s/{{where}}/"
+    for deployment in keycloak metaos metaos-web patreon-gateway scrapers temporal unleash; do
+      kubectl rollout status "deployment/$deployment" -n {{ns}} --timeout=5m
+    done
 
-# What the cluster would apply, without applying it.
-manifests:
-    kubectl kustomize k8s/base/
+# What the cluster would apply, without applying it: base, or elysium.
+manifests where="base":
+    kubectl kustomize k8s/{{where}}/
 
 # The app's logs, followed.
 logs *ARGS:

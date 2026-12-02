@@ -197,6 +197,36 @@ secretspec's scope `registry`); the factory's pods pull with a read-only one, th
 `factory/set_secrets.sh` makes once. For pushing from a laptop, `just registry-login` logs Docker in for an hour.
 Each login is a new one Vultr makes from `VULTR_API_KEY`; they last as long as the registry.
 
+## Moving MetaOS here: `k8s/elysium`
+
+MetaOS runs here as it does on ogrodje-one, from [`k8s/elysium`](../../k8s/elysium/kustomization.yaml): `k8s/base`
+with what's Elysium's own. Its images are from Vultr's registry, by digest. It has no Ingresses, as the tunnel goes to
+the Services, and no ServiceMonitors, as there's no Prometheus yet. It runs on the platform pool's nodes, MetaOS's and
+the front-end's two pods one on each, with requests as production uses them, under Pod Security's `restricted`.
+patreon-gateway's volume is Vultr's block storage, 10 GB (VKE's least), kept when the claim goes. Its namespace,
+Services and secrets have production's names, and Postgres is at the same address with the same roles and passwords,
+so neither the tunnel's routes (`metaos.metaos-prod`, ...) nor the Deployments change for it. `k8s/set_secrets.sh`
+works here too: it leaves the roles and databases to `main-cluster` and makes the pull secret `vultr-registry`.
+
+**The rehearsal**: a copy of production that changes nothing outside it, to see it run here before anything moves.
+
+1. `k8s/set_secrets.sh --bare`, with Elysium's kubeconfig: the databases' passwords, Keycloak's and Unleash's, and
+   Cloud Storage's key, for the pictures. None of the integrations' (Google's bot account, Koofr, Dropbox, Soniox,
+   Discord, Patreon, New Relic), so it posts nothing, refreshes no one's tokens and reports to no one.
+2. `k8s/elysium/copy_databases.sh --live metaos metaos_keycloak metaos_unleash`: production's data as it is now, seconds
+   for its 80 MB. Not Temporal's: its schedules and workflows would run here too, so it starts empty.
+3. `just deploy elysium`.
+4. From inside, as nothing on the internet reaches it yet: `kubectl -n metaos-prod port-forward svc/metaos-web 3000:80`
+   for the pages at http://localhost:3000 (signing in won't work: Keycloak's redirect URIs are ogrodje.si's), and
+   `kubectl -n metaos-prod port-forward deploy/metaos 9090` for `curl localhost:9090/actuator/health`.
+5. Then `kubectl -n metaos-prod scale deployment --all --replicas=0` until the cutover. Running, it would gather the
+   events every hour into its copy, and copy distributions' previews to the public bucket as production does.
+
+**The cutover**, still to plan in full: CI deploys here; MetaOS on ogrodje-one stopped;
+`copy_databases.sh` for all five, without `--live`, which then has to find every table's rows the same;
+patreon-gateway's volume copied; `k8s/set_secrets.sh` without `--bare`; `ogrodje.si` (an A record, so deleted and made
+again as a CNAME) and `metaos-auth.ogrodje.si` to the tunnel in `infra/cloudflare`.
+
 ## CI: the factory from GitHub Actions
 
 `infra/elysium/factory` is applied by **`.github/workflows/elysium-factory.yml`**: a pull request that changes it (or
