@@ -132,6 +132,14 @@ resource "kubernetes_deployment_v1" "linear_bridge" {
             value = "elysium"
           }
 
+          # Sentry's MCP server, which the Canvases reach through the bridge at /mcp/sentry, with the token of Sentry's
+          # internal integration Elysium Canvas MCP (organization ogrodje), set_secrets.sh's SENTRY_MCP_TOKEN: off
+          # without it. The organization's tools, without project management, which the integration may not do anyway
+          env {
+            name  = "SENTRY_MCP_URL"
+            value = "https://mcp.sentry.dev/mcp/ogrodje?disable-skills=project-management"
+          }
+
           # The previews' manager (previews.tf), told when a pull request of MetaOS' closes; PREVIEWS_TOKEN is below
           env {
             name  = "PREVIEWS_URL"
@@ -145,7 +153,8 @@ resource "kubernetes_deployment_v1" "linear_bridge" {
           }
 
           # set_secrets.sh's: LINEAR_CLIENT_SECRET, LINEAR_WEBHOOK_SECRET, GITHUB_TOKEN, Elysium's (elysium-og's), to
-          # answer on GitHub with, and METAOS_CLIENT_SECRET. The bridge doesn't start without the first two
+          # answer on GitHub with, METAOS_CLIENT_SECRET and SENTRY_MCP_TOKEN. The bridge doesn't start without the first
+          # two
           env_from {
             secret_ref {
               name     = "linear-bridge-linear"

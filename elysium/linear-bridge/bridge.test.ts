@@ -13,6 +13,7 @@ import {
   githubPrompt,
   linearEventKey,
   MetaOS,
+  Sentry,
   promptFor,
   pullRequestIn,
   requestOf,
@@ -603,6 +604,81 @@ describe("MetaOS' MCP server, as Elysium's service account", () => {
       off.close();
       wrong.close();
       up.close();
+    }
+  });
+});
+
+describe("Sentry's MCP server, as Elysium's integration", () => {
+  /** Sentry's hosted MCP server, as far as the bridge sees it: an integration's token as Sentry-Bearer, or nothing */
+  async function upstream() {
+    const seen: { authorization?: string; url?: string; body: string }[] = [];
+    const mcp = createServer((request, response) => {
+      let body = "";
+      request.on("data", (c) => (body += c)).on("end", () => {
+        seen.push({ authorization: request.headers.authorization, url: request.url, body });
+        if (request.headers.authorization !== "Sentry-Bearer sntrys-elysium") return response.writeHead(401).end();
+        response.writeHead(200, { "Content-Type": "text/event-stream", "Mcp-Session-Id": "s9", "Set-Cookie": "x=y" });
+        response.end('event: message\ndata: {"jsonrpc":"2.0","id":1,"result":{"tools":[]}}\n\n');
+      });
+    });
+    await new Promise<void>((r) => mcp.listen(0, "127.0.0.1", r));
+    const at = `http://127.0.0.1:${(mcp.address() as AddressInfo).port}`;
+    return { seen, sentry: { mcpUrl: `${at}/mcp/ogrodje?disable-skills=project-management`, token: "sntrys-elysium" }, close: () => mcp.close() };
+  }
+
+  it("passes the agent's request on with the integration's token as Sentry-Bearer, not the agent's, to its address", async () => {
+    const up = await upstream();
+    // @ts-expect-error: the bridge isn't used here
+    const http = server({ ...config, sentry: up.sentry }, {});
+    await new Promise<void>((r) => http.listen(0, r));
+    const url = `http://127.0.0.1:${(http.address() as AddressInfo).port}/mcp/sentry`;
+    try {
+      const answer = await fetch(`${url}?skills=all`, {
+        method: "POST",
+        body: '{"jsonrpc":"2.0","id":1,"method":"tools/list"}',
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json, text/event-stream",
+          Authorization: "Bearer the-agents-own",
+        },
+      });
+      assert.equal(answer.status, 200);
+      assert.equal(answer.headers.get("mcp-session-id"), "s9");
+      assert.equal(answer.headers.get("set-cookie"), null);
+      assert.match(await answer.text(), /"tools":\[\]/);
+      // Its own address, whatever the agent asked for after /mcp/sentry
+      assert.deepEqual(up.seen, [
+        {
+          authorization: "Sentry-Bearer sntrys-elysium",
+          url: "/mcp/ogrodje?disable-skills=project-management",
+          body: '{"jsonrpc":"2.0","id":1,"method":"tools/list"}',
+        },
+      ]);
+
+      // Not through Cloudflare
+      assert.equal((await fetch(url, { method: "POST", body: "{}", headers: { "cf-ray": "8f0e" } })).status, 404);
+      assert.equal(up.seen.length, 1);
+    } finally {
+      http.close();
+      up.close();
+    }
+  });
+
+  it("is off without its token, and says so when Sentry can't be reached", async () => {
+    // @ts-expect-error: the bridge isn't used here
+    const off = server(config, {});
+    await new Promise<void>((r) => off.listen(0, r));
+    // @ts-expect-error: the bridge isn't used here
+    const down = server(config, {}, null, new Sentry({ mcpUrl: "http://127.0.0.1:9/mcp/ogrodje", token: "sntrys-elysium" }));
+    await new Promise<void>((r) => down.listen(0, r));
+    try {
+      assert.equal((await fetch(`http://127.0.0.1:${(off.address() as AddressInfo).port}/mcp/sentry`, { method: "POST", body: "{}" })).status, 404);
+      const unreachable = await fetch(`http://127.0.0.1:${(down.address() as AddressInfo).port}/mcp/sentry`, { method: "POST", body: "{}" });
+      assert.equal(unreachable.status, 502);
+      assert.equal(await unreachable.text(), "Sentry isn't answering");
+    } finally {
+      off.close();
+      down.close();
     }
   });
 });

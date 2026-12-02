@@ -1,5 +1,5 @@
 # Every Canvas' settings that Elysium gives it (elysium/canvas-settings/settings.ts): the LLMs, Elysium's identity in
-# GitHub and Linear, MetaOS' MCP server, the previews' manager and its agents' memory (agent-memory.md, a skill on its
+# GitHub and Linear, MetaOS' and Sentry's MCP servers, the previews' manager and its agents' memory (agent-memory.md, a skill on its
 # volume), through Canvas' API. A CronJob, weekly, as Linear's
 # token lasts 30 days; `just canvas-settings` runs it now (after a new Canvas, or a token changing in set_secrets.sh).
 # From what the cluster has already: the Canvases and their session keys (the bridge's CANVASES), LiteLLM's key, the
@@ -81,6 +81,7 @@ resource "kubernetes_cron_job_v1" "canvas_settings" {
                 for_each = {
                   PREVIEWS_URL   = "http://${kubernetes_service_v1.previews_manager.metadata[0].name}.${local.previews_namespace}.svc.cluster.local:8080"
                   METAOS_MCP_URL = "http://${kubernetes_service_v1.linear_bridge.metadata[0].name}.${local.namespace}.svc.cluster.local:8080/mcp/metaos"
+                  SENTRY_MCP_URL = "http://${kubernetes_service_v1.linear_bridge.metadata[0].name}.${local.namespace}.svc.cluster.local:8080/mcp/sentry"
                 }
                 content {
                   name  = env.key
