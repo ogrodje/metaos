@@ -45,11 +45,11 @@ MetaOS was designed for scaling, optimising and helping grow the [Ogrodje] organ
   its old name too (a tool whose description starts "Deprecated: use `<new>`."), and a removed tool answers what to use
   instead; then they go, `--breaking`. A call that doesn't fit its tool says the assistant may have older tools, and
   where the Usage page says how to refresh them (`StaleToolInputs` in `McpVersion.kt`, `/usage#refresh`).
-- **Infrastructure is Terraform's.** Keycloak's realm, Google Cloud, New Relic, MetaOS's part of Cloudflare and the
+- **Infrastructure is Terraform's.** Keycloak's realm, Google Cloud, MetaOS's part of Cloudflare and the
   tailnet's policy file are code in [`infra/`](infra/README.md), planned and applied with Terraform, never changed in a
   console or by a script: a change made there, the next apply undoes. A change to them is a change to `infra/` (its
   README says how, per stack, and how development and production differ); a new one goes there too, `import`ed if
-  it's there already. CI plans a change to `keycloak/prod`, `newrelic` or `cloudflare` on its pull request and applies
+  it's there already. CI plans a change to `keycloak/prod` or `cloudflare` on its pull request and applies
   it once merged (`terraform.yml`); `gcp` and `tailscale` are applied by hand. This repository is public: the tailnet's
   policy file is private, so never committed (`infra/tailscale/policy.hujson`, `.gitignore`) and never applied by CI,
   and anything else like it goes the same way.
@@ -142,7 +142,7 @@ yarn test       # the tests in src/**/__tests__, with vitest (also ./gradlew feT
   page answers 404 (`NotFound.vue`).
 - The privacy policy, `/zasebnost` (ogrodje.si's address of it, which Google's sign-in consent screen links to;
   `PrivacyView.vue`), is in Slovenian, then English, as the old site's was, linked from the footer. It says what MetaOS
-  does with people's data: who gets some of it (Cloudflare, Google, New Relic, Discord), what's kept in the browser,
+  does with people's data: who gets some of it (Cloudflare, Google, Sentry, Discord), what's kept in the browser,
   members' accounts and how long they're kept. A change to any of that, e.g. a new service or a new thing in
   `localStorage`, changes it too, in both languages, with the date it's effective from.
 - Vision and mission, `/vizija` (OG-89; `VisionView.vue`), is Ogrodje's vision, mission, four foundations and rules of
@@ -1270,61 +1270,64 @@ some users or a share of them, without a deploy. The flags are [Unleash]'s, its 
   front-end, environment production), put in `.envrc` as `PROD_UNLEASH_BACKEND_TOKEN` or `_FRONTEND_TOKEN` (its part
   after `production.`), `k8s/set_secrets.sh` run, and MetaOS and metaos-web restarted; then the old one deleted there.
 - Monitoring: Unleash's metrics (`/internal-backstage/prometheus`: requests, flags, its database pool, Node's) are in
-  Prometheus by a ServiceMonitor, as Temporal's; whether it answers (`up`) and the app's `metaos_unleash_connected` (1
-  while MetaOS has its flags from Unleash, also the `unleash` health check) in New Relic too. Unleash's UI says which
+  Prometheus by a ServiceMonitor, as Temporal's, and MetaOS's own have `metaos_unleash_connected` (1 while MetaOS has
+  its flags from Unleash, also the `unleash` health check). Unleash's UI says which
   flags MetaOS and the browsers ask for (the SDKs' metrics), so one nothing reads is seen.
 - `FlagsTest` runs the app's SDK against a stand-in Unleash, and without one; `flags.spec.ts` the front-end's rules.
 
-### New Relic
+### Sentry
 
-MetaOS is watched with New Relic, account 8666724 in its EU region, on its free plan: 100 GB a month, after which it
-takes nothing until the next, and one full user ([`NewRelic.kt`](src/main/kotlin/si/ogrodje/metaos/NewRelic.kt),
-[`newrelic/newrelic.yml`](newrelic/newrelic.yml)).
+MetaOS, its front-end, patreon-gateway and the scrapers report to Sentry: organization `ogrodje`
+(https://ogrodje.sentry.io), project `metaos`, in Sentry's US region, on its free Developer plan: 5,000 errors, 5
+million spans and 5 GB of logs a month, after which it takes nothing until the next, one uptime check and one user
+([`Sentry.kt`](src/main/kotlin/si/ogrodje/metaos/Sentry.kt), `sentry.*` in `application.properties`).
 
-- Its Java agent runs with MetaOS and patreon-gateway (`-javaagent` in their images, from `build/newrelic`, which
-  `./gradlew bootJar` and `-p patreon-gateway bootJar` fill): requests, the database, calls out, errors, the JVM, and
-  the app's logs, each with its request. It doesn't start without `NEW_RELIC_LICENSE_KEY` (`metaos-secret`, from
-  `PROD_NEW_RELIC_LICENSE_KEY`, `k8s/set_secrets.sh`), so the tests never have it. They report as `MetaOS` and
-  `patreon-gateway`, `environment:production` (`NEW_RELIC_LABELS`). The agent is 41 MB, a layer of its own, pushed
-  again only when its version changes; 8.25 is the first for Java 25.
-- GraphQL and MCP answer 200 with their errors in the body, so `NewRelic.kt` reports them, the caller's mistakes as
-  expected, which New Relic shows but doesn't count as errors (`callersMistake`: `IllegalArgumentException`, which
-  `require` throws, a GraphQL argument that doesn't convert, and being denied); the errors alert leaves them out too.
-  The agent reports GraphQL's itself, the caller's mistakes too, and a request keeps the last: each field's exception
-  (wrapped, `CompletionException`), the null a non-null field's error leaves, and invalid queries. So
-  `GraphQLErrorReports` (the first exception resolver, and an `Instrumentation`) notes each field's exception, and
-  once the request is done reports the first that isn't the caller's mistake, else the first that is, else has the
-  agent ignore its own. An advisor on `@McpTool` methods reports what a tool throws, before Spring AI makes it the
-  tool's result. Without the agent, its API does nothing. The agent leaves out 4xx responses (`ignore_status_codes`),
-  e.g. the 401 every MCP client's sign-in starts with.
-- The front-end's browser agent ([`fe/src/newrelic.ts`](fe/src/newrelic.ts), `plugins/newrelic.client.ts`) reports
-  the pages' errors, Vue's too (which Vue only logs), their load times and their requests to MetaOS, as the start of
-  their traces there. It keeps nothing in the browser (`cookies_enabled: false`), so there's nothing to ask visitors,
-  and it's off without `NUXT_PUBLIC_NEW_RELIC_*`: the browser app "MetaOS web" (`deployment-web.yaml`), whose
-  settings every page sends anyway.
-- In development: `./gradlew newRelic`, `-Xshare:off -javaagent:build/newrelic/newrelic.jar` in IntelliJ's run
-  configuration (VM options; `-Xshare:off`, as in the images, as class data sharing warns about the agent otherwise),
-  and in `.envrc` the license key, `NEW_RELIC_APP_NAME="MetaOS (dev)"`,
-  `NEW_RELIC_LABELS=environment:development`, `NEW_RELIC_APPLICATION_LOGGING_FORWARDING_ENABLED=false` and the browser
-  app "MetaOS web (dev)" (`NUXT_PUBLIC_NEW_RELIC_APPLICATION_ID` and `_AGENT_ID` 538920244, the rest as production's).
-- Ping monitors, which the free plan doesn't count, check every 5 minutes from Frankfurt, London and Milan that the
-  pages (`/healthz`), MetaOS (`/readyz`) and Keycloak (its realm's OpenID configuration) answer. The alert policy
-  "MetaOS" has conditions on them, on the back end's errors and on the browser's, and on the cluster's metrics
-  (below), mailed to Oto. They, the browser apps and the dashboard "MetaOS on ogrodje-one" are Terraform's
-  ([`infra/newrelic`](infra/newrelic)); the agents make their APM apps themselves. Keycloak has no agent: it's
-  Keycloak's own image, watched by those checks and its metrics.
-- The cluster's Prometheus passes some of its metrics on to New Relic by remote write
-  ([`k8s/prometheus/newrelic-values.yaml`](k8s/prometheus/newrelic-values.yaml), applied by `newrelic.sh` to
-  kube-prometheus-stack, which the cluster's apps share): from namespace `metaos-prod` only, MetaOS's own
-  (`metaos_*_connected`, `metaos_changes_*`), patreon-gateway's (`patreon_gateway_*`), Keycloak's sign-ins
-  (`keycloak_user_events_total`, by event and error, which its image builds in: `KC_EVENT_METRICS_USER_ENABLED`, a
-  build option) and its password checks, `up`, and the pods' (cAdvisor's memory and CPU, kube-state-metrics' limits,
-  restarts, last termination reasons such as OOMKilled, readiness, replicas available); and the node's, from
-  node-exporter and kube-state-metrics: memory, the root filesystem, load, and memory pressure (major page faults,
-  stalls). That's MetaOS's Kubernetes monitoring, without New Relic's own Kubernetes integration (`nri-bundle`), whose
-  agents the node's memory hasn't room for; New Relic's Kubernetes pages stay empty. A new metric for New Relic goes in
-  the allowlist. Keycloak's metrics come from its management port (9000) through a ServiceMonitor, as MetaOS's do
-  from 9090.
+- The JVM services have Sentry's Spring Boot starter and its Logback appender, the same version in each
+  (`sentryVersion`), on with `SENTRY_DSN` and `SENTRY_ENVIRONMENT` (`metaos-config`), off without, as in development
+  and the tests: what fails a request (once Spring's own resolvers have left it), each error logged, an event each,
+  with what was logged before it as its breadcrumbs, warnings and errors as Sentry's logs, and a tenth of MetaOS's
+  requests as traces (`SENTRY_TRACES_SAMPLE_RATE`), but the probes' and `/events`', which last half an hour.
+  patreon-gateway's and the scrapers' work is Temporal's activities, not requests, so they send no traces. Each is
+  tagged `service`: `metaos`, `patreon-gateway`, `scrapers` or `metaos-web`.
+- Nobody's address, token or name goes with them (`send-default-pii`, off): no user, no cookies, no `Authorization`.
+  The project keeps no IP addresses (its Security & Privacy settings) and scrubs what looks like a password. The
+  privacy policy says so; a change to what's sent changes it too.
+- GraphQL answers 200 with a field's error in its body, which Spring for GraphQL logs as an error when no resolver takes
+  it, so Sentry has it from the log. The caller's mistakes don't go (`callersMistake`: `IllegalArgumentException`,
+  which `require` throws, an argument that doesn't convert, being denied): they're resolved
+  (`BadRequestExceptionResolver`, Spring Security's) or ignored (`BindException`, `sentry.ignored-exceptions-for-type`).
+  MCP tools fail into their results, which Spring AI doesn't log, so an advisor on `@McpTool` methods reports what a
+  tool throws, but the caller's mistakes, tagged `mcp.tool`.
+- An error logged without an exception is grouped by its message as written, its pattern: what tells two apart goes in
+  the pattern (`ConnectionHealthIndicator`'s name), not only in its arguments, or they're one issue.
+- The front-end has `@sentry/nuxt` ([`fe/src/sentry.ts`](fe/src/sentry.ts), `fe/sentry.client.config.ts` and
+  `sentry.server.config.ts`, which the module bundles into the server's build, so it starts first), on with
+  `NUXT_PUBLIC_SENTRY_DSN` and `NUXT_PUBLIC_SENTRY_ENVIRONMENT` (`deployment-web.yaml`), which the browser has from the
+  runtime config and the server from its environment: the pages' errors, Vue's too, and a tenth of page loads,
+  navigations and the server's requests as traces, which go on into MetaOS (the page's own origin only, so Keycloak and
+  other sites get no trace headers), but `/healthz` and `/flags`. No Session Replay, no user, and nothing kept in the
+  browser. The server's SDK takes the visitor's address and the proxies' headers (`X-Forwarded-For`,
+  `CF-Connecting-IP`) out of what it sends, keeping only plain ones (`KEPT_HEADERS`), as it would send them even without
+  `sendDefaultPii`; and names a page's render after the page, not the `/flags` it asks while rendering.
+  `sentry.spec.ts` has the rules.
+- Source maps: a build with `SENTRY_AUTH_TOKEN` (CI's, Secret Manager's scope `registry`) uploads them to Sentry, the
+  browser's hidden, and deletes them, so the image serves none; without it, none are made but the server's, and nothing
+  is sent. A failed upload doesn't fail the build.
+- No releases: an image is found by what it's made from, so it doesn't change with each commit (Deployment), and
+  nothing in it says which commit it is. Issues go by when they were first and last seen; the front-end's source maps
+  are matched by the debug IDs in its files.
+- Sentry asks `https://ogrodje.si/readyz` every minute (Monitors → Uptime: MetaOS, through Cloudflare's tunnel), and
+  after three failures in a row it's an issue, which the project's alert for high-priority issues mails. It's the free
+  plan's one check: the pages and Keycloak aren't checked on their own.
+- The project, its alert and the uptime check were made in Sentry's pages, not by Terraform (infra/README.md, what
+  isn't Terraform's): the SDKs need only the DSN, which is as public as the pages, which send it.
+- In development, `SENTRY_DSN` (and `SENTRY_ENVIRONMENT=development`) in `.envrc` sends a local run's to Sentry, and
+  `NUXT_PUBLIC_SENTRY_DSN` the front-end's, against the month's quota; without them nothing is sent.
+- `SentryTest` runs the app with a DSN nobody answers and keeps what would be sent; `ErrorReportsTest` the MCP advisor;
+  `sentry.spec.ts` the front-end's options.
+- Metrics: MetaOS (`metaos_*_connected`, `metaos_changes_*`), patreon-gateway, Keycloak (its sign-ins,
+  `keycloak_user_events_total`, which its image builds in: `KC_EVENT_METRICS_USER_ENABLED`), Temporal and Unleash have
+  Prometheus's endpoints and ServiceMonitors, which Elysium leaves out until it has a Prometheus (`k8s/elysium`).
 
 ### Previews
 

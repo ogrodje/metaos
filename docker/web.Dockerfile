@@ -5,7 +5,8 @@ FROM gcr.io/distroless/nodejs26-debian13:nonroot
 WORKDIR /app
 COPY fe/.output/ ./
 
-# The runtime config (nuxt.config.ts) comes from NUXT_* variables (k8s/base/deployment-web.yaml)
+# The runtime config (nuxt.config.ts) comes from NUXT_* variables (k8s/base/deployment-web.yaml). Sentry's server SDK
+# (fe/sentry.server.config.ts) is in the server's build, which starts it first: no `node --import` for it
 ENV NODE_ENV=production HOST=0.0.0.0 PORT=3000
 EXPOSE 3000/tcp
 CMD ["server/index.mjs"]

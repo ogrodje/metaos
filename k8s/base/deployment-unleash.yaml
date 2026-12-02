@@ -92,7 +92,7 @@ spec:
     # Its API (/api/client for the app, /api/frontend for the front-end's server), its UI and its metrics
     - { name: http, port: 4242, targetPort: http }
 ---
-# Its metrics (requests, flags, the database's pool, Node's), in Prometheus; whether it answers (`up`) also in New Relic
+# Its metrics (requests, flags, the database's pool, Node's), in Prometheus
 apiVersion: monitoring.coreos.com/v1
 kind: ServiceMonitor
 metadata:

@@ -79,8 +79,8 @@ patches:
                 env:
                   - { name: UNLEASH_URL, value: "https://metaos-unleash.ogrodje.dev" }
 
-  # No Prometheus yet, so no ServiceMonitors, which are its operator's kind: New Relic has what the agents and its
-  # ping monitors send, not the cluster's metrics (CLAUDE.md, "New Relic")
+  # No Prometheus yet, so no ServiceMonitors, which are its operator's kind: Sentry has what the SDKs send and its
+  # uptime check sees, not the cluster's metrics (CLAUDE.md, "Sentry")
   - target: { kind: ServiceMonitor }
     patch: |-
       $patch: delete

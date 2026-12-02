@@ -23,20 +23,8 @@ val temporalVersion = "1.41.1"
 // Gradle (tests, login) keep the whole bundle, for the Mac they run on.
 val driverBundle = configurations.create("driverBundle") { isTransitive = false }
 
-// New Relic's Java agent, which the image runs the gateway with, as MetaOS's (../newrelic/newrelic.yml)
-val newRelicAgent = configurations.create("newRelicAgent") { isTransitive = false }
-
 dependencies {
     driverBundle("com.microsoft.playwright:driver-bundle:$playwrightVersion")
-    newRelicAgent("com.newrelic.agent.java:newrelic-agent:9.5.0")
-}
-
-val newRelic = tasks.register<Sync>("newRelic") {
-    group = "build"
-    description = "Puts New Relic's Java agent and ../newrelic/newrelic.yml in build/newrelic, for the image."
-    from(newRelicAgent) { rename { "newrelic.jar" } }
-    from("../newrelic/newrelic.yml")
-    into(layout.buildDirectory.dir("newrelic"))
 }
 
 val linuxDriverBundle = tasks.register<Jar>("linuxDriverBundle") {
@@ -55,6 +43,9 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-actuator")
     runtimeOnly("io.micrometer:micrometer-registry-prometheus")
     implementation("tools.jackson.module:jackson-module-kotlin")
+    // Sentry, as MetaOS's (../build.gradle.kts, the same version): errors and warnings, off without SENTRY_DSN
+    implementation("io.sentry:sentry-spring-boot-4-starter:8.66.0")
+    implementation("io.sentry:sentry-logback:8.66.0")
 
     // Patreon's web app, signed in as the bot, for what its API can't do (Browser.kt)
     implementation("com.microsoft.playwright:playwright:$playwrightVersion")
@@ -89,11 +80,9 @@ springBoot {
     mainClass = "si.ogrodje.patreon.PatreonGatewayKt"
 }
 
-// Fixed name, so docker/patreon-gateway.Dockerfile doesn't depend on the version; with the agent, which the image takes
-// too
+// Fixed name, so docker/patreon-gateway.Dockerfile doesn't depend on the version
 tasks.named<org.springframework.boot.gradle.tasks.bundling.BootJar>("bootJar") {
     archiveFileName = "patreon-gateway.jar"
-    finalizedBy(newRelic)
     setClasspath(classpath!!.filter { it.name != "driver-bundle-$playwrightVersion.jar" } + files(linuxDriverBundle))
 }
 

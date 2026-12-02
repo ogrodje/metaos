@@ -17,6 +17,12 @@ const PUBLIC = DEV ? {} : { headers: { 'cache-control': 'public, s-maxage=60, st
 // The team's pages: about who's asking, so rendered in the browser only, and never kept or indexed
 const TEAM = { ssr: false, headers: { 'cache-control': 'no-store', 'x-robots-tag': 'noindex' } }
 
+// A build with SENTRY_AUTH_TOKEN (CI's: an organization token of Sentry's ogrodje) sends its source maps to Sentry, which
+// then shows the pages' and the server's errors in the source: the browser's hidden (no file links to them), and both
+// deleted once they're sent, so the image serves none. Without it, nothing is sent and no maps are made but the
+// server's, as before.
+const SENTRY_SOURCE_MAPS = !!process.env.SENTRY_AUTH_TOKEN
+
 export default defineNuxtConfig({
   compatibilityDate: '2026-10-23',
   // The app keeps its own layout: src/App.vue, its views and components, and its routes (src/router.options.ts)
@@ -26,7 +32,20 @@ export default defineNuxtConfig({
   // Imports stay explicit, as they are in the rest of the code: composables from '#imports', components by their files
   imports: { autoImport: false },
   components: { dirs: [] },
-  modules: ['@pinia/nuxt', '@nuxtjs/i18n'],
+  modules: ['@pinia/nuxt', '@nuxtjs/i18n', '@sentry/nuxt/module'],
+  // Sentry (src/sentry.ts; sentry.client.config.ts and sentry.server.config.ts, which it finds here): its project, for
+  // the source maps. They're matched to the code by the debug IDs the build puts in it, with no release (an empty
+  // name, else it takes the commit's): the image is made once for the same sources and kept for later commits
+  // (.github/workflows/deploy.yml), so a commit's release would name the wrong one. Nothing of the build goes to
+  // Sentry's own telemetry
+  sentry: {
+    org: 'ogrodje',
+    project: 'metaos',
+    telemetry: false,
+    release: { name: '' },
+    sourcemaps: SENTRY_SOURCE_MAPS ? { delete: true } : { disable: true },
+  },
+  sourcemap: { client: SENTRY_SOURCE_MAPS ? 'hidden' : false },
   // The UI in Slovenian, at the root, or English (UK), under /en (OG-58): the address alone says which, as Cloudflare
   // keeps the pages anyone may see by their address, so neither a cookie nor Accept-Language decides what's rendered
   // (detectBrowserLanguage off). A visitor's choice is the browser's, applied once the page is hydrated
@@ -114,8 +133,9 @@ export default defineNuxtConfig({
       mcpUrl: 'http://localhost:8080/mcp',
       // The front-end's public address, for canonical URLs, link previews and the sitemap
       siteUrl: 'http://localhost:5173',
-      // New Relic's browser app (newrelic.ts), NUXT_PUBLIC_NEW_RELIC_ACCOUNT_ID, ...: off without them
-      newRelic: { accountId: '', trustKey: '', agentId: '', licenseKey: '', applicationId: '' },
+      // Sentry's project metaos (src/sentry.ts), NUXT_PUBLIC_SENTRY_DSN, ...: off without the DSN, as in development.
+      // The server reads the same variables itself, as its SDK starts before Nuxt (sentry.server.config.ts)
+      sentry: { dsn: '', environment: '', tracesSampleRate: 0.1 },
     },
   },
   // The data a page was rendered with stays in it, rather than in a _payload.json of its own, which Nitro and Cloudflare

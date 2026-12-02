@@ -10,7 +10,7 @@
 #   k8s/set_secrets.sh [--bare]
 #
 # --bare: what the stack needs to start and no more. None of the integrations' secrets (Google's bot account, Koofr,
-# Dropbox, Soniox, Discord, Patreon, New Relic) but Cloud Storage's, for the pictures: a copy of production that
+# Dropbox, Soniox, Discord, Patreon) but Cloud Storage's, for the pictures: a copy of production that
 # changes nothing outside it, Elysium's rehearsal (infra/elysium/README.md). Never the whole set on Elysium while
 # ogrodje-one runs: two patreon-gateways with the same creator tokens refresh them from under each other.
 #
@@ -47,8 +47,6 @@
 #   PROD_PATREON_TAILSCALE_AUTHKEY
 #                                 the Tailscale auth key its browser's exit node (low) is reached with: reusable,
 #                                 ephemeral, pre-approved, tagged tag:patreon-gateway
-#   PROD_NEW_RELIC_LICENSE_KEY    optional, an ingest license key of New Relic's account 8666724 (EU), which MetaOS's
-#                                 and patreon-gateway's Java agents report with; they don't start without it
 #   SONIOX_API_KEY                optional, Soniox's (project Ogrodje One, US region), as locally, unless
 #                                 PROD_SONIOX_API_KEY has production's own; Soniox stays off without it (Soniox.kt)
 # The DB passwords go into SQL literals, so keep them alphanumeric: `openssl rand -hex 24`.
@@ -120,7 +118,6 @@ kubectl create secret generic metaos-secret -n "$NS" \
   --from-literal=dropbox_app_key="${DROPBOX_APP_KEY:-}" \
   --from-literal=dropbox_app_secret="${DROPBOX_APP_SECRET:-}" \
   --from-literal=dropbox_refresh_token="${DROPBOX_REFRESH_TOKEN:-}" \
-  --from-literal=new_relic_license_key="${PROD_NEW_RELIC_LICENSE_KEY:-}" \
   --from-literal=discord_events_test_webhook="${PROD_DISCORD_EVENTS_TEST_WEBHOOK:-}" \
   --from-literal=discord_events_webhook="${PROD_DISCORD_EVENTS_WEBHOOK:-}" \
   --from-literal=soniox_api_key="${PROD_SONIOX_API_KEY:-${SONIOX_API_KEY:-}}" \
