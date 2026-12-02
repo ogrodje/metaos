@@ -1405,9 +1405,9 @@ as `metaos-deployer`, which may change only MetaOS's objects there (`just elysiu
   builds and rolls it out with the rest. Its Chromium is a container of its own in the pod, Microsoft's Playwright
   image, which the node pulls from Microsoft, so the browsers never go through our registry; its
   version has to be the gateway's Playwright's (`BrowserVersionTest`). Cloudflare turns away Patreon's pages from the
-  cluster's address, so the browser goes out through low (oto.srv4all.net, a VM whose address it lets through), the
-  tailnet's exit node, by the pod's `tailscale` container (an ephemeral machine, `PROD_PATREON_TAILSCALE_AUTHKEY`);
-  while low is down, jobs wait and try again.
+  cluster's address, so the browser goes out through nuc8 (not a datacenter's address, which it turns away; low,
+  oto.srv4all.net, until it was deleted on 2026-12-02), the tailnet's exit node, by the pod's `tailscale` container (an
+  ephemeral machine, `PROD_PATREON_TAILSCALE_AUTHKEY`); while nuc8 is down, jobs wait and try again.
 - CI builds each image (`metaos`, `metaos-web`, `patreon-gateway`, `scrapers`, `keycloak`) in a job of its own, at once, each
   building what goes in it first (and testing it, but for the app's, whose tests, the longest, are a job of their own
   beside them), and the deploy waits for all six. They get devenv.nix's JDK, Node and Yarn, the same versions, from

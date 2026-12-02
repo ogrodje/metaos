@@ -163,11 +163,11 @@ talk at the same Playwright version: the image's tag and `playwright@` there hav
 Patreon's bot check (Cloudflare) turns away its pages asked from the cluster's datacenter address (Hetzner's, a 403
 challenge), though not from a home connection, nor from low's (oto.srv4all.net, a VM at Datacenter d.o.o., AS41427;
 the gateway's own browser image got Ogrodje's page and its CSRF signature from there, in October 2026). So the browser
-goes out through low, a machine of the tailnet that offers itself as an exit node: the pod's third container,
-`tailscale`, joins the tailnet as an ephemeral machine (userspace networking, so no capabilities), with low as its exit
-node, and offers a SOCKS proxy on the pod's loopback, which Chromium uses
-(`PATREON_BROWSER_PROXY=socks5://127.0.0.1:1055`). Only the browser: Patreon's API and the uploads to S3 and Mux go
-out directly. It needs:
+goes out through nuc8 (low until it was deleted, on 2026-12-02), a machine of the tailnet, not in a datacenter, that
+offers itself as an exit node: the pod's third container, `tailscale`, joins the tailnet as an ephemeral machine
+(userspace networking, so no capabilities), with nuc8 as its exit node, and offers a SOCKS proxy on the pod's
+loopback, which Chromium uses (`PATREON_BROWSER_PROXY=socks5://127.0.0.1:1055`). Only the browser: Patreon's API and
+the uploads to S3 and Mux go out directly. It needs:
 
 - a Tailscale auth key, reusable, ephemeral and pre-approved, tagged `tag:patreon-gateway`, in `patreon-gateway-secret`
   (`PROD_PATREON_TAILSCALE_AUTHKEY`, `k8s/set_secrets.sh`); the tailnet's policy has to own the tag (`tagOwners`) and
