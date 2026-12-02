@@ -22,7 +22,7 @@ object PrimorskiTehnoloskiParkParser : Parser {
 
     private val log = LoggerFactory.getLogger(javaClass)
 
-    override fun accepts(field: SourceField, url: URI) = (url.host ?: "").lowercase().contains("primorski-tp.si")
+    override fun accepts(field: SourceField, url: URI) = url.onSite("primorski-tp.si")
 
     override fun parse(context: ScrapeContext, url: URI) = parse(context, url, Instant.now())
 

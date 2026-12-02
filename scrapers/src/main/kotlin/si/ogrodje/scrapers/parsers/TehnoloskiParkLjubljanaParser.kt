@@ -20,7 +20,7 @@ object TehnoloskiParkLjubljanaParser : Parser {
     private val log = LoggerFactory.getLogger(javaClass)
     private val payload = Regex("dogodkiJSON = (.*);\\n")
 
-    override fun accepts(field: SourceField, url: URI) = (url.host ?: "").lowercase().contains("tp-lj.si")
+    override fun accepts(field: SourceField, url: URI) = url.onSite("tp-lj.si")
 
     override fun parse(context: ScrapeContext, url: URI) = parse(context, url, Instant.now())
 
@@ -35,7 +35,7 @@ object TehnoloskiParkLjubljanaParser : Parser {
         require(events.isArray) { "dogodkiJSON at $eventsUrl isn't a list" }
         return events.values().map { listed(url, eventsUrl, it) }
             .filter { it.start.isAfter(since) }
-            .map { withDetails(context, it) }
+            .map { withDetails(context, url, it) }
     }
 
     private fun listed(url: URI, eventsUrl: URI, node: JsonNode): ScrapedEvent {
@@ -54,7 +54,9 @@ object TehnoloskiParkLjubljanaParser : Parser {
         )
     }
 
-    private fun withDetails(context: ScrapeContext, event: ScrapedEvent): ScrapedEvent {
+    private fun withDetails(context: ScrapeContext, url: URI, event: ScrapedEvent): ScrapedEvent {
+        // The calendar's own link to another site isn't read: its page isn't the park's
+        if (!URI(event.eventUrl!!).onSite(url.site)) return event.copy(descriptionIsFallback = true)
         val page = try {
             context.web.document(URI(event.eventUrl!!))
         } catch (e: Exception) {

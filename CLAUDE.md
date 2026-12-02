@@ -465,6 +465,11 @@ Slovenia's tech, developer and startup events, which MetaOS gathers from the org
   (`EventsSyncs`, `events-sync-<hour>`, so two pods start it once), and when the team asks, for all or one
   organisation (`refreshEvents`, `refresh_events`, the Refresh buttons; once at a time). Without Temporal, nothing's
   gathered, and Refresh says so (previews).
+- An organisation's link is anyone's, so the scrapers fetch only public addresses (OG-97, `HttpWeb` in `Web.kt`): the
+  host of every request resolves to public addresses alone, each redirect's too (at most 5, followed by hand), and a body
+  over 10 MB is refused, not cut short; `webcal://` is `https://`. A parser takes a host by its name or its subdomains
+  (`URI.onSite`), never by a substring, and reads only detail links on its own site. The pod's egress NetworkPolicy
+  (`deployment-scrapers.yaml`) lets it reach DNS, Temporal and ports 80 and 443 on public addresses, nothing else.
 - Goo's meetups and upcoming events were imported once (OG-64), and the import is gone since (OG-66): the
   organisations and events are MetaOS's own, and nothing reads Hygraph or Goo for them. The weekly Discord post runs in MetaOS (OG-65, see DEPLOY.md).
 - MCP: `list_events` (also by `region`), `create_event`, `update_event`, `refresh_events` (`EventsMCP`), and the

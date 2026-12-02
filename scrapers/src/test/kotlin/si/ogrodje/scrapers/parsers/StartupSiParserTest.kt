@@ -39,6 +39,20 @@ class StartupSiParserTest {
     }
 
     @Test
+    fun `reads no page of another site that its own page links to`() {
+        val other = "https://example.org/sl-si/dogodki/x"
+        val web = FakeWeb(
+            mapOf(
+                "https://www.startup.si/sl-si/dogodki" to list.replace("</div>", "<a class=\"event-card\" href=\"$other\">y</a></div>"),
+                "https://www.startup.si/sl-si/dogodki/podjetniski-zajtrk" to event,
+                other to event,
+            )
+        )
+        assertEquals(1, StartupSiParser.parse(context(web), URI("https://www.startup.si/")).size)
+        assertTrue(other !in web.asked)
+    }
+
+    @Test
     fun `uses article paragraphs and list items then falls back to the calendar summary`() {
         fun description(body: String, summary: String): String? {
             val page = event.replace("</span></div>", "</span><span class='description'>$summary</span></div>")
