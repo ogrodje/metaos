@@ -7,8 +7,8 @@ import org.junit.jupiter.api.Test
 import org.springframework.ai.mcp.annotation.McpTool
 import org.springframework.aop.framework.ProxyFactory
 import org.springframework.security.access.AccessDeniedException
-import si.ogrodje.metaos.BackgroundCallsUntraced
 import si.ogrodje.metaos.ErrorReport
+import si.ogrodje.metaos.OnlyRequestsTraced
 import si.ogrodje.metaos.mcpToolErrorReports
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -50,17 +50,20 @@ class ErrorReportsTest {
         assertEquals(listOf(Reported(down, mapOf("mcp.tool" to "broken_tool"))), reported)
     }
 
-    private fun sampled(attributes: Map<String, Any>?) =
-        BackgroundCallsUntraced().sample(SamplingContext(TransactionContext("GET", "http.server"), null, 0.5, attributes))
+    private fun sampled(attributes: Map<String, Any>?, agent: Boolean = true) =
+        OnlyRequestsTraced(agent).sample(SamplingContext(TransactionContext("GET", "http.server"), null, 0.5, attributes))
 
     @Test
-    fun `traces requests at the rate, but not what MetaOS calls by itself`() {
-        // A request, with OpenTelemetry's attributes (the agent) or without (the SDK alone): Sentry's rate decides
-        assertNull(sampled(mapOf("http.request.method" to "POST", "url.path" to "/graphql")))
-        assertNull(sampled(null))
-        // Unleash asking for its flags, an activity's query or Temporal's call, with no request around them
+    fun `traces requests at the rate, but not what MetaOS does by itself`() {
+        // A request MetaOS answers: Sentry's rate decides
+        assertNull(sampled(mapOf("http.request.method" to "POST", "url.path" to "/graphql", "url.scheme" to "http")))
+        // Unleash asking for its flags, an activity's query, Temporal's call, a repository's call from an import
         assertEquals(0.0, sampled(mapOf("http.request.method" to "GET", "url.full" to "http://unleash:4242/api/client/features")))
         assertEquals(0.0, sampled(mapOf("db.system" to "postgresql")))
         assertEquals(0.0, sampled(mapOf("rpc.system" to "grpc")))
+        assertEquals(0.0, sampled(mapOf("code.function" to "findById")))
+        assertEquals(0.0, sampled(null))
+        // Without the agent, the SDK starts traces for requests only: its rate decides
+        assertNull(sampled(null, agent = false))
     }
 }
