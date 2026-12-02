@@ -625,6 +625,9 @@
     "staffOnly": "Ideje so za ekipo Ogrodja.",
     "what": "Ideje"
   },
+  "instructions": {
+    "description": "Navodila in priprava gosta Ogrodja: kako poteka snemanje in kaj je dobro vedeti pred njim."
+  },
   "language": {
     "en": "English",
     "label": "Jezik",
@@ -936,6 +939,7 @@
     "events": "Dogodki in konference",
     "home": "Domov",
     "ideas": "Ideje",
+    "instructions": "Navodila za goste",
     "notFound": "Stran ne obstaja",
     "organisation": "Organizacija",
     "organisations": "Organizacije",

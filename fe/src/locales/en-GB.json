@@ -625,6 +625,9 @@
     "staffOnly": "The ideas are for Ogrodje's staff.",
     "what": "The ideas"
   },
+  "instructions": {
+    "description": "Guidelines and preparation for Ogrodje's guests: how a recording goes and what's good to know before it."
+  },
   "language": {
     "en": "English",
     "label": "Language",
@@ -936,6 +939,7 @@
     "events": "Events and conferences",
     "home": "Home",
     "ideas": "Ideas",
+    "instructions": "Guest guidelines",
     "notFound": "Page not found",
     "organisation": "Organisation",
     "organisations": "Organisations",
