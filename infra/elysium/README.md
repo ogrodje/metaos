@@ -243,9 +243,9 @@ listened on the pods' IPv6 address alone, where nothing asked it (`BIND_ON_IP` i
    requests still went to ogrodje-one's ingress, which answered 503.
 7. `deploy.yml` deploys here (`just elysium-deploy-credentials`, then `gh workflow enable deploy.yml`).
 
-**Going back**, while ogrodje-one is kept: `infra/cloudflare/dns.tf` as it was before #156, ogrodje-one's Deployments
-scaled up again (keycloak, temporal, temporal-ui, unleash, scrapers and patreon-gateway 1, metaos and metaos-web 2), and
-`deploy.yml` at `k8s/base` and ogrodje-one. What was written here since would have to be copied back the other way.
+ogrodje-one was shut down the same day, and with it the tailnet's registry, which CI no longer pushes to: there's no
+going back to it. What keeps MetaOS's data now is `main-cluster`'s backups (Backups, above), and the images are
+Vultr's registry's.
 
 ## CI: the factory from GitHub Actions
 

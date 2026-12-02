@@ -4,15 +4,12 @@ name: Build and Deploy
 # 2026-12-02 (infra/elysium, k8s/elysium). The app's tests are a job of their own, beside the images rather than before
 # them, and each image is a job of its own, so the six run at once; the deploy waits for them all, so an image whose
 # tests failed is pushed but not deployed. Each image goes to Vultr's registry, ams.vultrcr.com/ogrodje, which Elysium
-# pulls from, and still to the tailnet's, over Tailscale as tag:ci, with the same tags, which ogrodje-one, MetaOS's
-# cluster until then, pulled from. Started by hand on another branch, it builds and pushes that branch's images (not as
-# latest) and deploys nothing.
+# pulls from; the tailnet's registry went with ogrodje-one, MetaOS's cluster until then, shut down on 2026-12-02.
+# Started by hand on another branch, it builds and pushes that branch's images (not as latest) and deploys nothing.
 #
 # Secrets: from Google's Secret Manager, which each job reads as metaos-ci-secrets, through Workload Identity Federation
 # with no key, in environment production (master only) or review (any branch, without approval), whose jobs alone
 # may (.github/actions/secrets, secretspec.toml's scope `registry`, infra/gcp/secrets.tf):
-#   TS_OAUTH_CLIENT_ID / TS_OAUTH_SECRET                Tailscale OAuth client for tag:ci
-#   DOCKER_REGISTRY_USERNAME / DOCKER_REGISTRY_PASSWORD  the tailnet's registry
 #   VULTR_REGISTRY_USERNAME / VULTR_REGISTRY_PASSWORD    Vultr's registry: a push login that doesn't run out
 #   ELYSIUM_KUBE_API / ELYSIUM_KUBE_CA                   Elysium's API server and its CA
 #   ELYSIUM_DEPLOY_TOKEN                                 its service account metaos-deployer's token, which may
@@ -37,7 +34,7 @@ permissions:
   id-token: write
 
 env:
-  REGISTRY: registry.folk-decibel.ts.net
+  # The images' names in k8s/base, the tailnet's registry's on ogrodje-one, which k8s/elysium gives Vultr's names
   IMAGES: registry.folk-decibel.ts.net/metaos
   VULTR_REGISTRY: ams.vultrcr.com
   VULTR_IMAGES: ams.vultrcr.com/ogrodje
@@ -115,20 +112,6 @@ jobs:
           service_account: metaos-ci-secrets@ogrodje-metaos.iam.gserviceaccount.com
 
       # Before the build, which an image of the same sources spares
-      - name: Connect to Tailscale
-        uses: tailscale/github-action@v4
-        with:
-          ping: registry.folk-decibel.ts.net
-          oauth-client-id: ${{ env.TS_OAUTH_CLIENT_ID }}
-          oauth-secret: ${{ env.TS_OAUTH_SECRET }}
-          tags: tag:ci
-
-      - uses: docker/login-action@v4
-        with:
-          registry: ${{ env.REGISTRY }}
-          username: ${{ env.DOCKER_REGISTRY_USERNAME }}
-          password: ${{ env.DOCKER_REGISTRY_PASSWORD }}
-
       - uses: docker/login-action@v4
         with:
           registry: ${{ env.VULTR_REGISTRY }}
@@ -142,7 +125,7 @@ jobs:
         id: sources
         shell: bash
         env:
-          IMAGE: ${{ env.IMAGES }}/${{ matrix.image }}
+          IMAGE: ${{ env.VULTR_IMAGES }}/${{ matrix.image }}
           DOCKERFILE: ${{ matrix.dockerfile }}
           SOURCES: ${{ matrix.sources }}
         run: |
@@ -181,25 +164,21 @@ jobs:
       - if: steps.sources.outputs.found == 'true'
         name: Tag the image of the same sources
         env:
-          IMAGE: ${{ env.IMAGES }}/${{ matrix.image }}
+          IMAGE: ${{ env.VULTR_IMAGES }}/${{ matrix.image }}
           KEY: ${{ steps.sources.outputs.key }}
           TAG: ${{ steps.get-tag.outputs.tag }}
-          VULTR_IMAGE: ${{ env.VULTR_IMAGES }}/${{ matrix.image }}
         run: |
-          tags=(-t "$IMAGE:$TAG" -t "$VULTR_IMAGE:$TAG")
-          if [ "$GITHUB_REF" = refs/heads/master ]; then tags+=(-t "$IMAGE:latest" -t "$VULTR_IMAGE:latest"); fi
+          tags=(-t "$IMAGE:$TAG")
+          if [ "$GITHUB_REF" = refs/heads/master ]; then tags+=(-t "$IMAGE:latest"); fi
           docker buildx imagetools create --prefer-index=false "${tags[@]}" "$IMAGE:src-$KEY"
           docker buildx imagetools inspect "$IMAGE:$TAG" --format '{{json .Manifest}}' | jq -r .digest
 
-      # Host networking puts buildkit on the tailnet, so it can push to the registry
       - if: steps.sources.outputs.found != 'true'
         uses: docker/setup-buildx-action@v4
-        with:
-          driver-opts: network=host
 
       # Reproducible: the files in the layers built here get SOURCE_DATE_EPOCH's time, not the build's, so a layer that
-      # didn't change (the app's dependencies, ffprobe) is the same blob, which the registry has and isn't pushed again
-      # over the tailnet, and an image that didn't change is the same image, which the deploy leaves running. No
+      # didn't change (the app's dependencies, ffprobe) is the same blob, which the registry has and isn't pushed again,
+      # and an image that didn't change is the same image, which the deploy leaves running. No
       # provenance attestation, so the image is a plain manifest rather than an index (k8s/README.md, the registry)
       - if: steps.sources.outputs.found != 'true'
         name: Build and push
@@ -212,11 +191,9 @@ jobs:
           file: ${{ matrix.dockerfile }}
           platforms: linux/amd64
           tags: |
-            ${{ env.IMAGES }}/${{ matrix.image }}:${{ steps.get-tag.outputs.tag }}
-            ${{ github.ref == 'refs/heads/master' && format('{0}/{1}:latest', env.IMAGES, matrix.image) || '' }}
-            ${{ matrix.sources && format('{0}/{1}:src-{2}', env.IMAGES, matrix.image, steps.sources.outputs.key) || '' }}
             ${{ env.VULTR_IMAGES }}/${{ matrix.image }}:${{ steps.get-tag.outputs.tag }}
             ${{ github.ref == 'refs/heads/master' && format('{0}/{1}:latest', env.VULTR_IMAGES, matrix.image) || '' }}
+            ${{ matrix.sources && format('{0}/{1}:src-{2}', env.VULTR_IMAGES, matrix.image, steps.sources.outputs.key) || '' }}
           outputs: type=registry,rewrite-timestamp=true
           provenance: false
           cache-from: ${{ matrix.cache && format('type=gha,scope={0}', matrix.image) || '' }}
