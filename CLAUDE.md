@@ -1373,7 +1373,7 @@ Where there's no `just` (a Canvas), `preview/preview.sh up` and so on.
 ### Deployment
 
 Production runs on Elysium, Ogrodje's Vultr Kubernetes cluster in Amsterdam ([`infra/elysium`](infra/elysium/README.md)),
-since 2026-12-02 (until then on ogrodje-one, at Hetzner, which is kept stopped for now), namespace `metaos-prod`, from
+since 2026-12-02 (until then on ogrodje-one, at Hetzner, shut down the same day), namespace `metaos-prod`, from
 [`k8s/elysium`](k8s/elysium/kustomization.yaml): `k8s/base` with Elysium's own (Vultr's registry, no Ingresses, the
 platform nodes). The app is at `https://ogrodje.si` (which www redirects to, and `metaos.ogrodje.si`, its address until
 OG-59, to its home page) and its Keycloak at `https://metaos-auth.ogrodje.si`, which Cloudflare's tunnel sends to their
@@ -1403,7 +1403,7 @@ as `metaos-deployer`, which may change only MetaOS's objects there (`just elysiu
   calls it at `http://patreon-gateway`, with the token from `patreon-gateway-secret` (`k8s/set_secrets.sh`), and it
   works on Temporal's task queue `patreon` (`TEMPORAL_ADDRESS=temporal:7233`). CI tests,
   builds and rolls it out with the rest. Its Chromium is a container of its own in the pod, Microsoft's Playwright
-  image, which the node pulls from Microsoft, so the browsers never go through our registry over the tailnet; its
+  image, which the node pulls from Microsoft, so the browsers never go through our registry; its
   version has to be the gateway's Playwright's (`BrowserVersionTest`). Cloudflare turns away Patreon's pages from the
   cluster's address, so the browser goes out through low (oto.srv4all.net, a VM whose address it lets through), the
   tailnet's exit node, by the pod's `tailscale` container (an ephemeral machine, `PROD_PATREON_TAILSCALE_AUTHKEY`);
@@ -1419,12 +1419,11 @@ as `metaos-deployer`, which may change only MetaOS's objects there (`just elysiu
   context gets a copy of it, a database of its own, dropped with it (`TestcontainersConfig`). Tests that change no
   beans or properties share one context. A rollout starts both new pods of the front-end at once and the app's one at
   a time, while the old ones keep serving: both of the app's at once were a minute or two faster, until a deploy that
-  changed every image ran the node, shared and at 85% of its memory, out of it: it thrashed, as its kubelet evicted
-  pods only below 100 MB free. Now it evicts them below 1 GiB (`--eviction-hard` in ogrodje-one's
-  `/var/snap/microk8s/current/args/kubelet`), so a pod goes before the node freezes. The images are reproducible: their
+  changed every image ran ogrodje-one's one node, shared and at 85% of its memory, out of it (2026-10-27). The images
+  are reproducible: their
   files have `SOURCE_DATE_EPOCH`'s time (`rewrite-timestamp`), not the build's, and the boot jars are too (no file
   timestamps, `AbstractArchiveTask`), so a layer that didn't change, e.g. the dependencies, is the blob the registry
-  has, which isn't pushed again over the tailnet (a slow link, ~0.5 MB/s). An image that didn't change is the same
+  has, which isn't pushed again. An image that didn't change is the same
   image, and the deploy points the Deployments at the images by digest, so it rolls only what changed: Keycloak (whose
   `kc.sh build` layer comes from GitHub's cache) and patreon-gateway (whose restart cuts its job short) mostly stay
   up. Anything that puts the build's time into a jar or an image, e.g. Spring Boot's `buildInfo()`, undoes that.
