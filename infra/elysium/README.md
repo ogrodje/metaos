@@ -290,8 +290,8 @@ A Canvas' settings, MCP servers, secrets, conversations and automations are its 
 aren't shared between Canvases: the shared workspace is GitHub, where they all clone, branch and open pull requests.
 
 Who gets in is decided twice: **Cloudflare Access** lets in only the Canvas' people (`FACTORY_USERS`, a secret,
-not this public repository), signing in with a code Cloudflare emails them or their Cloudflare account, for 24 hours
-at a time; and only cloudflared, which checks Access' token too, and the Linear bridge reach a Canvas (NetworkPolicy
+not this public repository), signing in with a code Cloudflare emails them (`factory/access.tf`'s One-time PIN), or
+their Cloudflare account if they're a member of ogrodje.dev's, for 24 hours at a time; and only cloudflared, which checks Access' token too, and the Linear bridge reach a Canvas (NetworkPolicy
 `canvas`). So Canvas puts its session key, which Terraform makes (`canvas-<name>-session`), into its own page:
 nobody types it.
 

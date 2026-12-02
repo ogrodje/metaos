@@ -22,6 +22,17 @@ locals {
   hooks_hostname        = "hooks.ogrodje.dev"
 }
 
+# How the factory's people sign in to Access: a code Cloudflare emails them, so anyone in FACTORY_USERS gets in with
+# their email alone. The account's other way, Sign in with Cloudflare (made in the dashboard, not here), lets in only
+# the account's own members, which the team isn't. The applications offer every way the account has
+# (no allowed_idps), and the policies decide by email whichever it was.
+resource "cloudflare_zero_trust_access_identity_provider" "one_time_pin" {
+  account_id = local.cloudflare_account_id
+  name       = "One-time PIN"
+  type       = "onetimepin"
+  config     = {}
+}
+
 resource "cloudflare_zero_trust_tunnel_cloudflared" "factory" {
   account_id = local.cloudflare_account_id
   name       = "elysium-factory"
