@@ -74,6 +74,25 @@ patches:
       metadata:
         name: any
 
+  # Elysium's pods have an IPv6 address beside their IPv4 one, and Temporal, left to choose, listened on that alone
+  # (getent's first), so its probe, its namespace's Job and MetaOS, which ask over IPv4, were refused. On every address,
+  # as its Helm chart has it, and telling the others the pod's first, IPv4
+  - target: { kind: Deployment, name: temporal }
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: temporal
+      spec:
+        template:
+          spec:
+            containers:
+              - name: temporal
+                env:
+                  - { name: BIND_ON_IP, value: 0.0.0.0 }
+                  - name: TEMPORAL_BROADCAST_ADDRESS
+                    valueFrom: { fieldRef: { fieldPath: status.podIP } }
+
   # The platform pool's nodes, beside Postgres; the factory's is tainted for its agents anyway
   - target: { kind: Deployment }
     patch: |-

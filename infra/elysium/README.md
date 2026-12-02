@@ -222,6 +222,12 @@ works here too: it leaves the roles and databases to `main-cluster` and makes th
 5. Then `kubectl -n metaos-prod scale deployment --all --replicas=0` until the cutover. Running, it would gather the
    events every hour into its copy, and copy distributions' previews to the public bucket as production does.
 
+Rehearsed on 2026-12-02: the three copied in 44 s, every table's rows as on ogrodje-one; it answered GraphQL as
+production did, rendered its pages, and had Cloud Storage, Temporal, Unleash and the live updates; patreon-gateway
+started without its secrets, its volume made and bound, signed in nowhere. What it found, since fixed: kubectl exec
+over the tailnet cut a dump short once pg_dump ended (`copy_databases.sh` now reads it to its size), and Temporal
+listened on the pods' IPv6 address alone, where nothing asked it (`BIND_ON_IP` in `k8s/elysium`).
+
 **The cutover**, still to plan in full: CI deploys here; MetaOS on ogrodje-one stopped;
 `copy_databases.sh` for all five, without `--live`, which then has to find every table's rows the same;
 patreon-gateway's volume copied; `k8s/set_secrets.sh` without `--bare`; `ogrodje.si` (an A record, so deleted and made

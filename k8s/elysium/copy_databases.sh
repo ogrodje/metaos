@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Production's databases, from ogrodje-one's main-cluster to Elysium's (infra/elysium/README.md, "Moving MetaOS"): each
 # dropped on Elysium, made again for its role, and restored from pg_dump's archive of ogrodje-one's, streamed through
-# kubectl and never on disk, in one transaction; then every table's rows counted on both sides. Only while nothing on
-# Elysium uses them (the stack not there yet, or scaled to none): it refuses a database with connections.
+# kubectl and never on this machine's disk, in one transaction; then every table's rows counted on both sides. Only
+# while nothing on Elysium uses them (the stack not there yet, or scaled to none): it refuses a database with
+# connections.
 #
 #   k8s/elysium/copy_databases.sh [--live] [database...]   all five by default
 #
@@ -37,6 +38,7 @@ for db in "${databases[@]}"; do owner "$db" >/dev/null; done
 primary() { "$@" get pod -l cnpg.io/cluster=main-cluster,cnpg.io/instanceRole=primary -o jsonpath='{.items[0].metadata.name}'; }
 src=$(primary "${from[@]}")
 dst=$(primary "${to[@]}")
+on_src() { "${from[@]}" exec "$src" -c postgres -- "$@"; }
 psql_from() { "${from[@]}" exec -i "$src" -c postgres -- psql -U postgres -v ON_ERROR_STOP=1 -Atq "$@"; }
 psql_to() { "${to[@]}" exec -i "$dst" -c postgres -- psql -U postgres -v ON_ERROR_STOP=1 -Atq "$@"; }
 
@@ -66,7 +68,18 @@ SELECT format('CREATE DATABASE %I OWNER %I', '$db', '$role')
   WHERE NOT EXISTS (SELECT 1 FROM pg_database WHERE datname = '$db') \gexec
 SQL
   echo "$db: copying"
-  "${from[@]}" exec "$src" -c postgres -- pg_dump -U postgres --format=custom --dbname="$db" \
+  # Not streamed straight from pg_dump: kubectl exec loses what's still on its way over ogrodje-one's slow link (the
+  # tailnet) once the command ends, and only sometimes says so (2026-12-02: 12.9 and 15.3 MB of metaos's 17.5). So it's
+  # dumped to a file there (/run, the pod's scratch space), read to its size, and the command serving it ends only once
+  # it has been read, or after 10 minutes. A short read is a truncated archive, which pg_restore refuses
+  dump=/run/copy-$db.dump
+  on_src pg_dump -U postgres --format=custom --dbname="$db" --file="$dump"
+  size=$(on_src stat -c %s "$dump")
+  [[ $size =~ ^[0-9]+$ ]] || { echo "$db: no size for its dump: $size" >&2; exit 1; }
+  { head -c "$size"; on_src touch "$dump.read" >/dev/null; } \
+    < <(on_src sh -c "rm -f '$dump.read'; cat '$dump'; i=0
+          until [ -e '$dump.read' ] || [ \$i -ge 600 ]; do sleep 1; i=\$((i + 1)); done
+          rm -f '$dump' '$dump.read'") \
     | "${to[@]}" exec -i "$dst" -c postgres -- pg_restore -U postgres --dbname="$db" --single-transaction --exit-on-error
   if difference=$(diff <(counts psql_from "$db") <(counts psql_to "$db")); then
     echo "$db: $(counts psql_to "$db" | wc -l | tr -d ' ') tables, each with as many rows as on ogrodje-one"
