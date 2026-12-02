@@ -1300,8 +1300,9 @@ million spans and 5 GB of logs a month, after which it takes nothing until the n
   refuses to start. The starter starts the SDK, not the agent (`SENTRY_AUTO_INIT=false`), and nothing goes to
   OpenTelemetry's own exporters (`OTEL_*_EXPORTER=none`). Every span without a parent would start a trace of its own,
   so the agent leaves Temporal's polls (gRPC, which never end) and the scheduled tasks (the live updates' heartbeat,
-  every 25 s) untraced, and `BackgroundCallsUntraced` (`Sentry.kt`) drops a trace that starts with a call out, a query
-  or an RPC, e.g. Unleash asking for its flags or a workflow's activity calling Dropbox: those aren't requests. It costs
+  every 25 s) untraced, and `OnlyRequestsTraced` (`Sentry.kt`) keeps only a trace that starts with a request MetaOS
+  answers, not one that starts in what it does by itself, e.g. Unleash asking for its flags, a workflow's activity
+  calling Dropbox or a repository's call from an import. It costs
   some 140 MB and a second and a half at start; class data sharing is off with it (`-Xshare:off`), as the JVM warns
   otherwise.
 - Nobody's address, token or name goes with them (`send-default-pii`, off): no user, no cookies, no `Authorization`.

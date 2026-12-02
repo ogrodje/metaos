@@ -17,7 +17,7 @@ WORKDIR /app
 # doesn't (the database, the calls out, GraphQL's operations), for the SDK, which Spring Boot's starter starts, not the
 # agent (SENTRY_AUTO_INIT); without SENTRY_DSN nothing is sent. Nothing goes to OpenTelemetry's own exporters. Not
 # Temporal's polls (gRPC), which never end, nor the scheduled tasks, e.g. the live updates' heartbeat every 25 s: each
-# would be a trace of its own (Sentry.kt, BackgroundCallsUntraced)
+# would be a trace of its own (Sentry.kt, OnlyRequestsTraced)
 COPY build/sentry/ ./sentry/
 ENV SENTRY_AUTO_INIT=false \
     OTEL_TRACES_EXPORTER=none OTEL_METRICS_EXPORTER=none OTEL_LOGS_EXPORTER=none \

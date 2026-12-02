@@ -59,19 +59,23 @@ fun mcpToolErrorReports(report: ErrorReport = sentryReport): Advisor =
 
 /**
  * With Sentry's agent, every span without a parent starts a trace, also what MetaOS does by itself: Unleash asking for
- * its flags every 15 s, a workflow's activity calling Dropbox or the database. They aren't requests, and would fill the
- * month's spans, so a trace that starts with a call out (its URL), a query or a remote call isn't kept. The rest, the
- * requests, go by sentry.traces-sample-rate (null: Sentry's own decision). The agent leaves Temporal's polls (gRPC) and
- * the scheduled tasks, e.g. the live updates' heartbeat, untraced itself (docker/Dockerfile).
+ * its flags every 15 s, a workflow's activity calling Dropbox, a repository's call from an import. They aren't
+ * requests, and would fill the month's spans, so with the agent only a trace that starts with a request MetaOS answers
+ * (its path, and no URL of a call out) is kept, by sentry.traces-sample-rate (null: Sentry's own decision); the rest
+ * aren't. Without the agent the SDK starts traces only for requests. The agent leaves Temporal's polls (gRPC) and the
+ * scheduled tasks, e.g. the live updates' heartbeat, untraced itself (docker/Dockerfile).
  */
-class BackgroundCallsUntraced : SentryOptions.TracesSamplerCallback {
+class OnlyRequestsTraced(private val agent: Boolean = AGENT) : SentryOptions.TracesSamplerCallback {
 
-    override fun sample(context: SamplingContext): Double? =
-        if (CALL_ATTRIBUTES.any { context.getAttribute(it) != null }) 0.0 else null
+    override fun sample(context: SamplingContext): Double? = when {
+        !agent -> null
+        context.getAttribute("url.path") != null && context.getAttribute("url.full") == null -> null
+        else -> 0.0
+    }
 
     companion object {
-        /** OpenTelemetry's attributes of a client's span: an HTTP call's URL, a query's database, an RPC's system */
-        val CALL_ATTRIBUTES = listOf("url.full", "db.system", "db.system.name", "rpc.system", "messaging.system")
+        /** Whether the app runs with Sentry's agent, which has this class */
+        val AGENT = runCatching { Class.forName("io.sentry.opentelemetry.agent.AgentMarker") }.isSuccess
     }
 }
 
@@ -84,7 +88,7 @@ class SentryConfig {
     // Sentry's starter takes the one bean of its kind as its tracesSampler
     @Bean
     @Role(BeanDefinition.ROLE_INFRASTRUCTURE)
-    fun backgroundCallsUntraced() = BackgroundCallsUntraced()
+    fun onlyRequestsTraced() = OnlyRequestsTraced()
 
     // An infrastructure bean, as @Transactional's advisor is, so it applies without AspectJ: the tools' beans are
     // proxied, as many are for their transactions already
