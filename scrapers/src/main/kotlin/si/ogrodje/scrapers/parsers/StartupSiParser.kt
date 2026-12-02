@@ -20,12 +20,13 @@ object StartupSiParser : Parser {
     private val zone = ZoneId.of("Europe/Paris")
     private val format = DateTimeFormatter.ofPattern("dd-MM-yyyy HH:mm")
 
-    override fun accepts(field: SourceField, url: URI) = url.site.contains("startup.si")
+    override fun accepts(field: SourceField, url: URI) = url.onSite("startup.si")
 
     override fun parse(context: ScrapeContext, url: URI): List<ScrapedEvent> {
         val root = url.at("/sl-si/dogodki")
         return context.web.document(root).select("div.next-six-events a.event-card")
             .map { url.resolve(it.attr("href")) }
+            .filter { it.onSite(url.site) }
             .map { event(context, root, it) }
     }
 

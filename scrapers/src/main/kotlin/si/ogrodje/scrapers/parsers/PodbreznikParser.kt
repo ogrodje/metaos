@@ -41,6 +41,7 @@ object PodbreznikParser : Parser {
         val sourceUrl = url.at("/dogodki/").toString()
         return posts.mapNotNull { post ->
             try {
+                require(URI(post.link).onSite(url.site)) { "${post.link} is on another site" }
                 event(sourceUrl, post, pageOf(context.web.get(URI(post.link))))
             } catch (e: Exception) {
                 log.warn("Skipping RC Novo mesto event ${post.link}: ${e.message}")

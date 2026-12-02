@@ -44,7 +44,7 @@ object SpletneUriceParser : Parser {
     private const val EARLIEST_BEFORE_PUBLISH = 60L
     private const val LATEST_AFTER_PUBLISH = 365L
 
-    override fun accepts(field: SourceField, url: URI) = url.host.orEmpty().contains("wwwhmb.si")
+    override fun accepts(field: SourceField, url: URI) = url.onSite("wwwhmb.si")
 
     override fun parse(context: ScrapeContext, url: URI): List<ScrapedEvent> {
         val listing = URI("${url.at("/wp-json/wp/v2/posts")}?categories=$TALKS_CATEGORY&per_page=$PER_PAGE&_fields=id%2Cdate%2Clink%2Ctitle%2Ccontent")

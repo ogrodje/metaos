@@ -17,7 +17,7 @@ import java.time.ZonedDateTime
 object MeetupComParser : Parser {
     override val source = Source.MEETUP
 
-    override fun accepts(field: SourceField, url: URI) = url.site.contains("meetup.com")
+    override fun accepts(field: SourceField, url: URI) = url.onSite("meetup.com")
 
     override fun parse(context: ScrapeContext, url: URI): List<ScrapedEvent> {
         val events = eventsUrl(url)

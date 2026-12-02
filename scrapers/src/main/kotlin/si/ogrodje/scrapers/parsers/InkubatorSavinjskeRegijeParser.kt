@@ -36,7 +36,7 @@ object InkubatorSavinjskeRegijeParser : Parser {
 
     internal data class Post(val id: Long, val link: URI, val title: String, val contentText: String)
 
-    override fun accepts(field: SourceField, url: URI) = (url.host ?: "").lowercase().contains("inkubatorsr.si")
+    override fun accepts(field: SourceField, url: URI) = url.onSite("inkubatorsr.si")
 
     override fun parse(context: ScrapeContext, url: URI): List<ScrapedEvent> {
         val sourceUrl = url.at("/aktualno/dogodki/")
@@ -74,6 +74,7 @@ object InkubatorSavinjskeRegijeParser : Parser {
     }
 
     private fun event(context: ScrapeContext, sourceUrl: URI, post: Post): ScrapedEvent {
+        require(post.link.onSite(sourceUrl.site)) { "${post.link} is on another site" }
         val page = context.web.document(post.link)
         val (day, location) = fields(page)
         val times = timesFrom(post.contentText)

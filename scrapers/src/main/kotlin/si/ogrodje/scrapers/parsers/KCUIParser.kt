@@ -24,7 +24,7 @@ object KCUIParser : Parser {
     )
     private val dateTime = Regex("""(\d{1,2})\.\s+(\p{L}+)\s+(\d{4})(?:\s+ob\s+(\d{1,2})[:.](\d{2}))?""")
 
-    override fun accepts(field: SourceField, url: URI) = (url.host ?: "").lowercase().contains("kcui.si")
+    override fun accepts(field: SourceField, url: URI) = url.onSite("kcui.si")
 
     override fun parse(context: ScrapeContext, url: URI): List<ScrapedEvent> {
         val listingUrl = url.at("/izobrazevanja")
