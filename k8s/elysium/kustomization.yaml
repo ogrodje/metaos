@@ -11,7 +11,7 @@ resources:
 # Vultr's registry beside the cluster (infra/elysium/cluster/registry.tf), which CI pushes every image to as well
 # (deploy.yml), with the same tags and so the same digests: the nodes can't reach the tailnet's. Pulled with
 # vultr-registry, on the namespace's default ServiceAccount (k8s/set_secrets.sh). By digest, those production ran on
-# 2026-12-01, so Elysium runs the same build as ogrodje-one until CI deploys here and sets them, as it does base's
+# 2026-12-02, so Elysium runs the same build as ogrodje-one until CI deploys here and sets them, as it does base's
 images:
   - name: registry.folk-decibel.ts.net/metaos/keycloak
     newName: ams.vultrcr.com/ogrodje/keycloak
@@ -21,7 +21,7 @@ images:
     digest: sha256:6a605e2499c79fd06f804dc27fd22a43a5efcc20946a45ef28dbef420b3ba240
   - name: registry.folk-decibel.ts.net/metaos/metaos-web
     newName: ams.vultrcr.com/ogrodje/metaos-web
-    digest: sha256:f7f1d5faac59d3d0aef5a6e4902e981b89baf1e996be21d73b90fa0f4691dd90
+    digest: sha256:507764c2cb84dadd7670256d2bb2391d9b8c32464d5f2667ae7cd7044600bc28
   - name: registry.folk-decibel.ts.net/metaos/patreon-gateway
     newName: ams.vultrcr.com/ogrodje/patreon-gateway
     digest: sha256:ecf0887cc28d16b5f2153a92114bfd11010c4a0716a3afe4b70410a16dec3db2
