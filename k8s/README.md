@@ -15,7 +15,9 @@ k8s/base/
                              NetworkPolicy; the Job that makes its namespace; its UI, on the tailnet only
   deployment-unleash.yaml    Unleash, the feature flags: its server, Service, ServiceMonitor, its UI on the tailnet only
   kustomization.yaml         the resources, the public URLs and the image tags
-k8s/set_secrets.sh           Postgres roles + databases, secrets, registry pull secret
+k8s/set_secrets.sh           Postgres roles + databases, secrets, registry pull secret (on Elysium too; --bare)
+k8s/elysium/                 base on Elysium, the Vultr cluster MetaOS moves to, and copy_databases.sh
+                             (infra/elysium/README.md, "Moving MetaOS here")
 k8s/prometheus/              what the cluster's Prometheus passes on to New Relic (newrelic.sh applies it)
 k8s/ci/deployer.yaml         what CI may do in the cluster
 docker/Dockerfile            the app: boot jar on distroless java25, non-root
@@ -145,7 +147,7 @@ kubectl -n metaos-prod port-forward deploy/metaos 9090 &
 curl -s localhost:9090/actuator/health
 kubectl -n metaos-prod logs deploy/temporal -c schema               # its schema, set up or as it was
 kubectl -n metaos-prod get job temporal-namespace                    # namespace default made
-kubectl -n metaos-prod run temporal-cli --rm -it --restart=Never --image=temporalio/admin-tools:1.32.1 \
+kubectl -n metaos-prod run temporal-cli --rm -it --restart=Never --image=temporalio/admin-tools:1.32.2 \
   --env TEMPORAL_ADDRESS=temporal:7233 -- temporal task-queue describe --task-queue metaos   # MetaOS's pods poll it
 # and patreon-gateway the patreon one, likewise (--task-queue patreon)
 curl -s localhost:9090/actuator/health/unleash                       # MetaOS has its flags from Unleash (port-forward above)

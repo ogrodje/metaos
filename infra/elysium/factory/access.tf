@@ -7,6 +7,9 @@
 #                                                for the voice input the browser sends there itself, with no key: the
 #                                                same Access in front of it, and the door adds LiteLLM's
 #   preview-N.ogrodje.dev                        the previews' slots (previews.tf), behind Access for the team
+#   metaos-temporal.ogrodje.dev, metaos-unleash.ogrodje.dev
+#                                                MetaOS's Temporal's and Unleash's UIs (metaos_uis.tf), behind Access
+#                                                for the team
 #   hooks.ogrodje.dev/linear/webhook, /github/webhook
 #                                                the bridge (linear-bridge.tf), for Linear's and GitHub's signed
 #                                                deliveries: no Access, as they can't sign in; the signature is the check
@@ -20,6 +23,17 @@ locals {
   access_team           = "ogrodje-dev"                      # Zero Trust's team name: ogrodje-dev.cloudflareaccess.com
   agent_hostname        = "agent.ogrodje.dev"
   hooks_hostname        = "hooks.ogrodje.dev"
+}
+
+# How the factory's people sign in to Access: a code Cloudflare emails them, so anyone in FACTORY_USERS gets in with
+# their email alone. The account's other way, Sign in with Cloudflare (made in the dashboard, not here), lets in only
+# the account's own members, which the team isn't. The applications offer every way the account has
+# (no allowed_idps), and the policies decide by email whichever it was.
+resource "cloudflare_zero_trust_access_identity_provider" "one_time_pin" {
+  account_id = local.cloudflare_account_id
+  name       = "One-time PIN"
+  type       = "onetimepin"
+  config     = {}
 }
 
 resource "cloudflare_zero_trust_tunnel_cloudflared" "factory" {
@@ -62,6 +76,8 @@ resource "cloudflare_zero_trust_tunnel_cloudflared_config" "factory" {
       ]]),
       # The previews' slots (previews.tf)
       local.preview_ingress,
+      # MetaOS's Temporal and Unleash (metaos_uis.tf)
+      local.metaos_ui_ingress,
       [
         {
           hostname = local.hooks_hostname

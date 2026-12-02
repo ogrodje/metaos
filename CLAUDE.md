@@ -890,14 +890,15 @@ to the end through restarts and deploys, retrying what failed.
   The `temporal` health check asks its frontend every hour; it's not in the app's readiness, so MetaOS answers while
   Temporal is down.
 - In production, Temporal is a server of its own in `metaos-prod`
-  ([`deployment-temporal.yaml`](k8s/base/deployment-temporal.yaml), `temporalio/server`, 1.32.1), all its services in
+  ([`deployment-temporal.yaml`](k8s/base/deployment-temporal.yaml), `temporalio/server`, 1.32.2), all its services in
   one pod, configured by environment variables alone (its embedded config template), in databases of the shared CNPG
   cluster: `metaos_temporal` and `metaos_temporal_visibility`, owned by role `metaos_temporal`, as Keycloak's are
   (`k8s/set_secrets.sh`). Its `schema` init container (`temporalio/admin-tools`, the same version) sets their schemas up
   the first time and updates them after an upgrade, before every start; the Job `temporal-namespace` makes namespace
   `default` (two weeks' retention). MetaOS's two pods are its workers (`TEMPORAL_ADDRESS=temporal:7233`). Nothing signs
   in to Temporal, so a NetworkPolicy lets only `metaos-prod`'s pods reach its frontend, and Prometheus its metrics
-  (ServiceMonitor); its UI (`temporalio/ui`) is on the tailnet only, https://metaos-temporal.folk-decibel.ts.net.
+  (ServiceMonitor); its UI (`temporalio/ui`) is at https://metaos-temporal.ogrodje.dev, behind Cloudflare Access for
+  the team (`infra/elysium/factory/metaos_uis.tf`), as nothing in it signs anyone in.
   Upgrades go one minor version at a time, server and admin-tools together (k8s/README.md).
 - What an activity changes is in the audit log as whoever asked for the workflow, through client `metaos-workflows`
   (`actingFor`, `AuditingTransactionManager`), as nobody's signed in in a worker's thread.
@@ -1235,8 +1236,8 @@ some users or a share of them, without a deploy. The flags are [Unleash]'s, its 
 ([`deployment-unleash.yaml`](k8s/base/deployment-unleash.yaml)): one server in `metaos-prod`, in database
 `metaos_unleash` of the shared CNPG cluster (role `metaos_unleash`, `k8s/set_secrets.sh`), which it migrates itself.
 
-- Its UI, where flags are made and turned on and off, is on the tailnet only,
-  https://metaos-unleash.folk-decibel.ts.net, and takes a sign-in: Unleash's own users, as its open-source edition signs
+- Its UI, where flags are made and turned on and off, is at https://metaos-unleash.ogrodje.dev, behind Cloudflare
+  Access for the team (`infra/elysium/factory/metaos_uis.tf`), and takes a sign-in of its own too: Unleash's own users, as its open-source edition signs
   in no other way (Keycloak would take its Enterprise edition). Its first, `admin`, is made on its first start with
   `PROD_UNLEASH_ADMIN_PASSWORD`, which it logs then: change it once signed in (Profile), and add the team's as users
   there (Admin → Users). In development it's compose.yml's `unleash`, http://localhost:4242, `admin` / `unleash4all`.
@@ -1376,20 +1377,25 @@ Where there's no `just` (a Canvas), `preview/preview.sh up` and so on.
 
 ### Deployment
 
-Production runs on the ogrodje-one Kubernetes cluster, namespace `metaos-prod`: the app at `https://ogrodje.si`
-(which www redirects to, and `metaos.ogrodje.si`, its address until OG-59, to its home page) and its Keycloak at `https://metaos-auth.ogrodje.si`. Pushes to `master` deploy through
-[`.github/workflows/deploy.yml`](.github/workflows/deploy.yml); [`k8s/README.md`](k8s/README.md) has the manifests,
-the one-time setup and the `just` recipes for deploying by hand. [`DEPLOY.md`](DEPLOY.md) explains the setup, the
-decisions behind it and what is left to do.
+Production runs on Elysium, Ogrodje's Vultr Kubernetes cluster in Amsterdam ([`infra/elysium`](infra/elysium/README.md)),
+since 2026-12-02 (until then on ogrodje-one, at Hetzner, shut down the same day), namespace `metaos-prod`, from
+[`k8s/elysium`](k8s/elysium/kustomization.yaml): `k8s/base` with Elysium's own (Vultr's registry, no Ingresses, the
+platform nodes). The app is at `https://ogrodje.si` (which www redirects to, and `metaos.ogrodje.si`, its address until
+OG-59, to its home page) and its Keycloak at `https://metaos-auth.ogrodje.si`, which Cloudflare's tunnel sends to their
+Services (`infra/elysium/tunnel`), with no ingress controller. Its Postgres is Elysium's CNPG `pg/main-cluster`, backed
+up to Cloud Storage. Pushes to `master` deploy through [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml),
+as `metaos-deployer`, which may change only MetaOS's objects there (`just elysium-deploy-credentials`);
+[`k8s/README.md`](k8s/README.md) has the manifests, the one-time setup and the `just` recipes for deploying by hand
+(`just deploy elysium`). [`DEPLOY.md`](DEPLOY.md) explains the setup, the decisions behind it and what is left to do.
 
 - Pull requests run the same tests, [`.github/workflows/test.yml`](.github/workflows/test.yml) (the check `test`),
   which master's ruleset requires; repository admins bypass it, so they can still push to `master`. With auto-merge on
   (`gh pr merge --auto --squash`, or Enable auto-merge on GitHub), a pull request is merged once they pass, and so
   deployed.
 
-- The pages are the front-end's own Deployment, `metaos-web`, also two pods: the Ingress sends MetaOS's paths
+- The pages are the front-end's own Deployment, `metaos-web`, also two pods: the tunnel sends MetaOS's paths
   (`/graphql`, `/events`, `/mcp`, `/.well-known`, `/koofr`, `/dropbox`, the probes) to MetaOS and everything else to
-  it; its server asks MetaOS's GraphQL inside the cluster (`http://metaos`). Cloudflare caches the pages anyone may
+  it (`metaos_paths` in `infra/elysium/tunnel/tunnel.tf`); its server asks MetaOS's GraphQL inside the cluster (`http://metaos`). Cloudflare caches the pages anyone may
   see as their `Cache-Control` says, which a Cache Rule has to allow, as it doesn't cache HTML by default (`metaos:
   pages`, `infra/cloudflare/caching.tf`, which keeps MetaOS's own paths out); the team's pages say `no-store`.
 - MetaOS runs as two pods, so one answers while the other restarts or rolls out. Nothing may live in one pod's memory
@@ -1402,11 +1408,11 @@ decisions behind it and what is left to do.
   calls it at `http://patreon-gateway`, with the token from `patreon-gateway-secret` (`k8s/set_secrets.sh`), and it
   works on Temporal's task queue `patreon` (`TEMPORAL_ADDRESS=temporal:7233`). CI tests,
   builds and rolls it out with the rest. Its Chromium is a container of its own in the pod, Microsoft's Playwright
-  image, which the node pulls from Microsoft, so the browsers never go through our registry over the tailnet; its
+  image, which the node pulls from Microsoft, so the browsers never go through our registry; its
   version has to be the gateway's Playwright's (`BrowserVersionTest`). Cloudflare turns away Patreon's pages from the
-  cluster's address, so the browser goes out through low (oto.srv4all.net, a VM whose address it lets through), the
-  tailnet's exit node, by the pod's `tailscale` container (an ephemeral machine, `PROD_PATREON_TAILSCALE_AUTHKEY`);
-  while low is down, jobs wait and try again.
+  cluster's address, so the browser goes out through nuc8 (not a datacenter's address, which it turns away; low,
+  oto.srv4all.net, until it was deleted on 2026-12-02), the tailnet's exit node, by the pod's `tailscale` container (an
+  ephemeral machine, `PROD_PATREON_TAILSCALE_AUTHKEY`); while nuc8 is down, jobs wait and try again.
 - CI builds each image (`metaos`, `metaos-web`, `patreon-gateway`, `scrapers`, `keycloak`) in a job of its own, at once, each
   building what goes in it first (and testing it, but for the app's, whose tests, the longest, are a job of their own
   beside them), and the deploy waits for all six. They get devenv.nix's JDK, Node and Yarn, the same versions, from
@@ -1418,12 +1424,11 @@ decisions behind it and what is left to do.
   context gets a copy of it, a database of its own, dropped with it (`TestcontainersConfig`). Tests that change no
   beans or properties share one context. A rollout starts both new pods of the front-end at once and the app's one at
   a time, while the old ones keep serving: both of the app's at once were a minute or two faster, until a deploy that
-  changed every image ran the node, shared and at 85% of its memory, out of it: it thrashed, as its kubelet evicted
-  pods only below 100 MB free. Now it evicts them below 1 GiB (`--eviction-hard` in ogrodje-one's
-  `/var/snap/microk8s/current/args/kubelet`), so a pod goes before the node freezes. The images are reproducible: their
+  changed every image ran ogrodje-one's one node, shared and at 85% of its memory, out of it (2026-10-27). The images
+  are reproducible: their
   files have `SOURCE_DATE_EPOCH`'s time (`rewrite-timestamp`), not the build's, and the boot jars are too (no file
   timestamps, `AbstractArchiveTask`), so a layer that didn't change, e.g. the dependencies, is the blob the registry
-  has, which isn't pushed again over the tailnet (a slow link, ~0.5 MB/s). An image that didn't change is the same
+  has, which isn't pushed again. An image that didn't change is the same
   image, and the deploy points the Deployments at the images by digest, so it rolls only what changed: Keycloak (whose
   `kc.sh build` layer comes from GitHub's cache) and patreon-gateway (whose restart cuts its job short) mostly stay
   up. Anything that puts the build's time into a jar or an image, e.g. Spring Boot's `buildInfo()`, undoes that.

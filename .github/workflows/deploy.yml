@@ -1,19 +1,20 @@
 name: Build and Deploy
 
-# Tests, builds the images and rolls them out to metaos-prod. The app's tests are a job of their own, beside the images
-# rather than before them, and each image is a job of its own, so the six run at once; the deploy waits for them all,
-# so an image whose tests failed is pushed but not deployed. The private registry and the API server are reached over
-# Tailscale as tag:ci. Each image goes to Vultr's registry too, ams.vultrcr.com/ogrodje, with the same tags, for the
-# Elysium cluster MetaOS moves to (infra/elysium); production still pulls from the tailnet's. Started by hand on another
-# branch, it builds and pushes that branch's images (not as latest) and deploys nothing.
+# Tests, builds the images and rolls them out to metaos-prod on Elysium, the Vultr cluster MetaOS runs on since
+# 2026-12-02 (infra/elysium, k8s/elysium). The app's tests are a job of their own, beside the images rather than before
+# them, and each image is a job of its own, so the six run at once; the deploy waits for them all, so an image whose
+# tests failed is pushed but not deployed. Each image goes to Vultr's registry, ams.vultrcr.com/ogrodje, which Elysium
+# pulls from; the tailnet's registry went with ogrodje-one, MetaOS's cluster until then, shut down on 2026-12-02.
+# Started by hand on another branch, it builds and pushes that branch's images (not as latest) and deploys nothing.
 #
 # Secrets: from Google's Secret Manager, which each job reads as metaos-ci-secrets, through Workload Identity Federation
 # with no key, in environment production (master only) or review (any branch, without approval), whose jobs alone
 # may (.github/actions/secrets, secretspec.toml's scope `registry`, infra/gcp/secrets.tf):
-#   TS_OAUTH_CLIENT_ID / TS_OAUTH_SECRET                Tailscale OAuth client for tag:ci
-#   DOCKER_REGISTRY_USERNAME / DOCKER_REGISTRY_PASSWORD  the registry
 #   VULTR_REGISTRY_USERNAME / VULTR_REGISTRY_PASSWORD    Vultr's registry: a push login that doesn't run out
-# The kubeconfig is the Tailscale operator's, which has no credential (tag:ci's identity is), so the deploy writes it.
+#   ELYSIUM_KUBE_API / ELYSIUM_KUBE_CA                   Elysium's API server and its CA
+#   ELYSIUM_DEPLOY_TOKEN                                 its service account metaos-deployer's token, which may
+#                                                        change only MetaOS's objects in metaos-prod
+#                                                        (just elysium-deploy-credentials)
 
 on:
   push:
@@ -33,7 +34,7 @@ permissions:
   id-token: write
 
 env:
-  REGISTRY: registry.folk-decibel.ts.net
+  # The images' names in k8s/base, the tailnet's registry's on ogrodje-one, which k8s/elysium gives Vultr's names
   IMAGES: registry.folk-decibel.ts.net/metaos
   VULTR_REGISTRY: ams.vultrcr.com
   VULTR_IMAGES: ams.vultrcr.com/ogrodje
@@ -111,20 +112,6 @@ jobs:
           service_account: metaos-ci-secrets@ogrodje-metaos.iam.gserviceaccount.com
 
       # Before the build, which an image of the same sources spares
-      - name: Connect to Tailscale
-        uses: tailscale/github-action@v4
-        with:
-          ping: registry.folk-decibel.ts.net
-          oauth-client-id: ${{ env.TS_OAUTH_CLIENT_ID }}
-          oauth-secret: ${{ env.TS_OAUTH_SECRET }}
-          tags: tag:ci
-
-      - uses: docker/login-action@v4
-        with:
-          registry: ${{ env.REGISTRY }}
-          username: ${{ env.DOCKER_REGISTRY_USERNAME }}
-          password: ${{ env.DOCKER_REGISTRY_PASSWORD }}
-
       - uses: docker/login-action@v4
         with:
           registry: ${{ env.VULTR_REGISTRY }}
@@ -138,7 +125,7 @@ jobs:
         id: sources
         shell: bash
         env:
-          IMAGE: ${{ env.IMAGES }}/${{ matrix.image }}
+          IMAGE: ${{ env.VULTR_IMAGES }}/${{ matrix.image }}
           DOCKERFILE: ${{ matrix.dockerfile }}
           SOURCES: ${{ matrix.sources }}
         run: |
@@ -177,25 +164,21 @@ jobs:
       - if: steps.sources.outputs.found == 'true'
         name: Tag the image of the same sources
         env:
-          IMAGE: ${{ env.IMAGES }}/${{ matrix.image }}
+          IMAGE: ${{ env.VULTR_IMAGES }}/${{ matrix.image }}
           KEY: ${{ steps.sources.outputs.key }}
           TAG: ${{ steps.get-tag.outputs.tag }}
-          VULTR_IMAGE: ${{ env.VULTR_IMAGES }}/${{ matrix.image }}
         run: |
-          tags=(-t "$IMAGE:$TAG" -t "$VULTR_IMAGE:$TAG")
-          if [ "$GITHUB_REF" = refs/heads/master ]; then tags+=(-t "$IMAGE:latest" -t "$VULTR_IMAGE:latest"); fi
+          tags=(-t "$IMAGE:$TAG")
+          if [ "$GITHUB_REF" = refs/heads/master ]; then tags+=(-t "$IMAGE:latest"); fi
           docker buildx imagetools create --prefer-index=false "${tags[@]}" "$IMAGE:src-$KEY"
           docker buildx imagetools inspect "$IMAGE:$TAG" --format '{{json .Manifest}}' | jq -r .digest
 
-      # Host networking puts buildkit on the tailnet, so it can push to the registry
       - if: steps.sources.outputs.found != 'true'
         uses: docker/setup-buildx-action@v4
-        with:
-          driver-opts: network=host
 
       # Reproducible: the files in the layers built here get SOURCE_DATE_EPOCH's time, not the build's, so a layer that
-      # didn't change (the app's dependencies, ffprobe) is the same blob, which the registry has and isn't pushed again
-      # over the tailnet, and an image that didn't change is the same image, which the deploy leaves running. No
+      # didn't change (the app's dependencies, ffprobe) is the same blob, which the registry has and isn't pushed again,
+      # and an image that didn't change is the same image, which the deploy leaves running. No
       # provenance attestation, so the image is a plain manifest rather than an index (k8s/README.md, the registry)
       - if: steps.sources.outputs.found != 'true'
         name: Build and push
@@ -208,11 +191,9 @@ jobs:
           file: ${{ matrix.dockerfile }}
           platforms: linux/amd64
           tags: |
-            ${{ env.IMAGES }}/${{ matrix.image }}:${{ steps.get-tag.outputs.tag }}
-            ${{ github.ref == 'refs/heads/master' && format('{0}/{1}:latest', env.IMAGES, matrix.image) || '' }}
-            ${{ matrix.sources && format('{0}/{1}:src-{2}', env.IMAGES, matrix.image, steps.sources.outputs.key) || '' }}
             ${{ env.VULTR_IMAGES }}/${{ matrix.image }}:${{ steps.get-tag.outputs.tag }}
             ${{ github.ref == 'refs/heads/master' && format('{0}/{1}:latest', env.VULTR_IMAGES, matrix.image) || '' }}
+            ${{ matrix.sources && format('{0}/{1}:src-{2}', env.VULTR_IMAGES, matrix.image, steps.sources.outputs.key) || '' }}
           outputs: type=registry,rewrite-timestamp=true
           provenance: false
           cache-from: ${{ matrix.cache && format('type=gha,scope={0}', matrix.image) || '' }}
@@ -234,20 +215,12 @@ jobs:
           scope: registry
           service_account: metaos-ci-secrets@ogrodje-metaos.iam.gserviceaccount.com
 
-      - name: Connect to Tailscale
-        uses: tailscale/github-action@v4
-        with:
-          ping: tailscale-operator.folk-decibel.ts.net,registry.folk-decibel.ts.net
-          oauth-client-id: ${{ env.TS_OAUTH_CLIENT_ID }}
-          oauth-secret: ${{ env.TS_OAUTH_SECRET }}
-          tags: tag:ci
-
-      # To look up what the tag is
+      # Vultr's registry, beside Elysium, to look up what the tag is
       - uses: docker/login-action@v4
         with:
-          registry: ${{ env.REGISTRY }}
-          username: ${{ env.DOCKER_REGISTRY_USERNAME }}
-          password: ${{ env.DOCKER_REGISTRY_PASSWORD }}
+          registry: ${{ env.VULTR_REGISTRY }}
+          username: ${{ env.VULTR_REGISTRY_USERNAME }}
+          password: ${{ env.VULTR_REGISTRY_PASSWORD }}
 
       - uses: azure/setup-kubectl@v5
 
@@ -261,35 +234,40 @@ jobs:
           sudo mv /tmp/kustomize /usr/local/bin/
           kustomize version
 
-      # The Tailscale operator's API proxy, as `tailscale configure kubeconfig tailscale-operator` writes it: it knows the
-      # runner by its tailnet identity (tag:ci), so the kubeconfig holds no credential, only a placeholder token
+      # Elysium's API as metaos-deployer, which may change MetaOS's objects in metaos-prod and nothing else
+      # (just elysium-deploy-credentials)
       - name: Configure kubectl
         run: |
-          kubectl config set-cluster tailscale-operator.folk-decibel.ts.net \
-            --server=https://tailscale-operator.folk-decibel.ts.net
-          kubectl config set-credentials tailscale-auth --token=unused
-          kubectl config set-context tailscale-operator.folk-decibel.ts.net \
-            --cluster=tailscale-operator.folk-decibel.ts.net --user=tailscale-auth
-          kubectl config use-context tailscale-operator.folk-decibel.ts.net
-          chmod 600 ~/.kube/config
+          : "${ELYSIUM_DEPLOY_TOKEN:?ELYSIUM_DEPLOY_TOKEN is not in Secret Manager: just elysium-deploy-credentials}"
+          (
+            umask 077
+            printf '%s\n' "$ELYSIUM_KUBE_CA" > "$RUNNER_TEMP/elysium-ca.pem"
+            kubectl config set-cluster elysium --server="$ELYSIUM_KUBE_API" \
+              --certificate-authority="$RUNNER_TEMP/elysium-ca.pem" --embed-certs >/dev/null
+            kubectl config set-credentials metaos-deployer --token="$ELYSIUM_DEPLOY_TOKEN" >/dev/null
+            kubectl config set-context elysium --cluster=elysium --user=metaos-deployer >/dev/null
+            kubectl config use-context elysium >/dev/null
+          )
+          rm "$RUNNER_TEMP/elysium-ca.pem"
 
       # By digest, not tag: every commit gets a new tag, but an image that didn't change keeps its digest, so its
-      # Deployment stays as it is and isn't rolled (Keycloak, and patreon-gateway, whose restart cuts its job short)
+      # Deployment stays as it is and isn't rolled (Keycloak, and patreon-gateway, whose restart cuts its job short).
+      # k8s/elysium names base's images and gives each Vultr's name and digest; this sets them to the build's
       - name: Point the kustomization at the new images
         env:
           TAG: ${{ needs.image.outputs.tag }}
         run: |
-          cd k8s/base
+          cd k8s/elysium
           for image in metaos metaos-web keycloak patreon-gateway scrapers; do
-            digest=$(docker buildx imagetools inspect "$IMAGES/$image:$TAG" --format '{{json .Manifest}}' \
+            digest=$(docker buildx imagetools inspect "$VULTR_IMAGES/$image:$TAG" --format '{{json .Manifest}}' \
               | jq -r .digest)
             echo "$image:$TAG is $digest"
-            kustomize edit set image "$IMAGES/$image@$digest"
+            kustomize edit set image "$IMAGES/$image=$VULTR_IMAGES/$image@$digest"
           done
 
       - name: Deploy
         run: |
-          kubectl apply -k k8s/base/
+          kubectl apply -k k8s/elysium/
 
           # Own keys: deployment.kubernetes.io/revision belongs to the Deployment controller
           kubectl annotate deployment metaos metaos-web patreon-gateway scrapers -n metaos-prod \
@@ -309,7 +287,7 @@ jobs:
 
       - name: Smoke the deployed app
         run: |
-          # Public discovery documents: prove Cloudflare, nginx, the app and Keycloak, and that the URLs line up
+          # Public discovery documents: prove Cloudflare, its tunnel, the app and Keycloak, and that the URLs line up
           meta=$(curl -sf --retry 6 --retry-delay 5 --retry-all-errors \
             https://ogrodje.si/.well-known/oauth-protected-resource/mcp)
           if ! echo "$meta" | grep -q '"resource":"https://ogrodje.si/mcp"'; then
@@ -341,9 +319,9 @@ jobs:
             echo "::error::the Episodes page came without its episodes"
             exit 1
           fi
-          # Actuator is on the management port, which no Ingress routes
+          # Actuator is on the management port, which the tunnel doesn't route
           code=$(curl -s -o /dev/null -w '%{http_code}' https://ogrodje.si/actuator/prometheus)
           if [ "$code" = 200 ]; then
-            echo "::error::/actuator/prometheus is reachable through the ingress"
+            echo "::error::/actuator/prometheus is reachable through the tunnel"
             exit 1
           fi

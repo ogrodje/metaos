@@ -211,8 +211,8 @@ resource "kubernetes_network_policy_v1" "litellm" {
   }
 }
 
-# cloudflared: Cloudflare's edge, on 7844 (QUIC, or HTTP/2 over TCP) and 443 (its API), Canvas, and LiteLLM's voice
-# door, for the Canvases' voice input
+# cloudflared: Cloudflare's edge, on 7844 (QUIC, or HTTP/2 over TCP) and 443 (its API), Canvas, LiteLLM's voice
+# door, for the Canvases' voice input, the previews, and MetaOS's Temporal's and Unleash's UIs (metaos_uis.tf)
 resource "kubernetes_network_policy_v1" "cloudflared" {
   metadata {
     name      = "cloudflared"
@@ -267,6 +267,25 @@ resource "kubernetes_network_policy_v1" "cloudflared" {
       ports {
         protocol = "TCP"
         port     = "8081"
+      }
+    }
+
+    # MetaOS's Temporal's and Unleash's UIs, in metaos-prod (metaos_uis.tf)
+    dynamic "egress" {
+      for_each = local.metaos_uis
+      content {
+        to {
+          namespace_selector {
+            match_labels = { "kubernetes.io/metadata.name" = local.metaos_namespace }
+          }
+          pod_selector {
+            match_labels = { app = egress.value.app }
+          }
+        }
+        ports {
+          protocol = "TCP"
+          port     = tostring(egress.value.port)
+        }
       }
     }
 
