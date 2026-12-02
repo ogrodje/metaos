@@ -153,7 +153,7 @@ yarn test       # the tests in src/**/__tests__, with vitest (also ./gradlew feT
 - Guest instructions, `/navodila` (OG-100; `NavodilaView.vue`), are what a guest should know before a recording, titled
   "Navodila za goste". Its copy is Ogrodje's own, in Slovenian, written in the view as the vision's is, so it stays
   Slovenian under `/en/navodila` too, with a line in English that says so; only its title and description are in the
-  messages. It isn't linked from the footer: the team sends guests its address.
+  messages. It's linked from the footer, after Vizija (`app.instructions`).
 - The API and MCP usage page (`/usage`) shows how to install the MCP server, and how each assistant gets its tools
   again once they've changed (`#refresh`, with their version), and lists its tools by hand, from
   [`fe/src/tools.ts`](fe/src/tools.ts) and their descriptions in the messages, which have to follow every change to
