@@ -104,6 +104,7 @@ function configFor(canvases: { name: string; url: string }[], linearUrl: string,
     linear: { clientId: "lin-id", clientSecret: linearSecret, tokenUrl: linearUrl, mcpUrl: "https://mcp.linear.app/mcp" },
     previews: { url: "http://manager.previews:8080", token: "pv-token" },
     metaosMcpUrl: "http://linear-bridge:8080/mcp/metaos",
+    sentryMcpUrl: "http://linear-bridge:8080/mcp/sentry",
     memorySkill: configFromEnv(fullEnv).memorySkill,
   };
 }
@@ -167,7 +168,11 @@ describe("a Canvas' settings", () => {
         ["github", { strategy: "bearer", value: "gh-token" }],
         ["linear", { strategy: "bearer", value: "lin-token" }],
         ["metaos", { strategy: "none" }],
+        ["sentry", { strategy: "none" }],
       ]);
+      // Sentry's through the bridge, which holds its token: no agent does
+      const sentry = added.find((c) => c.path.endsWith("/sentry"));
+      assert.equal(sentry?.body.url, "http://linear-bridge:8080/mcp/sentry");
     } finally {
       close(linear.server, canvas.server);
     }
@@ -176,7 +181,7 @@ describe("a Canvas' settings", () => {
   it("again: the model and profile a person chose stay active, and the MCP servers it has are updated, not added twice", async () => {
     const linear = await fakeLinear();
     const canvas = await fakeCanvas({
-      mcp: new Set(["github", "linear", "metaos"]),
+      mcp: new Set(["github", "linear", "metaos", "sentry"]),
       active: "ap-9",
       secretsGone: true,
       llms: new Set(["claude-sonnet-5-5", "claude-fable-5-2"]),
@@ -188,7 +193,7 @@ describe("a Canvas' settings", () => {
       assert.ok(!paths.some((p) => p.endsWith("/activate")));
       assert.ok(!paths.some((p) => p.includes("agent-profiles")));
       assert.ok(!paths.some((p) => p.startsWith("POST /api/settings/mcp/")));
-      assert.equal(paths.filter((p) => p.startsWith("PATCH /api/settings/mcp/")).length, 3);
+      assert.equal(paths.filter((p) => p.startsWith("PATCH /api/settings/mcp/")).length, 4);
     } finally {
       close(linear.server, canvas.server);
     }
