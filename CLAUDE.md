@@ -1371,20 +1371,25 @@ Where there's no `just` (a Canvas), `preview/preview.sh up` and so on.
 
 ### Deployment
 
-Production runs on the ogrodje-one Kubernetes cluster, namespace `metaos-prod`: the app at `https://ogrodje.si`
-(which www redirects to, and `metaos.ogrodje.si`, its address until OG-59, to its home page) and its Keycloak at `https://metaos-auth.ogrodje.si`. Pushes to `master` deploy through
-[`.github/workflows/deploy.yml`](.github/workflows/deploy.yml); [`k8s/README.md`](k8s/README.md) has the manifests,
-the one-time setup and the `just` recipes for deploying by hand. [`DEPLOY.md`](DEPLOY.md) explains the setup, the
-decisions behind it and what is left to do.
+Production runs on Elysium, Ogrodje's Vultr Kubernetes cluster in Amsterdam ([`infra/elysium`](infra/elysium/README.md)),
+since 2026-12-02 (until then on ogrodje-one, at Hetzner, which is kept stopped for now), namespace `metaos-prod`, from
+[`k8s/elysium`](k8s/elysium/kustomization.yaml): `k8s/base` with Elysium's own (Vultr's registry, no Ingresses, the
+platform nodes). The app is at `https://ogrodje.si` (which www redirects to, and `metaos.ogrodje.si`, its address until
+OG-59, to its home page) and its Keycloak at `https://metaos-auth.ogrodje.si`, which Cloudflare's tunnel sends to their
+Services (`infra/elysium/tunnel`), with no ingress controller. Its Postgres is Elysium's CNPG `pg/main-cluster`, backed
+up to Cloud Storage. Pushes to `master` deploy through [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml),
+as `metaos-deployer`, which may change only MetaOS's objects there (`just elysium-deploy-credentials`);
+[`k8s/README.md`](k8s/README.md) has the manifests, the one-time setup and the `just` recipes for deploying by hand
+(`just deploy elysium`). [`DEPLOY.md`](DEPLOY.md) explains the setup, the decisions behind it and what is left to do.
 
 - Pull requests run the same tests, [`.github/workflows/test.yml`](.github/workflows/test.yml) (the check `test`),
   which master's ruleset requires; repository admins bypass it, so they can still push to `master`. With auto-merge on
   (`gh pr merge --auto --squash`, or Enable auto-merge on GitHub), a pull request is merged once they pass, and so
   deployed.
 
-- The pages are the front-end's own Deployment, `metaos-web`, also two pods: the Ingress sends MetaOS's paths
+- The pages are the front-end's own Deployment, `metaos-web`, also two pods: the tunnel sends MetaOS's paths
   (`/graphql`, `/events`, `/mcp`, `/.well-known`, `/koofr`, `/dropbox`, the probes) to MetaOS and everything else to
-  it; its server asks MetaOS's GraphQL inside the cluster (`http://metaos`). Cloudflare caches the pages anyone may
+  it (`metaos_paths` in `infra/elysium/tunnel/tunnel.tf`); its server asks MetaOS's GraphQL inside the cluster (`http://metaos`). Cloudflare caches the pages anyone may
   see as their `Cache-Control` says, which a Cache Rule has to allow, as it doesn't cache HTML by default (`metaos:
   pages`, `infra/cloudflare/caching.tf`, which keeps MetaOS's own paths out); the team's pages say `no-store`.
 - MetaOS runs as two pods, so one answers while the other restarts or rolls out. Nothing may live in one pod's memory

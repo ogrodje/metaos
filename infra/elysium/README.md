@@ -228,10 +228,23 @@ started without its secrets, its volume made and bound, signed in nowhere. What 
 over the tailnet cut a dump short once pg_dump ended (`copy_databases.sh` now reads it to its size), and Temporal
 listened on the pods' IPv6 address alone, where nothing asked it (`BIND_ON_IP` in `k8s/elysium`).
 
-**The cutover**, still to plan in full: CI deploys here; MetaOS on ogrodje-one stopped;
-`copy_databases.sh` for all five, without `--live`, which then has to find every table's rows the same;
-patreon-gateway's volume copied; `k8s/set_secrets.sh` without `--bare`; `ogrodje.si` (an A record, so deleted and made
-again as a CNAME) and `metaos-auth.ogrodje.si` to the tunnel in `infra/cloudflare`.
+**The cutover**, on 2026-12-02, 11:04 to 11:18 UTC, 14 minutes without MetaOS:
+
+1. `deploy.yml` disabled (`gh workflow disable deploy.yml`), as a push to `master` would have deployed to ogrodje-one
+   again, against its old databases, with patreon-gateway's tokens beside Elysium's.
+2. MetaOS on ogrodje-one scaled to none, nothing deleted.
+3. `copy_databases.sh` for all five, without `--live`: every table's rows the same (3½ minutes).
+4. patreon-gateway's volume copied, by a pod on each side mounting it (busybox, as its user 1001): a tar, checked by its
+   SHA-256 on both.
+5. `k8s/set_secrets.sh` without `--bare`, then `just deploy elysium`: all up in two minutes, every integration connected.
+6. `infra/cloudflare` (#156): `ogrodje.si` (an A record, deleted and made again as a CNAME), `metaos-auth`, `www` and
+   `metaos.ogrodje.si` to the tunnel. Cloudflare's edge took two minutes to send everything here; meanwhile some
+   requests still went to ogrodje-one's ingress, which answered 503.
+7. `deploy.yml` deploys here (`just elysium-deploy-credentials`, then `gh workflow enable deploy.yml`).
+
+**Going back**, while ogrodje-one is kept: `infra/cloudflare/dns.tf` as it was before #156, ogrodje-one's Deployments
+scaled up again (keycloak, temporal, temporal-ui, unleash, scrapers and patreon-gateway 1, metaos and metaos-web 2), and
+`deploy.yml` at `k8s/base` and ogrodje-one. What was written here since would have to be copied back the other way.
 
 ## CI: the factory from GitHub Actions
 
