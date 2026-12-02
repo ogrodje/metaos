@@ -30,6 +30,7 @@ stacks may rely on:
 | `litellm.factory.svc.cluster.local:4000`    | LiteLLM, for what's in namespace `factory` only (NetworkPolicy `litellm`) |
 | `agent.ogrodje.dev`, `agent-<name>.ogrodje.dev` | The team's Canvas and each person's, behind Access (Cloudflare account of ogrodje.dev, tunnel `elysium-factory`) |
 | `hooks.ogrodje.dev/linear/webhook`, `/github/webhook` | The bridge, for the Linear app Elysium's webhook and ogrodje's GitHub org webhook |
+| `metaos-temporal.ogrodje.dev`, `metaos-unleash.ogrodje.dev` | MetaOS's Temporal's and Unleash's UIs, behind Access for the team (tunnel `elysium-factory`) |
 
 ## The first time
 

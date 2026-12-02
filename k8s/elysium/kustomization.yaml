@@ -54,8 +54,8 @@ patches:
               runAsNonRoot: true
 
   # No Ingresses: Cloudflare's tunnel sends ogrodje.si and metaos-auth.ogrodje.si to the Services themselves
-  # (infra/elysium/tunnel), with no ingress controller. Temporal's and Unleash's UIs, the tailnet's through
-  # Tailscale's operator, come back with the operator; until then, kubectl port-forward
+  # (infra/elysium/tunnel), with no ingress controller. Temporal's and Unleash's UIs, which were the tailnet's through
+  # Tailscale's operator, are the factory's tunnel's, behind Cloudflare Access (infra/elysium/factory/metaos_uis.tf)
   - target: { kind: Ingress }
     patch: |-
       $patch: delete
@@ -63,6 +63,21 @@ patches:
       kind: Ingress
       metadata:
         name: any
+
+  # Unleash's own address, which its links and redirects are made from
+  - target: { kind: Deployment, name: unleash }
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: unleash
+      spec:
+        template:
+          spec:
+            containers:
+              - name: unleash
+                env:
+                  - { name: UNLEASH_URL, value: "https://metaos-unleash.ogrodje.dev" }
 
   # No Prometheus yet, so no ServiceMonitors, which are its operator's kind: New Relic has what the agents and its
   # ping monitors send, not the cluster's metrics (CLAUDE.md, "New Relic")
