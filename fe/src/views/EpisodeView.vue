@@ -24,6 +24,7 @@ import ShowBadge from '@/components/ShowBadge.vue'
 import SignInPrompt from '@/components/SignInPrompt.vue'
 import StatusLabel from '@/components/StatusLabel.vue'
 import SupportedBy from '@/components/SupportedBy.vue'
+import VoteControl from '@/components/VoteControl.vue'
 import { DISTRIBUTION_FIELDS } from '@/distribution'
 import {
   ARTWORK_FIELDS, artworkOf, DROPBOX_FIELDS, type DropboxPicture, EPISODE_FIELDS, type EpisodeDetails, episodePath,
@@ -43,6 +44,7 @@ import { usePageTitle } from '@/title'
 import { EPISODE_TRANSCRIPT_FIELDS } from '@/transcriptions'
 import { YOUTUBE_FIELDS } from '@/youtube'
 import { useLocale } from '@/useLocale'
+import { scoreText, VOTE_FIELDS, type Votes, votersText } from '@/votes'
 
 const auth = useAuthStore()
 const route = useRoute()
@@ -67,7 +69,7 @@ async function fetchEpisode(ref: string) {
   return (await graphql<{ episode: EpisodeDetails | null }>(`query ($ref: String!) {
     episode(ref: $ref) {
       ${EPISODE_FIELDS} ${PATREON_FIELDS} titleB titleC summary machineSummary addedDate language recommendedBy { id name } ${KOOFR_FIELDS}
-      ${DROPBOX_FIELDS} ${ARTWORK_FIELDS} ${PICTURE_FIELDS} ${HISTORY_FIELDS} ${COMMENT_FIELDS} ${MEDIA_FIELDS} ${YOUTUBE_FIELDS}
+      ${DROPBOX_FIELDS} ${ARTWORK_FIELDS} ${PICTURE_FIELDS} ${HISTORY_FIELDS} ${COMMENT_FIELDS} ${VOTE_FIELDS} ${MEDIA_FIELDS} ${YOUTUBE_FIELDS}
       ${EPISODE_TRANSCRIPT_FIELDS} ${DISTRIBUTION_FIELDS} people { avatar { ${IMAGE_FIELDS} } } supportedBy { id name websiteUrl }
     }
   }`, { ref })).episode
@@ -149,6 +151,14 @@ const photos = computed<KoofrPhoto[]>((previous) =>
 const concerns = computed(() => (team.value && episode.value
   ? [...episodeConcerns(episode.value, t), ...mediaConcerns(episode.value.media, t)]
   : []))
+
+// The team votes on an idea; once it's moved on, its votes stay as they were
+const votable = computed(() => episode.value?.status === 'IDEA')
+
+// Your vote, as it came back: the live updates would bring it too, a moment later
+function voted(votes: Votes) {
+  if (episode.value) episode.value = { ...episode.value, votes }
+}
 
 // Its thumbnail, large; the team also sees those it's A/B tested with, B and C, and switches between them
 const variants = computed(() => (episode.value
@@ -241,6 +251,25 @@ const pastTitle = useScrolledPast(titleBlock)
         <section v-else-if="auth.likelyTeam && !auth.ready" class="loading" :aria-label="t('episode.panel.activity')">
           <LoadingRows :rows="3" :label="t('episode.panel.loadingActivity')"/>
         </section>
+
+        <!-- The team's votes on it as an idea; once it's moved on, the score it had, where it had any -->
+        <FactGroup v-if="team && (votable || episode.votes.voters.length)" :title="t('votes.title')">
+          <VoteControl v-if="votable" :episode-id="episode.id" :title="episode.title" :votes="episode.votes" layout="row"
+                       @voted="voted"/>
+          <p v-else class="closed">
+            <span>{{ t('votes.closed') }}</span>
+            <strong :title="votersText(episode.votes, t)">{{ scoreText(episode.votes.score) }}</strong>
+          </p>
+          <ul v-if="episode.votes.voters.length" class="voters">
+            <li v-for="voter in episode.votes.voters" :key="`${voter.vote} ${voter.username ?? voter.name}`">
+              <span class="way" :class="{ up: voter.vote === 'UP' }" role="img"
+                    :aria-label="voter.vote === 'UP' ? t('votes.wayUp') : t('votes.wayDown')">{{ voter.vote === 'UP' ? '▲' : '▼' }}</span>
+              <RouterLink v-if="voter.person" :to="path(personPath(voter.person))">{{ voter.name }}</RouterLink>
+              <template v-else>{{ voter.name }}</template>
+            </li>
+          </ul>
+          <p v-else class="aside">{{ t('votes.none') }}</p>
+        </FactGroup>
 
         <FactGroup :title="t('episode.facts.title')">
           <dl>
@@ -508,6 +537,52 @@ dd .lock {
 
 .aside {
   color: var(--muted);
+}
+
+// Who voted, ups first, as the API lists them
+.voters {
+  display: grid;
+  gap: 4px;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-small);
+  line-height: 20px;
+
+  li {
+    display: flex;
+    gap: 8px;
+  }
+
+  a {
+    @include page.link;
+  }
+}
+
+.way {
+  width: 12px;
+  font-size: var(--text-micro);
+  color: var(--muted);
+
+  &.up {
+    color: var(--accent-text);
+  }
+}
+
+// The score an episode had as an idea, once voting closed
+.closed {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: var(--text-small);
+  color: var(--muted);
+
+  strong {
+    font-size: var(--text-lead);
+    line-height: 24px;
+    font-weight: 600;
+    color: var(--ink);
+    font-variant-numeric: tabular-nums;
+  }
 }
 
 dd a {

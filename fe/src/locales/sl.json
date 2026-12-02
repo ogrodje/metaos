@@ -603,7 +603,8 @@
     "grouping": {
       "none": "Ne združuj, najnovejše najprej",
       "readiness": "Napredku",
-      "recommender": "Predlagatelju"
+      "recommender": "Predlagatelju",
+      "votes": "Glasovih, najbolj želene najprej"
     },
     "lede": "Epizode, ki bi lahko nastale. Ko je ideja načrtovana, dobi kodo in se preseli med epizode.",
     "loading": "Nalagamo ideje",
@@ -1272,6 +1273,7 @@
       "list_episode_supporters": "Organizacije, ki so podprle epizodo",
       "list_episodes": "Seznam epizod, najnovejše najprej, po želji le tistih z določenim stanjem",
       "list_events": "Prihajajoči dogodki, ene organizacije ali vseh, na željo tudi skriti ali le ene regije. Javni so brez prijave tudi kot koledar za naročnino (iCalendar) na /dogodki.ics, s parametri region (npr. gorenjska), show=promoted ali event=ID za en sam dogodek",
+      "list_idea_votes": "Ocena ideje ter kdo glasuje zanjo in kdo proti njej",
       "list_koofr_folder": "Kaj je v mapi",
       "list_koofr_places": "Mape, ki jih z botom Ogrodja delijo drugi, in ali jih sme spreminjati",
       "list_organisations": "Seznam vseh organizacij po imenu, le današnjih podpornikov in partnerjev ali arhiviranih",
@@ -1364,11 +1366,12 @@
       "upload_koofr_file": "Naloži datoteko; tisto z enakim imenom zamenja le na zahtevo",
       "upload_youtube_video": "Pošlje celoten video epizode, bonus ali izsek na YouTube, vedno kot zaseben video, ki ga v YouTube Studiu objavi človek",
       "view_dropbox_image": "Pogleda sliko, na primer grafiko za epizodo",
+      "vote_on_idea": "Glasuje za idejo ali proti njej v vašem imenu ali umakne vaš glas",
       "whoami": "Kot kdo ste prijavljeni: vaš račun in oseba, s katero je povezan; ter različica orodij MetaOS"
     },
     "groups": {
       "discussion": {
-        "about": "komentarji k epizodam, idejam in snemanjem, v Markdownu, kot na GitHubu",
+        "about": "komentarji k epizodam, idejam in snemanjem, v Markdownu, kot na GitHubu, ter glasovi za ideje",
         "title": "Razprava"
       },
       "distribution": {
@@ -1641,6 +1644,18 @@
   },
   "vision": {
     "description": "Vizija, poslanstvo in temelji Ogrodja ter pravila neodvisnosti, ki veljajo za vsako podporo."
+  },
+  "votes": {
+    "closed": "Glasovi iz časa, ko je bila ideja",
+    "down": "Glasuj proti: {title}",
+    "downCount": "Proti {n}",
+    "none": "Glasov še ni",
+    "score": "Ocena {score}: {voters}",
+    "title": "Glasovi",
+    "up": "Glasuj za: {title}",
+    "upCount": "Za {n}",
+    "wayDown": "Proti",
+    "wayUp": "Za"
   },
   "youtube": {
     "cancel": "Prekliči pošiljanje",

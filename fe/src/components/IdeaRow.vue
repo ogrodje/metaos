@@ -5,14 +5,18 @@ import { RouterLink } from 'vue-router'
 import FileLinks from '@/components/FileLinks.vue'
 import MarkdownText from '@/components/MarkdownText.vue'
 import ShowBadge from '@/components/ShowBadge.vue'
+import VoteControl from '@/components/VoteControl.vue'
 import { candidates, episodePath, formatDate, guests, type Idea, sessionPath } from '@/episodes'
 import { personPath } from '@/people'
 import { useLocale } from '@/useLocale'
+import type { Votes } from '@/votes'
 
-// An idea in a list, a row as an episode in the works is on the Episodes page (EpisodeRow): its title and show; who it's
-// with, its guests, or who might be (its candidates), who recommended it and when it was added, in a line; its tiny
-// summary; then when it's to be recorded and its files, in columns of their own. On phones, a block of lines.
+// An idea in a list, a row as an episode in the works is on the Episodes page (EpisodeRow): the team's votes on it, at
+// its start; its title and show; who it's with, its guests, or who might be (its candidates), who recommended it and
+// when it was added, in a line; its tiny summary; then when it's to be recorded and its files, in columns of their own.
+// On phones, a block of lines beside its votes.
 const props = defineProps<{ idea: Idea }>()
+const emit = defineEmits<{ voted: [votes: Votes] }>()
 
 const { t, dateLocale, path } = useLocale()
 
@@ -27,6 +31,8 @@ const recording = computed(() => props.idea.recordingDate ?? props.idea.session?
 
 <template>
   <li class="idea">
+    <VoteControl class="votes" :episode-id="idea.id" :title="idea.title" :votes="idea.votes" layout="stacked"
+                 @voted="emit('voted', $event)"/>
     <div class="main">
       <p class="title">
         <RouterLink :to="path(episodePath(idea))" lang="sl">{{ idea.title }}</RouterLink>
@@ -60,11 +66,11 @@ const recording = computed(() => props.idea.recordingDate ?? props.idea.session?
 
 <style scoped lang="scss">
 
-// Columns that line up from row to row, and with the Episodes page's dates and links (EpisodeRow): what it is, when it's
-// recorded, its files
+// Columns that line up from row to row, and with the Episodes page's dates and links (EpisodeRow): its votes, what it
+// is, when it's recorded, its files
 .idea {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 96px 120px;
+  grid-template-columns: var(--icon-link) minmax(0, 1fr) 96px 120px;
   column-gap: 16px;
   align-items: start;
   padding: 11px 0;
@@ -147,15 +153,20 @@ const recording = computed(() => props.idea.recordingDate ?? props.idea.session?
   margin: calc((22px - var(--icon-link)) / 2) var(--icon-link-inset) 0 0;
 }
 
-// On phones, each a block: the idea, then when it's recorded, its files beside its title
+// On phones, each a block beside its votes: the idea, then when it's recorded, its files beside its title
 @media (max-width: 640px) {
   .idea {
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: var(--icon-link) minmax(0, 1fr) auto;
     padding: 10px 0;
   }
 
-  .main, .date {
+  .votes {
     grid-column: 1;
+    grid-row: 1 / span 2;
+  }
+
+  .main, .date {
+    grid-column: 2;
   }
 
   .date {
@@ -172,7 +183,7 @@ const recording = computed(() => props.idea.recordingDate ?? props.idea.session?
   }
 
   .files {
-    grid-column: 2;
+    grid-column: 3;
     grid-row: 1;
   }
 }

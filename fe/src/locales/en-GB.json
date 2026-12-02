@@ -603,7 +603,8 @@
     "grouping": {
       "none": "Newest first",
       "readiness": "How far along",
-      "recommender": "Who recommended"
+      "recommender": "Who recommended",
+      "votes": "Most wanted"
     },
     "lede": "Episodes that might be. Once an idea is planned, it gets a code and moves to Episodes.",
     "loading": "Loading the ideas",
@@ -1272,6 +1273,7 @@
       "list_episode_supporters": "The organisations that supported an episode",
       "list_episodes": "List episodes, latest first, optionally only those with a given status",
       "list_events": "The upcoming events, an organisation's or all, hidden ones too if asked, or one region's. The public ones are also a calendar to subscribe to (iCalendar), with no sign-in, at /dogodki.ics, with the parameters region (e.g. gorenjska), show=promoted, or event=ID for one event alone",
+      "list_idea_votes": "An idea's score and who voted it up or down",
       "list_koofr_folder": "What is in a folder",
       "list_koofr_places": "The folders shared with Ogrodje's bot, and whether it may change them",
       "list_organisations": "All organisations by name, or only today's supporters and partners, or the archived ones",
@@ -1364,11 +1366,12 @@
       "upload_koofr_file": "Upload a file; one of the same name is only replaced when asked",
       "upload_youtube_video": "Send an episode's full video, a bonus or a clip to YouTube, always as a private video, which a person publishes in YouTube Studio",
       "view_dropbox_image": "Look at a picture, e.g. artwork for an episode",
+      "vote_on_idea": "Vote an idea up or down as you, or take your vote back",
       "whoami": "Who you're signed in as: your account and the person it's linked to; and the version of MetaOS's tools"
     },
     "groups": {
       "discussion": {
-        "about": "comments on episodes, ideas and recording sessions, in Markdown, as on GitHub",
+        "about": "comments on episodes, ideas and recording sessions, in Markdown, as on GitHub, and votes on ideas",
         "title": "Discussion"
       },
       "distribution": {
@@ -1641,6 +1644,18 @@
   },
   "vision": {
     "description": "Ogrodje's vision, mission and foundations, and the independence rules that apply to every form of support."
+  },
+  "votes": {
+    "closed": "Voted on as an idea",
+    "down": "Vote down: {title}",
+    "downCount": "Down {n}",
+    "none": "No votes yet",
+    "score": "Score {score}: {voters}",
+    "title": "Votes",
+    "up": "Vote up: {title}",
+    "upCount": "Up {n}",
+    "wayDown": "Down",
+    "wayUp": "Up"
   },
   "youtube": {
     "cancel": "Cancel upload",

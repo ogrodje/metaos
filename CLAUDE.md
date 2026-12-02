@@ -269,10 +269,11 @@ yarn test       # the tests in src/**/__tests__, with vitest (also ./gradlew feT
   row until opened. `?status=` shows one stage, as Home's stages do, as a chip that turns it off (`FilterChip.vue`).
 - Episode ideas (`IDEA`) have a page of their own, `/ideas`, from the `ideas` query, which needs `metaos:read`, as does
   its link in the header; the `episodes` query, and so the Episodes page, leaves them out. It lists them as the Episodes
-  page lists what's in the works (`IdeaRow.vue`: the title, who it's with, who recommended it and when it was added in a
-  line, its tiny summary, then when it's recorded and its files), a section a group, by how far along each is
-  (`readiness`: in a session, with a guest, with candidates, no one yet), by who recommended it, or not at all, and
-  filtered by show and recommender (by their whole names, in a select, as two may share a first name). It loads for staff
+  page lists what's in the works (`IdeaRow.vue`: its votes at its start, see Votes, the title, who it's with, who
+  recommended it and when it was added in a line, its tiny summary, then when it's recorded and its files), a section a
+  group, by how far along each is (`readiness`: in a session, with a guest, with candidates, no one yet), by who
+  recommended it, or not at all, the newest or the most wanted first (`?group=votes`), and filtered by show and
+  recommender (by their whole names, in a select, as two may share a first name). It loads for staff
   only; a member gets a note.
 - The Events page, `/dogodki` (ogrodje.si's address of it, which links keep; `/events` is the live updates'), lists
   Slovenia's tech, developer and startup events as ogrodje.si's Dogodki page did, for anyone, in Slovenian, as the
@@ -659,6 +660,28 @@ by whoever was signed in, on MetaOS's pages or over MCP. They're the team's: wri
   What others did since the viewer last opened the page is marked new (`isNew` in `activity.ts`), by when that was,
   which each browser keeps for each episode in `localStorage` (`metaos.seen.episode.<ID>`), so nothing's new the first
   time; one's own comments and changes never are.
+
+### Votes
+
+The team votes ideas up or down, to say which it wants recorded next (OG-99, [`Votes.kt`](src/main/kotlin/si/ogrodje/metaos/Votes.kt),
+[`V44__idea_votes.sql`](src/main/resources/db/migration/V44__idea_votes.sql)). Whoever may comment votes: staff, as
+themselves.
+
+- One vote per user and idea, up (1) or down (-1), kept by the token's Keycloak user ID (`sub`), never an argument, and
+  named through their account when shown, as comments' authors are. Voting again changes it, `NONE` takes it back (the
+  row is deleted; the audit trail keeps it). It's one upsert, so two votes at once by the same user leave one row.
+- Only an `IDEA` takes votes or changes to them, as its row says inside the vote's transaction (`FOR SHARE`, so it
+  can't move on or be deleted in between: a status change waits for the vote, or the vote for it, and then sees it).
+  Once it's planned (or on hold, cancelled, ...), its votes stay as they were, and its page shows the score it had.
+- `Episode.votes` (score, up, down, `mine`, and the voters by name, ups first) is the team's, batched for lists: empty
+  for members and anyone not signed in, on released episodes too. GraphQL: `voteOnIdea` (`@approval.writes` and
+  `reads`, as its answer names the voters; `VotesGraphQL`). MCP: `vote_on_idea` and `list_idea_votes` (`VotesMCP`).
+- `idea_votes` has its own audit trigger, so votes are in the idea's history ("Voted up", "Changed a vote to down",
+  "Took back a vote down", `ChangeKind.VOTE`), in Home's recent activity, and in the live updates.
+- On the front-end ([`fe/src/votes.ts`](fe/src/votes.ts), `VoteControl.vue`): ▲ score ▼ at the start of each of the
+  Ideas page's rows, whose Group by has Most wanted (`?group=votes`, `byVotes`); in an idea's panel, Votes, with Up and
+  Down, the score and who voted, and once it's moved on the score it had. The score names the voters on hover.
+  `VotesTest` has the rules, the races too; `VotesGraphQLTest` who sees and casts them.
 
 ### Google (Drive and Gmail)
 
