@@ -37,10 +37,11 @@ spec:
             # Playwright's browser server in the container beside it, in the pod only
             - name: SCRAPERS_BROWSER_URL
               value: ws://127.0.0.1:3000/
-            - name: NEW_RELIC_LICENSE_KEY
-              valueFrom: { secretKeyRef: { name: metaos-secret, key: new_relic_license_key, optional: true } }
-            - name: NEW_RELIC_LABELS
-              value: "environment:production"
+            # Sentry, MetaOS's project (metaos-config): the scrapers' errors and warnings
+            - name: SENTRY_DSN
+              valueFrom: { configMapKeyRef: { name: metaos-config, key: SENTRY_DSN } }
+            - name: SENTRY_ENVIRONMENT
+              valueFrom: { configMapKeyRef: { name: metaos-config, key: SENTRY_ENVIRONMENT } }
           readinessProbe:
             httpGet: { path: /actuator/health/readiness, port: http }
             periodSeconds: 10

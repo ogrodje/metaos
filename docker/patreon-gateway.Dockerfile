@@ -28,9 +28,6 @@ ENV PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 \
 COPY --from=libatomic /usr/lib/x86_64-linux-gnu/libatomic.so.1* /usr/lib/x86_64-linux-gnu/
 
 WORKDIR /app
-# New Relic's Java agent, as the app's (docker/Dockerfile): off without NEW_RELIC_LICENSE_KEY
-COPY patreon-gateway/build/newrelic/ ./newrelic/
-ENV NEW_RELIC_APP_NAME=patreon-gateway
 # Least to most often changing, so a code-only change pushes just the last layer over the tailnet
 COPY --from=layers /layers/extracted/dependencies/ ./
 COPY --from=layers /layers/extracted/spring-boot-loader/ ./
@@ -41,5 +38,4 @@ COPY --from=layers /layers/extracted/application/ ./
 # is theirs alike
 USER 1001:1001
 EXPOSE 8090/tcp
-# Without class data sharing, which the agent's addition to the boot classpath has it warn about (docker/Dockerfile)
-ENTRYPOINT ["java", "-Xshare:off", "-javaagent:/app/newrelic/newrelic.jar", "-jar", "application.jar"]
+ENTRYPOINT ["java", "-jar", "application.jar"]

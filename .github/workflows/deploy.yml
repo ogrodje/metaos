@@ -15,6 +15,9 @@ name: Build and Deploy
 #   ELYSIUM_DEPLOY_TOKEN                                 its service account metaos-deployer's token, which may
 #                                                        change only MetaOS's objects in metaos-prod
 #                                                        (just elysium-deploy-credentials)
+#   SENTRY_AUTH_TOKEN                                    optional, Sentry's organization token, which the
+#                                                        front-end's build uploads its source maps to project
+#                                                        metaos with (fe/nuxt.config.ts); without it, it doesn't
 
 on:
   push:

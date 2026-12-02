@@ -13,9 +13,15 @@ FROM gcr.io/distroless/java25-debian13:nonroot
 # libraries to link to
 COPY --from=mwader/static-ffmpeg:9.0.2 /ffprobe /usr/local/bin/ffprobe
 WORKDIR /app
-# New Relic's Java agent and newrelic.yml, from `./gradlew bootJar` (build/newrelic): it reports the app's requests,
-# errors and logs once NEW_RELIC_LICENSE_KEY is set, and doesn't start without it
-COPY build/newrelic/ ./newrelic/
+# Sentry's OpenTelemetry agent, from `./gradlew bootJar` (build/sentry), its version the SDK's: it traces what the SDK
+# doesn't (the database, the calls out, GraphQL's operations), for the SDK, which Spring Boot's starter starts, not the
+# agent (SENTRY_AUTO_INIT); without SENTRY_DSN nothing is sent. Nothing goes to OpenTelemetry's own exporters. Not
+# Temporal's polls (gRPC), which never end, nor the scheduled tasks, e.g. the live updates' heartbeat every 25 s: each
+# would be a trace of its own (Sentry.kt, BackgroundCallsUntraced)
+COPY build/sentry/ ./sentry/
+ENV SENTRY_AUTO_INIT=false \
+    OTEL_TRACES_EXPORTER=none OTEL_METRICS_EXPORTER=none OTEL_LOGS_EXPORTER=none \
+    OTEL_INSTRUMENTATION_GRPC_ENABLED=false OTEL_INSTRUMENTATION_SPRING_SCHEDULING_ENABLED=false
 # Least to most often changing, so a code-only change pushes just the last layer over the tailnet
 COPY --from=layers /layers/extracted/dependencies/ ./
 COPY --from=layers /layers/extracted/spring-boot-loader/ ./
@@ -28,4 +34,4 @@ ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=75.0"
 # Conscrypt (Cloud Storage's TLS) and Unleash's engine (Flags.kt, from /tmp) load native libraries, which a future Java
 # blocks without native access. The agent adds to the boot classpath, which class data sharing warns about, sharing
 # only the JDK's classes anyway: off
-ENTRYPOINT ["java", "--enable-native-access=ALL-UNNAMED", "-Xshare:off", "-javaagent:/app/newrelic/newrelic.jar", "-jar", "application.jar"]
+ENTRYPOINT ["java", "--enable-native-access=ALL-UNNAMED", "-Xshare:off", "-javaagent:/app/sentry/sentry-agent.jar", "-jar", "application.jar"]

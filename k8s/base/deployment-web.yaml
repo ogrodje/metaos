@@ -58,13 +58,11 @@ spec:
               value: http://unleash:4242/api/frontend
             - name: NUXT_UNLEASH_TOKEN
               valueFrom: { secretKeyRef: { name: unleash-secret, key: frontend_token, optional: true } }
-            # New Relic's browser app "MetaOS web" (fe/src/newrelic.ts), in account 8666724: all public, as the agent
-            # sends them from every page; the license key is the account's browser key, for sending only
-            - { name: NUXT_PUBLIC_NEW_RELIC_ACCOUNT_ID, value: "8666724" }
-            - { name: NUXT_PUBLIC_NEW_RELIC_TRUST_KEY, value: "8666724" }
-            - { name: NUXT_PUBLIC_NEW_RELIC_AGENT_ID, value: "538920243" }
-            - { name: NUXT_PUBLIC_NEW_RELIC_APPLICATION_ID, value: "538920243" }
-            - { name: NUXT_PUBLIC_NEW_RELIC_LICENSE_KEY, value: "NRJS-cf39af35336b96fdb3e" }
+            # Sentry's project metaos (fe/src/sentry.ts), for the browser and the server alike: public, as every page
+            # sends the DSN, which only lets one send events. A tenth of page loads and requests traced
+            # (NUXT_PUBLIC_SENTRY_TRACES_SAMPLE_RATE, to change it)
+            - { name: NUXT_PUBLIC_SENTRY_DSN, value: "https://62e43b7a4592c98130a437ee320723c9@o4506339505340416.ingest.us.sentry.io/4512531989004288" }
+            - { name: NUXT_PUBLIC_SENTRY_ENVIRONMENT, value: production }
 
           readinessProbe:
             httpGet: { path: /healthz, port: http }

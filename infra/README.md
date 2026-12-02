@@ -7,7 +7,6 @@ Nothing in it is set up by hand or by a script: a change to it is a change here,
 |-------------------------------|------------------------------------------------------------------------------------------|------------------------|---------------------------------|
 | [`keycloak/`](keycloak)       | Realm `metaos`: scopes, clients, sign-in providers, members and staff, sessions, email | `prod`: Cloud Storage; `dev`, `preview`: each machine's own | `prod`: CI, on merge; `dev`, `preview`: `just keycloak <command> dev` (or `preview`) |
 | [`gcp/`](gcp)                 | Project `ogrodje-metaos`: both environments' Cloud Storage, Elysium's Postgres backups (`backups.tf`), the states' bucket, CI's way in, secretspec.toml's secrets in Secret Manager and who reads them (`secrets.tf`, with `METAOS_TEAM`) | Cloud Storage          | `just infra gcp <command>`, by its owners only |
-| [`newrelic/`](newrelic)       | New Relic: the browser apps, uptime checks, alerts and where they go, the dashboard       | Cloud Storage          | CI, on merge |
 | [`cloudflare/`](cloudflare)   | Zone `ogrodje.si`, as far as MetaOS goes: its five names (the apex and www too), the zone's cache, configuration and redirect rules, Smart Tiered Caching | Cloud Storage          | CI, on merge |
 | [`tailscale/`](tailscale)     | The tailnet's policy file, all of it. **Private:** never in git, never in CI (below)     | Cloud Storage          | `just infra tailscale <command>`, on a machine that has the file |
 | [`elysium/`](elysium/README.md) | Elysium, the Vultr cluster MetaOS moves to, what its apps share and the software factory in it: `elysium/cluster`, `elysium/platform` (Postgres), `elysium/tunnel` (the way in), `elysium/factory` | Cloud Storage, which CI can't read | `just infra elysium/<stack> <command>`, by hand only |
@@ -34,8 +33,8 @@ How a stack has its environments depends on what they are:
   stay on a developer's machine while production's is shared, and one `workspace select` forgotten applies one
   environment's values to the other.
 - **One account with both: a directory, the environments in it.** Both environments' buckets are in project
-  `ogrodje-metaos` (`gcp/storage`, twice: `storage_dev` and `storage_prod`), and both browser apps in one New Relic
-  account. They're made with the same credentials and change together, so one plan shows a change to both.
+  `ogrodje-metaos` (`gcp/storage`, twice: `storage_dev` and `storage_prod`). They're made with the same credentials
+  and change together, so one plan shows a change to both.
 - **Production only:** Cloudflare and Tailscale have no development of their own; development runs on localhost.
 
 A new environment, e.g. staging, is a directory beside `keycloak/dev` and `keycloak/prod`, and one more of each
@@ -55,18 +54,17 @@ its cluster to an admin (`gcp/ci.tf`). Development's Keycloak is the exception: 
 |---------------------------------------------|------------------------------------------------------|-------------------------------|
 | The states, and `gcp`                       | You, in gcloud (`gcloud auth login`): `just` hands Terraform gcloud's token | `metaos-terraform-ci`, with no key (Workload Identity Federation, `gcp/ci.tf`) |
 | Keycloak                                    | `KEYCLOAK_ADMIN_USERNAME`, `KEYCLOAK_ADMIN_PASSWORD`; development's is `admin` / `admin` | The same secrets |
-| New Relic                                   | `NEW_RELIC_USER_KEY`, a User API key                 | `NEW_RELIC_API_KEY`           |
 | Cloudflare                                  | `CLOUDFLARE_API_TOKEN`: zone `ogrodje.si`, Zone Read, DNS Edit, Zone Settings Edit, Cache Rules Edit, Config Rules Edit, Single Redirect Edit | The same secret |
 | Tailscale                                   | `TAILSCALE_OAUTH_CLIENT_ID`, `TAILSCALE_OAUTH_CLIENT_SECRET`: the OAuth client "MetaOS Terraform" (Trust credentials) with Policy File write, Devices Core read, Devices Routes read | Not in CI |
 | Vultr (`elysium/`)                          | `VULTR_API_KEY`, its access control allowing your address; the cluster with the kubeconfig Vultr gives for it | Not in CI |
 
 ## CI
 
-CI runs `keycloak/prod`, `newrelic` and `cloudflare` ([`terraform.yml`](../.github/workflows/terraform.yml)), as
+CI runs `keycloak/prod` and `cloudflare` ([`terraform.yml`](../.github/workflows/terraform.yml)), as
 the deploy rolls out the app: a pull request that changes one plans it, and its merge into `master` applies it. Each
 plan is in its run's summary, which is what the apply then does: a plan saved, not made again. Actions → Terraform →
 Run workflow plans one by hand, and applies it with Apply ticked, e.g. after a change made outside Terraform. A
-change to the workflow plans, and applies, all three.
+change to the workflow plans, and applies, both.
 
 tflint checks every stack, CI's and the others, on every change to `infra/` (`.tflint.hcl`: Terraform's
 recommended rules, and Google's for `gcp`); `just tflint` does the same locally, with devenv's tflint.
@@ -106,15 +104,13 @@ The states' bucket is made by a stack, so the first applies go in this order:
    labels' and descriptions' wording, and makes the states' bucket and CI's way in. Then the state moves into the
    bucket: delete `backend_override.tf`, and in `infra/gcp`,
    `GOOGLE_OAUTH_ACCESS_TOKEN=$(gcloud auth print-access-token) terraform init -migrate-state`. Delete `imports.tf`.
-2. `newrelic`: `just infra newrelic apply` takes in what was made by hand (`newrelic/imports.tf`) and changes nothing.
-   Delete `imports.tf`.
-3. Keycloak: `just keycloak adopt prod`, then `just keycloak plan prod` (keycloak/README.md says what the first plan
+2. Keycloak: `just keycloak adopt prod`, then `just keycloak plan prod` (keycloak/README.md says what the first plan
    has) and `just keycloak apply prod`.
-4. `cloudflare`: `just infra cloudflare apply` takes in MetaOS's names and the zone's rules (`cloudflare/imports.tf`) and
+3. `cloudflare`: `just infra cloudflare apply` takes in MetaOS's names and the zone's rules (`cloudflare/imports.tf`) and
    changes nothing. Delete `imports.tf`.
-5. `tailscale`: `just infra tailscale apply` takes in the policy file as `tailscale/policy.hujson` has it
+4. `tailscale`: `just infra tailscale apply` takes in the policy file as `tailscale/policy.hujson` has it
    (`just tailscale-policy`), changing nothing. Delete `imports.tf`.
-6. GitHub's environment `production`: `NEW_RELIC_API_KEY` and `CLOUDFLARE_API_TOKEN`, for CI.
+5. GitHub's environment `production`: `CLOUDFLARE_API_TOKEN`, for CI.
 
 ## What isn't Terraform's
 
@@ -125,7 +121,9 @@ The states' bucket is made by a stack, so the first applies go in this order:
 - **What has no API:** the Google OAuth clients (MetaOS's, and Keycloak's for Sign in with Google), the Discord and
   Dropbox apps, Search Console.
 - **The cluster's shared pieces:** ogrodje-one's Postgres cluster `main-cluster` (MetaOS's roles and databases:
-  `k8s/set_secrets.sh`) and kube-prometheus-stack (`k8s/prometheus/newrelic.sh`), which other apps use too. Elysium's
+  `k8s/set_secrets.sh`) and kube-prometheus-stack, which other apps use too. Elysium's
   `main-cluster` is Terraform's (`elysium/platform`), but for its roles' passwords (`elysium/platform/set_secrets.sh`).
+- **Sentry:** project `metaos` of organization `ogrodje`, its uptime check of `https://ogrodje.si/readyz` and its
+  alerts, made in Sentry's pages (CLAUDE.md, Sentry): the SDKs need only its DSN.
 - **The servers:** ogrodje-one (its kubelet) and low.
 - **MetaOS's own Deployments:** `k8s/base`, rolled out by `deploy.yml` with each change.

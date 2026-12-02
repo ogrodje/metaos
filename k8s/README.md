@@ -18,7 +18,6 @@ k8s/base/
 k8s/set_secrets.sh           Postgres roles + databases, secrets, registry pull secret (on Elysium too; --bare)
 k8s/elysium/                 base on Elysium, the Vultr cluster MetaOS moves to, and copy_databases.sh
                              (infra/elysium/README.md, "Moving MetaOS here")
-k8s/prometheus/              what the cluster's Prometheus passes on to New Relic (newrelic.sh applies it)
 k8s/ci/deployer.yaml         what CI may do in the cluster
 docker/Dockerfile            the app: boot jar on distroless java25, non-root
 docker/web.Dockerfile        the front-end: Nuxt's build (fe/.output) on distroless Node 26, non-root
@@ -115,11 +114,10 @@ just gateway-logs  # follow patreon-gateway
       (next to `bongbong-deployers`): `infra/tailscale/policy.hujson`, which is private, applied with
       `just infra tailscale apply` ([infra/tailscale](../infra/tailscale/README.md)).
 
-7. **New Relic** (CLAUDE.md, "New Relic"): `PROD_NEW_RELIC_LICENSE_KEY` in `.envrc`, then `./k8s/set_secrets.sh` for
-   the agents, and, where kubectl may change namespace `observability` (`ssh ogrodje-one-x`), `./k8s/prometheus/newrelic.sh
-   --dry-run=server` and again without it: the cluster's Prometheus (kube-prometheus-stack, release `prom`, the
-   cluster's apps share it) then passes MetaOS's own metrics, Keycloak's sign-ins, `metaos-prod`'s pods' and the
-   node's on to New Relic, and nothing else (`newrelic-values.yaml` says which). Run it again after changing them.
+7. **Sentry** (CLAUDE.md, "Sentry"): nothing in the cluster's secrets. Its DSN is in `metaos-config` and
+   `deployment-web.yaml`, as public as the pages, which send it. For the pages' stack traces to name the source, an
+   organization token of Sentry's (Settings → Auth Tokens) as `SENTRY_AUTH_TOKEN` in Secret Manager (`secretspec set
+   SENTRY_AUTH_TOKEN`, scope `registry`): CI's front-end build uploads its source maps with it, and skips them without.
 
 8. **Temporal** (CLAUDE.md, "Workflows"): `PROD_TEMPORAL_DB_PASSWORD` in `.envrc`, then `./k8s/set_secrets.sh` for its
    role, databases and `temporal-secret`, before the deploy that brings `deployment-temporal.yaml`. The deploy starts

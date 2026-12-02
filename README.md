@@ -38,11 +38,11 @@ Changes can ship turned off, behind feature flags in Unleash, a
 server of its own beside them with its database in the same Postgres and its UI on the tailnet only: MetaOS reads them
 with Unleash's SDK, and the front-end's server for the browser, which never gets a token; while Unleash is down, each
 flag is as it was last, else its default. Everything runs on Ogrodje's Kubernetes cluster, behind Cloudflare.
-New Relic, in its EU region, gets MetaOS's and patreon-gateway's requests, errors and logs from its Java agent in each,
-and the pages' errors and load times from its agent in the browser, and checks from outside that the pages, MetaOS and
-Keycloak answer. The cluster's Prometheus scrapes MetaOS, patreon-gateway, Keycloak, Temporal and Unleash, and passes a few of
-their metrics on to New Relic: MetaOS's outside connections, Keycloak's sign-ins, their pods' memory, restarts and
-readiness, and the node's memory and disk.
+Sentry, in its US region, gets the errors of MetaOS, patreon-gateway and the scrapers, and their warnings as logs, from
+its SDK in each, one in twenty of MetaOS's requests as traces, with their queries and calls out from its agent, and
+the pages' errors and traces, in the browser and the front-end's server, as one trace from the browser to MetaOS; it
+checks every minute from outside that MetaOS answers, and mails the team when it doesn't. MetaOS, patreon-gateway,
+Keycloak, Temporal and Unleash have Prometheus's metrics for the cluster's Prometheus to scrape.
 
 The diagram is drawn in [`architecture.svg`](architecture.svg); `just architecture` renders `architecture.png` from it.
 

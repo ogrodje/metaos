@@ -213,7 +213,7 @@ works here too: it leaves the roles and databases to `main-cluster` and makes th
 
 1. `k8s/set_secrets.sh --bare`, with Elysium's kubeconfig: the databases' passwords, Keycloak's and Unleash's, and
    Cloud Storage's key, for the pictures. None of the integrations' (Google's bot account, Koofr, Dropbox, Soniox,
-   Discord, Patreon, New Relic), so it posts nothing, refreshes no one's tokens and reports to no one.
+   Discord, Patreon), so it posts nothing and refreshes no one's tokens.
 2. `k8s/elysium/copy_databases.sh --live metaos metaos_keycloak metaos_unleash`: production's data as it is now, seconds
    for its 80 MB. Not Temporal's: its schedules and workflows would run here too, so it starts empty.
 3. `just deploy elysium`.

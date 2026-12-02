@@ -31,7 +31,7 @@ onMounted(() => {
       <header>
         <h1 id="policy">Politika zasebnosti</h1>
         <p class="meta">
-          Velja od 19. novembra 2026.
+          Velja od 2. decembra 2026.
           <RouterLink class="link" :to="switchLocalePath('en')" hreflang="en" lang="en" @click="rememberLocale('en')">
             In English
           </RouterLink>
@@ -54,9 +54,11 @@ onMounted(() => {
         prav tako prek Cloudflara.
       </p>
       <p>
-        <strong>Delovanje strani.</strong> Za spremljanje napak in hitrosti uporabljamo New Relic, katerega skripta v
-        brskalniku sporoči napake na strani, čas nalaganja in zahteve, ki jih stran pošlje MetaOS. V vašem brskalniku
-        ne shrani ničesar, ne piškotkov ne drugih podatkov, podatke pa hrani v EU.
+        <strong>Delovanje strani.</strong> Za spremljanje napak in hitrosti uporabljamo Sentry (Functional Software,
+        Inc.). Njegova skripta v brskalniku in strežniki MetaOS mu sporočajo napake ter del nalaganj strani in zahtev:
+        naslov strani, brskalnik in sistem, kaj je šlo narobe in kaj se je zgodilo pred tem. Ne shrani vašega IP
+        naslova in ne ve, kdo ste, v vašem brskalniku pa ne shrani ničesar, ne piškotkov ne drugih podatkov. Podatke
+        hrani v ZDA.
       </p>
       <p>
         <strong>V brskalniku.</strong> Brez prijave stran sama v vašem brskalniku shrani le jezik, ki ste ga izbrali, da se
@@ -123,14 +125,14 @@ onMounted(() => {
         Osebnih podatkov ne prodajamo in jih ne uporabljamo za oglaševanje. MetaOS in strežnik za prijavo tečeta na
         strežnikih, ki jih upravlja Ogrodje. Pri prijavi sodelujeta Google oziroma Discord, ki ju izberete sami;
         e-pošto Ogrodja in naše datoteke hrani Google, zahteve na stran gredo prek Cloudflara, podatke o delovanju
-        strani pa hrani New Relic.
+        strani pa hrani Sentry v ZDA.
       </p>
 
       <h2>Hramba in vaše pravice</h2>
       <p>
         Račun člana hranimo, dokler ste član; ko nas prosite za izbris, ga izbrišemo s strežnika za prijavo in iz
         MetaOS. Zgodovino sprememb hranimo kot evidenco dela na epizodah, tudi ko račun izbrišemo. Podatke o delovanju
-        strani New Relic hrani omejen čas in jih nato izbriše. Sporočila hranimo, dokler jih potrebujemo za
+        strani Sentry hrani omejen čas in jih nato izbriše. Sporočila hranimo, dokler jih potrebujemo za
         sodelovanje z vami; na zahtevo jih izbrišemo.
       </p>
       <p>
@@ -146,7 +148,7 @@ onMounted(() => {
       <header>
         <h1 id="policy">Privacy policy</h1>
         <p class="meta">
-          Effective 19 November 2026.
+          Effective 2 December 2026.
           <RouterLink class="link" :to="switchLocalePath('sl')" hreflang="sl" lang="sl" @click="rememberLocale('sl')">
             V slovenščini
           </RouterLink>
@@ -169,9 +171,11 @@ onMounted(() => {
         through Cloudflare too.
       </p>
       <p>
-        <strong>How the site works.</strong> We use New Relic to follow errors and speed: its script in the browser
-        reports the page’s errors, how long it took to load and the requests it sends to MetaOS. It keeps nothing in
-        your browser, neither cookies nor anything else, and New Relic stores the data in the EU.
+        <strong>How the site works.</strong> We use Sentry (Functional Software, Inc.) to follow errors and speed: its
+        script in the browser and MetaOS’s servers report errors and a share of page loads and requests: the page’s
+        address, the browser and system, what failed and what led up to it. It doesn’t store your IP address or know
+        who you are, and keeps nothing in your browser, neither cookies nor anything else. Sentry stores the data in
+        the United States.
       </p>
       <p>
         <strong>In your browser.</strong> Without signing in, the site itself keeps only the language you chose in your
@@ -236,14 +240,15 @@ onMounted(() => {
       <p>
         We don’t sell personal data or use it for advertising. MetaOS and the sign-in server run on servers managed by
         Ogrodje. Google or Discord, whichever you choose, take part in signing in; Google stores Ogrodje’s email and our
-        files, requests to the site go through Cloudflare, and New Relic stores the data on how the site works.
+        files, requests to the site go through Cloudflare, and Sentry stores the data on how the site works, in the
+        United States.
       </p>
 
       <h2>Retention and your rights</h2>
       <p>
         We keep a member’s account for as long as they’re a member; when you ask us to delete it, we delete it from the
         sign-in server and from MetaOS. The change history is kept as the record of work on episodes, also once an
-        account is deleted. New Relic keeps the data on how the site works for a limited time, then deletes it. We keep
+        account is deleted. Sentry keeps the data on how the site works for a limited time, then deletes it. We keep
         messages for as long as we need them to work with you, and delete them on request.
       </p>
       <p>

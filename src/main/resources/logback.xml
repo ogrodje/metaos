@@ -32,12 +32,8 @@
         <OnMatch>DENY</OnMatch>
     </turboFilter>
 
-    <!--
-    <appender name="Sentry" class="io.sentry.logback.SentryAppender">
-        <minimumEventLevel>WARN</minimumEventLevel>
-        <minimumBreadcrumbLevel>DEBUG</minimumBreadcrumbLevel>
-    </appender>
-    -->
+    <!-- Sentry's appender isn't here: its Spring Boot starter adds it to the root logger once SENTRY_DSN is set, with
+    application.properties' sentry.logging.* (Sentry.kt) -->
 
     <logger name="si.ogrodje.metaos" level="INFO"/>
 
@@ -49,6 +45,5 @@
 
     <root level="${APP_LOG_LEVEL:-INFO}">
         <appender-ref ref="STDOUT"/>
-        <!-- <appender-ref ref="Sentry"/> -->
     </root>
 </configuration>
