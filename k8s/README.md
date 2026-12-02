@@ -13,7 +13,7 @@ k8s/base/
   deployment-patreon-gateway.yaml  patreon-gateway: its volume, Deployment, Service (no Ingress: MetaOS's only)
   deployment-temporal.yaml   Temporal: its server (schema set up before it starts), Service, ServiceMonitor,
                              NetworkPolicy; the Job that makes its namespace; its UI, on the tailnet only
-  deployment-unleash.yaml    Unleash, the feature flags: its server, Service, ServiceMonitor, its UI on the tailnet only
+  deployment-unleash.yaml    Unleash, the feature flags: its server, Service, ServiceMonitor, NetworkPolicy, its UI on the tailnet only
   kustomization.yaml         the resources, the public URLs and the image tags
 k8s/set_secrets.sh           Postgres roles + databases, secrets, registry pull secret
 k8s/prometheus/              what the cluster's Prometheus passes on to New Relic (newrelic.sh applies it)

@@ -79,8 +79,8 @@ internal fun digestMessages(monday: LocalDate, upcoming: List<Event>): List<Dige
             val fields = buildList {
                 add(DigestField("Pričetek / Konec", if (finish == null || finish == start) start else "$start – $finish"))
                 event.place()?.let { place ->
-                    // Bounds the five embeds together below Discord's 6000-character message limit.
-                    add(DigestField("Lokacija", listOfNotNull(place.name, place.address).joinToString(", ").take(800)))
+                    // 400 characters, each escaped at worst: bounds the five embeds together below Discord's 6000-character message limit.
+                    add(DigestField("Lokacija", listOfNotNull(place.name, place.address).joinToString(", ").previewText(400)))
                 }
             }
             val star = if (event.promotedAt != null) "🌟 " else ""
@@ -104,11 +104,12 @@ private fun previewLocation(event: Event): String {
         town != null -> town
         else -> region?.label ?: "Kraj ni naveden"
     }
-    return label.replace(Regex("""\s+"""), " ").take(80)
+    return label.previewText(80)
 }
 
+// Scraped text, so no markdown of its own: no links, headings, autolinks or emphasis
 private fun String.previewText(limit: Int) = replace(Regex("""\s+"""), " ").take(limit)
-    .map { if (it in """\[]*_~`|""") "\\$it" else it.toString() }.joinToString("")
+    .map { if (it in """\[]()<>#*_~`|""") "\\$it" else it.toString() }.joinToString("")
 
 internal fun previewMessages(monday: LocalDate, upcoming: List<Event>): List<DigestMessage> {
     val events = weekEvents(monday, upcoming)

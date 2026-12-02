@@ -405,7 +405,7 @@ them (OG-64): the start of its CRM. Finance is to build on them.
   [`OrganisationsGraphQL`](src/main/kotlin/si/ogrodje/metaos/OrganisationsGraphQL.kt) have the same rules, in
   `Organisations`. Public: `supporters` (name, tier, website, logo) and `Episode.supportedBy`; with an organisation's
   released episodes only. The rest is the team's: `organisations`, `organisation`, `Person.organisations`,
-  `Organisation.people`, the support dates and finance details, and every mutation (`metaos:write`).
+  `Organisation.people`, the support dates, finance details and calendar address (`icalUrl`), and every mutation (`metaos:write`).
 - V35 seeded ogrodje.si's eight, by fixed IDs, and `OrganisationLogos` gives them their logos once the public bucket
   is there, from ogrodje.si's files in `resources/organisations` (Kaldi's SVG as a PNG): only to one nobody has
   changed, as its history has none, so a logo someone took off doesn't come back (`metaos.organisations.seed-logos`,
@@ -455,7 +455,7 @@ Slovenia's tech, developer and startup events, which MetaOS gathers from the org
   Playwright's browser beside it, which works on Temporal's task queue `scrapers` (`ScraperActivities`: MetaOS has the
   same interface by the same name, so changing one is changing both). `EventsSyncWorkflow` asks them for each link of
   every organisation that gathers events (not archived, `collects_events`), at once, keeps what they found
-  (`Events.keep`: writes only what changed, nothing that ended over a year ago, `EVENTS_KEPT_FOR`; an event a
+  (`Events.keep`: writes only what changed, nothing that ended over a year ago, `EVENTS_KEPT_FOR`, a title or place cut at 300 characters and a description at 10,000; an event a
   scraper knew only the days of this time, `onlyDays`, e.g. as Tehnološki park Ljubljana's page didn't answer, keeps
   the times it has on those days, OG-75) and how each link
   went (`event_scrapes`, without an audit trigger: when, by which scraper, how many, or why it failed). A scraper whose
@@ -891,7 +891,7 @@ to the end through restarts and deploys, retrying what failed.
   (`k8s/set_secrets.sh`). Its `schema` init container (`temporalio/admin-tools`, the same version) sets their schemas up
   the first time and updates them after an upgrade, before every start; the Job `temporal-namespace` makes namespace
   `default` (two weeks' retention). MetaOS's two pods are its workers (`TEMPORAL_ADDRESS=temporal:7233`). Nothing signs
-  in to Temporal, so a NetworkPolicy lets only `metaos-prod`'s pods reach its frontend, and Prometheus its metrics
+  in to Temporal, so a NetworkPolicy lets only the pods labelled `metaos.ogrodje.si/temporal-client` (MetaOS, the gateway, the scrapers, the UI, the namespace Job) reach its frontend, and Prometheus its metrics
   (ServiceMonitor); its UI (`temporalio/ui`) is on the tailnet only, https://metaos-temporal.folk-decibel.ts.net.
   Upgrades go one minor version at a time, server and admin-tools together (k8s/README.md).
 - What an activity changes is in the audit log as whoever asked for the workflow, through client `metaos-workflows`
@@ -1247,7 +1247,7 @@ some users or a share of them, without a deploy. The flags are [Unleash]'s, its 
   Unleash's frontend SDK (`unleash-proxy-client`), which asks the front-end's own `/flags` (`server/routes/flags`,
   `server/unleash.ts`), which asks Unleash's frontend API with `NUXT_UNLEASH_TOKEN` (unleash-secret's `frontend_token`;
   compose's `default:development.metaos-dev-frontend`): so the browser never gets a token, and Unleash isn't reachable
-  from the internet. The server renders a page with the flags as they are for someone not signed in, which the page
+  from the internet; a NetworkPolicy lets only MetaOS, metaos-web, Prometheus and the tailnet's proxy reach it. The server renders a page with the flags as they are for someone not signed in, which the page
   comes with and the browser starts from, so it hydrates as rendered; then it asks for whoever's signed in (`userId`,
   and a context field `team`, `true` or `false`) every 30 s. A page that's kept (Cloudflare) has the flags it
   was rendered with until it's rendered again, a minute or so.

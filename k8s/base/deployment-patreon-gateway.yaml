@@ -23,7 +23,7 @@ spec:
   strategy: { type: Recreate }
   selector: { matchLabels: { app: patreon-gateway } }
   template:
-    metadata: { labels: { app: patreon-gateway } }
+    metadata: { labels: { app: patreon-gateway, metaos.ogrodje.si/temporal-client: "true" } }
     spec:
       terminationGracePeriodSeconds: 30
       # Nothing in it talks to the Kubernetes API, so no token of the namespace's service account for whoever gets in

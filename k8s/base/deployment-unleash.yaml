@@ -107,6 +107,30 @@ spec:
   selector:
     matchLabels: { app: unleash }
 ---
+# Unleash's API takes the tokens' word for who asks, so only who needs it reaches it: MetaOS (backend SDK), the
+# front-end's server (/flags), Prometheus, and the Tailscale operator's proxy that serves its UI (its namespace,
+# tailscale, is the operator's default)
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: unleash
+  namespace: metaos-prod
+spec:
+  podSelector:
+    matchLabels: { app: unleash }
+  policyTypes: [ Ingress ]
+  ingress:
+    - from:
+        - podSelector:
+            matchExpressions:
+              - { key: app, operator: In, values: [ metaos, metaos-web ] }
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: observability }
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: tailscale }
+      ports:
+        - { port: 4242 }
+---
 # https://metaos-unleash.folk-decibel.ts.net, through the Tailscale operator (ogrodje-one-infra), as Temporal's UI is
 apiVersion: networking.k8s.io/v1
 kind: Ingress

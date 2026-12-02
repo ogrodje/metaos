@@ -147,8 +147,9 @@ spec:
     matchLabels: { app: temporal }
 ---
 # Nothing signs in to Temporal: whoever reaches its frontend may start, signal or terminate any workflow. So only
-# what's in metaos-prod (MetaOS's workers, the UI, the namespace job) and Prometheus may, not the cluster's other apps;
-# and another server, during a rollout, on all its services' ports (history, matching, worker, membership)
+# the pods labelled temporal-client (MetaOS's workers, the UI, the namespace job) and Prometheus may, not the web
+# front-end, Keycloak, Unleash or the cluster's other apps; and another server, during a rollout, on all its services'
+# ports (history, matching, worker, membership). A new client gets the label.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -163,7 +164,8 @@ spec:
         - podSelector:
             matchLabels: { app: temporal }
     - from:
-        - podSelector: {}
+        - podSelector:
+            matchLabels: { metaos.ogrodje.si/temporal-client: "true" }
       ports:
         - { port: 7233 }
     - from:
@@ -183,6 +185,7 @@ spec:
   backoffLimit: 20
   ttlSecondsAfterFinished: 3600
   template:
+    metadata: { labels: { metaos.ogrodje.si/temporal-client: "true" } }
     spec:
       restartPolicy: OnFailure
       automountServiceAccountToken: false
@@ -219,7 +222,7 @@ spec:
   replicas: 1
   selector: { matchLabels: { app: temporal-ui } }
   template:
-    metadata: { labels: { app: temporal-ui } }
+    metadata: { labels: { app: temporal-ui, metaos.ogrodje.si/temporal-client: "true" } }
     spec:
       automountServiceAccountToken: false
       # Without the Services' addresses as variables, which Kubernetes gives every pod in the namespace otherwise: the
