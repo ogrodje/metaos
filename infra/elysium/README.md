@@ -380,13 +380,16 @@ The agents are **Elysium** wherever they act, not whoever started them:
   only the Canvases reach it, the tunnel doesn't route it), which passes each request on to `https://ogrodje.si/mcp`
   with a client-credentials token it renews before it runs out. No agent holds a MetaOS credential, and none runs out
   under a long conversation. Its secret is `ELYSIUM_METAOS_CLIENT_SECRET`; without it the route is off.
-- **Sentry: the internal integration "Elysium Canvas MCP"** of organization `ogrodje` (Settings > Custom
-  Integrations): Issue & Event read and write (triage: resolve, assign, comment), Project, Team, Organization, Member
-  and Alerts read, no webhooks. Sentry's hosted MCP server takes such a token as `Authorization: Sentry-Bearer ...`
+- **Sentry: the personal token "Elysium Canvas MCP"** of the Sentry organization `ogrodje`'s owner (User Settings >
+  Personal Tokens): Issue & Event read and write (triage: resolve, assign, comment), Project, Team, Organization,
+  Member and Alerts read, so the agents act in Sentry as its owner (the free plan has one user). Not an organization
+  token (`sntrys_`), which is for CI only and which Sentry refused everything else. An internal integration, "Elysium
+  Canvas MCP" (Custom Integrations), was made too, but its token was never tried. Sentry's hosted MCP server takes
+  such a token as `Authorization: Sentry-Bearer ...`
   (`Bearer` is its OAuth's), which Canvas can't send, so the bridge does, as for MetaOS: Canvas' `sentry` server is the
   bridge's `/mcp/sentry`, passed on to `https://mcp.sentry.dev/mcp/ogrodje?disable-skills=project-management`, all of
-  the organization's tools except those that manage projects and teams. Its token, which doesn't run out, is `ELYSIUM_SENTRY_TOKEN`;
-  without it the route is off.
+  the organization's tools except those that manage projects and teams. Its token, which doesn't run out, is
+  `ELYSIUM_SENTRY_TOKEN`; without it the route is off.
 - **In Canvas**, all four as MCP servers (GitHub's and Linear's hosted ones, `github` and `linear`, `metaos` and
   `sentry`) and
   the secrets above, set through Canvas' API by the CronJob `canvas-settings` (`factory/canvas_settings.tf`,
@@ -401,7 +404,7 @@ infra/elysium/factory/set_secrets.sh   # the bridge gets it, and restarts
 just canvas-settings                   # Canvas gets the metaos MCP server
 ```
 
-Sentry's, once the integration has a token (its page, Tokens > New Token, copied once):
+Sentry's, with a personal token (User Settings > Personal Tokens > Create New Token, those permissions, copied once):
 
 ```sh
 secretspec set ELYSIUM_SENTRY_TOKEN    # after `just infra gcp apply`, which makes the secret
