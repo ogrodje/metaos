@@ -276,6 +276,94 @@ elysium-ci-credentials:
     printf '%s' "$token" | secretspec set ELYSIUM_KUBE_TOKEN --from-file - --reason "$reason" >/dev/null
     echo "elysium-terraform's token, the API's address and its CA are in Secret Manager (scope elysium)"
 
+# The service account metaos-deployer in metaos-prod, which may change only what k8s/elysium has there (its Deployments,
+# Services, ConfigMaps, claim, Job, NetworkPolicy, and the namespace itself), never its Secrets, nor anything elsewhere;
+# its token into the secrets, ELYSIUM_DEPLOY_TOKEN, scope registry, beside the API's address and its CA (just
+# elysium-ci-credentials). Again replaces the token: the old one stops working.
+# The deploy's way into Elysium (deploy.yml): metaos-deployer, and its token into Secret Manager
+elysium-deploy-credentials:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    k=(kubectl --kubeconfig "${ELYSIUM_KUBECONFIG:-$HOME/.kube/elysium}")
+    [[ $("${k[@]}" config current-context) == vke-* ]] || { echo "Not Elysium's kubeconfig: just elysium-kubeconfig" >&2; exit 1; }
+    "${k[@]}" -n {{ns}} delete secret metaos-deployer-token --ignore-not-found >/dev/null
+    "${k[@]}" apply -f - >/dev/null <<'YAML'
+    apiVersion: v1
+    kind: ServiceAccount
+    metadata:
+      name: metaos-deployer
+      namespace: metaos-prod
+    automountServiceAccountToken: false
+    ---
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: Role
+    metadata:
+      name: metaos-deployer
+      namespace: metaos-prod
+    rules:
+      - apiGroups: [ "" ]
+        resources: [ configmaps, services, persistentvolumeclaims ]
+        verbs: [ get, list, watch, create, update, patch ]
+      - apiGroups: [ "" ]
+        resources: [ pods, pods/log, events ]
+        verbs: [ get, list, watch ]
+      - apiGroups: [ apps ]
+        resources: [ deployments ]
+        verbs: [ get, list, watch, create, update, patch ]
+      - apiGroups: [ apps ]
+        resources: [ replicasets ]
+        verbs: [ get, list, watch ]
+      - apiGroups: [ batch ]
+        resources: [ jobs ]
+        verbs: [ get, list, watch, create, update, patch, delete ]
+      - apiGroups: [ networking.k8s.io ]
+        resources: [ networkpolicies ]
+        verbs: [ get, list, watch, create, update, patch ]
+    ---
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: RoleBinding
+    metadata:
+      name: metaos-deployer
+      namespace: metaos-prod
+    roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: metaos-deployer }
+    subjects: [{ kind: ServiceAccount, name: metaos-deployer, namespace: metaos-prod }]
+    ---
+    # The namespace is in k8s/base too, so the apply reads and patches it: that one only
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: ClusterRole
+    metadata:
+      name: metaos-deployer
+    rules:
+      - apiGroups: [ "" ]
+        resources: [ namespaces ]
+        resourceNames: [ metaos-prod ]
+        verbs: [ get, patch ]
+    ---
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: ClusterRoleBinding
+    metadata:
+      name: metaos-deployer
+    roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: metaos-deployer }
+    subjects: [{ kind: ServiceAccount, name: metaos-deployer, namespace: metaos-prod }]
+    ---
+    apiVersion: v1
+    kind: Secret
+    metadata:
+      name: metaos-deployer-token
+      namespace: metaos-prod
+      annotations: { kubernetes.io/service-account.name: metaos-deployer }
+    type: kubernetes.io/service-account-token
+    YAML
+    for i in $(seq 1 20); do
+      token=$("${k[@]}" -n {{ns}} get secret metaos-deployer-token -o jsonpath='{.data.token}' | base64 -d)
+      [ -n "$token" ] && break
+      sleep 1
+    done
+    [ -n "$token" ] || { echo "Kubernetes gave metaos-deployer no token" >&2; exit 1; }
+    printf '%s' "$token" | secretspec set ELYSIUM_DEPLOY_TOKEN --from-file - \
+      --reason "MetaOS's deploy to Elysium: the cluster as metaos-deployer (just elysium-deploy-credentials)" >/dev/null
+    echo "metaos-deployer's token is in Secret Manager (ELYSIUM_DEPLOY_TOKEN, scope registry)"
+
 # Elysium's Canvas image, as CI names it (.github/workflows/elysium.yml): the tag for infra/elysium/factory's
 # canvas_image once the workflow has pushed this Dockerfile
 canvas-image:
