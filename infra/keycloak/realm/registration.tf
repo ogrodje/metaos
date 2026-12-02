@@ -2,15 +2,13 @@
 # the trusted hosts MetaOS's clients redirect to. Whoever registers still has to sign in as staff (metaos-user) to get a
 # token MetaOS takes.
 locals {
+  # Not Keycloak's default list: its user property and attribute mappers let a client put any field of the user's into
+  # any claim it names, e.g. a name the user may edit into `email`, which MetaOS trusts (Accounts.kt, Security.kt). MCP
+  # clients send no mappers, so they're unaffected
   allowed_protocol_mapper_types = [
     "oidc-full-name-mapper",
     "oidc-sha256-pairwise-sub-mapper",
     "oidc-address-mapper",
-    "oidc-usermodel-property-mapper",
-    "oidc-usermodel-attribute-mapper",
-    "saml-user-property-mapper",
-    "saml-user-attribute-mapper",
-    "saml-role-list-mapper",
   ]
 
   registration_policies = {
