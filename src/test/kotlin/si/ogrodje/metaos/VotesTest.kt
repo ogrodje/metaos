@@ -190,4 +190,19 @@ class VotesTest @Autowired constructor(
         // Among the latest changes too, as Home shows them, about the idea
         assertTrue(history.recent(50).any { it.kind == ChangeKind.VOTE && it.about?.code == "vt-104" })
     }
+
+    @Test
+    fun `upvote_idea and downvote_idea cast and change the vote, with their own tool names`() {
+        signInAs("ana")
+        episodesMCP.create(code = "vt-108", title = "Shortcuts")
+        assertEquals(1, votesMCP.upvoteIdea("vt-108").score)
+        assertEquals(1, votesMCP.upvoteIdea("vt-108").score)
+        val down = votesMCP.downvoteIdea("vt-108")
+        assertEquals(-1, down.score)
+        assertEquals(Vote.DOWN, down.mine)
+        assertEquals(1, rows("vt-108"))
+
+        val told = history.of(checkNotNull(episodes.findByCode("vt-108")?.id)).filter { it.kind == ChangeKind.VOTE }
+        assertEquals(listOf("upvote_idea", "downvote_idea"), told.map { it.tool })
+    }
 }

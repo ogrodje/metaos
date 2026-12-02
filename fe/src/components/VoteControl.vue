@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { errorMessage, graphql } from '@/graphql'
 import { useLocale } from '@/useLocale'
 import { scoreText, toggled, type Vote, VOTE_ON_IDEA, type Votes, votersText } from '@/votes'
@@ -20,6 +20,12 @@ const { t } = useLocale()
 
 // In a row, the shared small buttons (base.scss); stacked, bare arrows
 const buttonClass = computed(() => (props.layout === 'row' ? 'button small' : undefined))
+
+const bumped = ref(false)
+watch(() => props.votes.score, () => {
+  bumped.value = false
+  requestAnimationFrame(() => { bumped.value = true })
+})
 
 const sending = ref(false)
 const error = ref<string>()
@@ -46,7 +52,7 @@ async function vote(clicked: Exclude<Vote, 'NONE'>) {
       <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 2l5 7H1z"/></svg>
       <span v-if="layout === 'row'" aria-hidden="true">{{ t('votes.upCount', { n: votes.up }) }}</span>
     </button>
-    <span class="score" :class="{ zero: votes.score === 0, failed: !!error }" tabindex="0" :title="error ?? votersText(votes, t)"
+    <span class="score" :class="{ zero: votes.score === 0, failed: !!error, bumped }" tabindex="0" :title="error ?? votersText(votes, t)"
           :aria-label="t('votes.score', { score: scoreText(votes.score), voters: votersText(votes, t) })">
       {{ scoreText(votes.score) }}
     </span>
@@ -68,9 +74,20 @@ async function vote(clicked: Exclude<Vote, 'NONE'>) {
 }
 
 svg {
-  width: 12px;
-  height: 12px;
+  width: 13.2px;
+  height: 13.2px;
   fill: currentColor;
+  transition: transform 0.15s ease-out;
+}
+
+@keyframes pop {
+  40% { transform: scale(1.35); }
+  100% { transform: scale(1); }
+}
+
+@keyframes bump {
+  40% { transform: scale(1.3); }
+  100% { transform: scale(1); }
 }
 
 .score {
@@ -79,6 +96,10 @@ svg {
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   cursor: default;
+
+  &.bumped {
+    animation: bump 0.3s ease-out;
+  }
 
   &.zero {
     color: var(--muted);
@@ -101,6 +122,33 @@ svg {
 .vote-control button[aria-pressed='true'] {
   color: var(--accent-text);
   background: var(--accent-wash);
+
+  svg {
+    animation: pop 0.3s ease-out;
+  }
+}
+
+.vote-control button:hover svg {
+  transform: scale(1.15);
+}
+
+.vote-control button:active svg {
+  transform: scale(0.9);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  svg,
+  .score.bumped {
+    transition: none;
+    animation: none;
+  }
+
+  .vote-control button[aria-pressed='true'] svg,
+  .vote-control button:hover svg,
+  .vote-control button:active svg {
+    animation: none;
+    transform: none;
+  }
 }
 
 .vote-control button[aria-disabled='true'] {

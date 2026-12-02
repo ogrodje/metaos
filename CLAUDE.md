@@ -675,12 +675,14 @@ themselves.
   Once it's planned (or on hold, cancelled, ...), its votes stay as they were, and its page shows the score it had.
 - `Episode.votes` (score, up, down, `mine`, and the voters by name, ups first) is the team's, batched for lists: empty
   for members and anyone not signed in, on released episodes too. GraphQL: `voteOnIdea` (`@approval.writes` and
-  `reads`, as its answer names the voters; `VotesGraphQL`). MCP: `vote_on_idea` and `list_idea_votes` (`VotesMCP`).
+  `reads`, as its answer names the voters; `VotesGraphQL`). MCP: `vote_on_idea` (UP, DOWN or NONE), its shortcuts `upvote_idea` and `downvote_idea`, which cast that vote and change
+  nothing if it's cast already, and `list_idea_votes` (`VotesMCP`); each is its own transaction, so the history names the one used.
 - `idea_votes` has its own audit trigger, so votes are in the idea's history ("Voted up", "Changed a vote to down",
   "Took back a vote down", `ChangeKind.VOTE`), in Home's recent activity, and in the live updates.
 - On the front-end ([`fe/src/votes.ts`](fe/src/votes.ts), `VoteControl.vue`): ▲ score ▼ at the start of each of the
   Ideas page's rows, whose Group by has Most wanted (`?group=votes`, `byVotes`); in an idea's panel, Votes, with Up and
-  Down, the score and who voted, and once it's moved on the score it had. The score names the voters on hover.
+  Down, the score and who voted, and once it's moved on the score it had. The score names the voters on hover. The arrows are 13.2px, and ease in on hover, pop when pressed
+  and when the vote lands, and the score bumps when it changes; none of it moves with `prefers-reduced-motion`.
   `VotesTest` has the rules, the races too; `VotesGraphQLTest` who sees and casts them.
 
 ### Google (Drive and Gmail)

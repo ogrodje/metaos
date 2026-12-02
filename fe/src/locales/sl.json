@@ -1231,6 +1231,7 @@
       "delete_person": "Izbriše osebo; dokler je ne obnovite, izgine z epizod, na katerih je, in s tistih, ki jih je predlagala",
       "delete_session": "Izbriše snemanje; njegove epizode ostanejo",
       "delete_show": "Izbriše oddajo; njene epizode ostanejo",
+      "downvote_idea": "Glasuje proti ideji v vašem imenu in zamenja vaš glas za, če ste ga oddali",
       "edit_comment": "Spremeni besedilo enega od vaših komentarjev; prikazan je kot urejen",
       "get_episode": "Epizoda po kodi ali ID-ju, s povzetki",
       "get_episode_transcript": "Prepisi epizode, od vsakega ponudnika, s časovnimi oznakami in govorci, kjer jih loči, ter kako napredujejo njena prepisovanja v teku",
@@ -1365,6 +1366,7 @@
       "upload_dropbox_file": "Naloži datoteko; tisto z enakim imenom zamenja le na zahtevo",
       "upload_koofr_file": "Naloži datoteko; tisto z enakim imenom zamenja le na zahtevo",
       "upload_youtube_video": "Pošlje celoten video epizode, bonus ali izsek na YouTube, vedno kot zaseben video, ki ga v YouTube Studiu objavi človek",
+      "upvote_idea": "Glasuje za idejo v vašem imenu in zamenja vaš glas proti, če ste ga oddali",
       "view_dropbox_image": "Pogleda sliko, na primer grafiko za epizodo",
       "vote_on_idea": "Glasuje za idejo ali proti njej v vašem imenu ali umakne vaš glas",
       "whoami": "Kot kdo ste prijavljeni: vaš račun in oseba, s katero je povezan; ter različica orodij MetaOS"

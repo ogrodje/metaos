@@ -49,4 +49,30 @@ class VotesMCP(private val votes: Votes, private val episodes: EpisodesRepositor
         @McpToolParam(description = EPISODE_REF) code: String,
         @McpToolParam(description = "UP, DOWN or NONE") vote: Vote,
     ): VotesOutDto = votes.vote(findEpisode(code), vote).out()
+
+    @Transactional
+    @McpTool(
+        name = "upvote_idea",
+        annotations = McpTool.McpAnnotations(
+            title = "Upvote idea",
+            readOnlyHint = false, destructiveHint = true, idempotentHint = true, openWorldHint = false
+        ),
+        description = "Vote an episode idea up as the signed-in user, which replaces their vote down, if any; voting up " +
+            "again changes nothing (vote_on_idea with NONE takes a vote back). Only ideas take votes. Returns the idea's votes"
+    )
+    fun upvoteIdea(@McpToolParam(description = EPISODE_REF) code: String): VotesOutDto =
+        votes.vote(findEpisode(code), Vote.UP).out()
+
+    @Transactional
+    @McpTool(
+        name = "downvote_idea",
+        annotations = McpTool.McpAnnotations(
+            title = "Downvote idea",
+            readOnlyHint = false, destructiveHint = true, idempotentHint = true, openWorldHint = false
+        ),
+        description = "Vote an episode idea down as the signed-in user, which replaces their vote up, if any; voting down " +
+            "again changes nothing (vote_on_idea with NONE takes a vote back). Only ideas take votes. Returns the idea's votes"
+    )
+    fun downvoteIdea(@McpToolParam(description = EPISODE_REF) code: String): VotesOutDto =
+        votes.vote(findEpisode(code), Vote.DOWN).out()
 }

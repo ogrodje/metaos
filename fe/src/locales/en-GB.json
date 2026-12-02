@@ -1231,6 +1231,7 @@
       "delete_person": "Delete a person; they drop off their episodes, and those they recommended, until they are restored",
       "delete_session": "Delete a session; its episodes are kept",
       "delete_show": "Delete a show; its episodes are kept",
+      "downvote_idea": "Vote an idea down as you, replacing your vote up if you had one",
       "edit_comment": "Change the text of one of your comments; it shows as edited",
       "get_episode": "An episode by its code or ID, with its summaries",
       "get_episode_transcript": "An episode's transcripts, by each provider, with timestamps and speakers where told apart, and how its transcriptions that are on are going",
@@ -1365,6 +1366,7 @@
       "upload_dropbox_file": "Upload a file; one of the same name is only replaced when asked",
       "upload_koofr_file": "Upload a file; one of the same name is only replaced when asked",
       "upload_youtube_video": "Send an episode's full video, a bonus or a clip to YouTube, always as a private video, which a person publishes in YouTube Studio",
+      "upvote_idea": "Vote an idea up as you, replacing your vote down if you had one",
       "view_dropbox_image": "Look at a picture, e.g. artwork for an episode",
       "vote_on_idea": "Vote an idea up or down as you, or take your vote back",
       "whoami": "Who you're signed in as: your account and the person it's linked to; and the version of MetaOS's tools"
