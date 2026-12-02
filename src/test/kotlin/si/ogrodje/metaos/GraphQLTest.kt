@@ -555,6 +555,34 @@ class GraphQLTest @Autowired constructor(
             .andExpect(jsonPath("$.errors").doesNotExist())
     }
 
+    // The front-end's queries (fe/src/events.ts, OrganisationView.vue) as the pages send them
+    @Test
+    fun `still answers the event, events and organisation pages' queries within the limits`() {
+        val image = "name url width height sizes { width url } sha256"
+        val event = "id title url start end hasStartTime hasEndTime locationName locationAddress promoted region " +
+            "place { name address fromOrganisation } meetup { name logo mainColor backgroundColor }"
+        val id = "\"${java.util.UUID.randomUUID()}\""
+        val queries = listOf(
+            "{ event(id: $id) { $event description hidden organisation { id name description logo { $image } websiteUrl " +
+                "linkedinUrl twitterUrl instagramUrl facebookUrl } moreFromOrganiser { $event } } }",
+            "{ events { $event } }",
+            "{ events(hidden: true) { $event description hidden regionManual source sourceUrl organisation { id name } } }",
+            "{ organisation(id: $id) { id name tier websiteUrl logo { $image } description supporting supportStartedAt " +
+                "supportEndedAt linkedinUrl twitterUrl instagramUrl facebookUrl vatId companyId address " +
+                "contactPerson { id name } meetupUrl eventbriteUrl icalUrl lumaUrl discordUrl kompotUrl mainColor " +
+                "backgroundColor collectsEvents archived venueName venueAddress region regionManual " +
+                "people { id title startedAt endedAt current person { id name avatar { $image } } } " +
+                "episodes { id code title show showColor status recordingDate airedDate youtubeUrl spotifyUrl " +
+                "applePodcastsUrl patreonUrl tinySummary " +
+                "session { id date name location documents { fileId url } koofrFolders { path url } dropboxFolders { path url } } " +
+                "people { personId name roles } documents { fileId url } koofrFolders { path url } dropboxFolders { path url } " +
+                "thumbnail { $image } cover { $image } } " +
+                "events { $event description hidden regionManual source sourceUrl organisation { id name } } " +
+                "eventScrapes { field url source scrapedAt events error } } }",
+        )
+        queries.forEach { graphql(it, reader).andExpect(jsonPath("$.errors").doesNotExist()) }
+    }
+
     @Test
     fun `answers the standard introspection query, for GraphiQL and code generators`() {
         graphql(IntrospectionQuery.INTROSPECTION_QUERY).andExpect(jsonPath("$.errors").doesNotExist())
