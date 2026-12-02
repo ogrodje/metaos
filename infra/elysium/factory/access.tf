@@ -7,6 +7,9 @@
 #                                                for the voice input the browser sends there itself, with no key: the
 #                                                same Access in front of it, and the door adds LiteLLM's
 #   preview-N.ogrodje.dev                        the previews' slots (previews.tf), behind Access for the team
+#   metaos-temporal.ogrodje.dev, metaos-unleash.ogrodje.dev
+#                                                MetaOS's Temporal's and Unleash's UIs (metaos_uis.tf), behind Access
+#                                                for the team
 #   hooks.ogrodje.dev/linear/webhook, /github/webhook
 #                                                the bridge (linear-bridge.tf), for Linear's and GitHub's signed
 #                                                deliveries: no Access, as they can't sign in; the signature is the check
@@ -73,6 +76,8 @@ resource "cloudflare_zero_trust_tunnel_cloudflared_config" "factory" {
       ]]),
       # The previews' slots (previews.tf)
       local.preview_ingress,
+      # MetaOS's Temporal and Unleash (metaos_uis.tf)
+      local.metaos_ui_ingress,
       [
         {
           hostname = local.hooks_hostname

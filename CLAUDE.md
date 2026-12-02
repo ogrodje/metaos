@@ -892,7 +892,8 @@ to the end through restarts and deploys, retrying what failed.
   the first time and updates them after an upgrade, before every start; the Job `temporal-namespace` makes namespace
   `default` (two weeks' retention). MetaOS's two pods are its workers (`TEMPORAL_ADDRESS=temporal:7233`). Nothing signs
   in to Temporal, so a NetworkPolicy lets only `metaos-prod`'s pods reach its frontend, and Prometheus its metrics
-  (ServiceMonitor); its UI (`temporalio/ui`) is on the tailnet only, https://metaos-temporal.folk-decibel.ts.net.
+  (ServiceMonitor); its UI (`temporalio/ui`) is at https://metaos-temporal.ogrodje.dev, behind Cloudflare Access for
+  the team (`infra/elysium/factory/metaos_uis.tf`), as nothing in it signs anyone in.
   Upgrades go one minor version at a time, server and admin-tools together (k8s/README.md).
 - What an activity changes is in the audit log as whoever asked for the workflow, through client `metaos-workflows`
   (`actingFor`, `AuditingTransactionManager`), as nobody's signed in in a worker's thread.
@@ -1230,8 +1231,8 @@ some users or a share of them, without a deploy. The flags are [Unleash]'s, its 
 ([`deployment-unleash.yaml`](k8s/base/deployment-unleash.yaml)): one server in `metaos-prod`, in database
 `metaos_unleash` of the shared CNPG cluster (role `metaos_unleash`, `k8s/set_secrets.sh`), which it migrates itself.
 
-- Its UI, where flags are made and turned on and off, is on the tailnet only,
-  https://metaos-unleash.folk-decibel.ts.net, and takes a sign-in: Unleash's own users, as its open-source edition signs
+- Its UI, where flags are made and turned on and off, is at https://metaos-unleash.ogrodje.dev, behind Cloudflare
+  Access for the team (`infra/elysium/factory/metaos_uis.tf`), and takes a sign-in of its own too: Unleash's own users, as its open-source edition signs
   in no other way (Keycloak would take its Enterprise edition). Its first, `admin`, is made on its first start with
   `PROD_UNLEASH_ADMIN_PASSWORD`, which it logs then: change it once signed in (Profile), and add the team's as users
   there (Admin → Users). In development it's compose.yml's `unleash`, http://localhost:4242, `admin` / `unleash4all`.
