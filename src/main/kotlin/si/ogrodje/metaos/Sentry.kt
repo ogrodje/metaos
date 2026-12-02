@@ -1,6 +1,8 @@
 package si.ogrodje.metaos
 
+import io.sentry.SamplingContext
 import io.sentry.Sentry
+import io.sentry.SentryOptions
 import org.aopalliance.intercept.MethodInterceptor
 import org.springframework.ai.mcp.annotation.McpTool
 import org.springframework.aop.Advisor
@@ -17,7 +19,9 @@ import org.springframework.validation.BindException
 
 /*
  * Sentry (application.properties, sentry.*): its SDK, on with SENTRY_DSN, gets what fails a request on its own, what's
- * logged as an error, with what was logged before it, and a share of the requests' traces. GraphQL answers 200 with a
+ * logged as an error, with what was logged before it, and a share of the requests' traces, which its OpenTelemetry
+ * agent, which the image runs the app with (docker/Dockerfile), fills with what they did: the queries, the calls out,
+ * GraphQL's operations. GraphQL answers 200 with a
  * field's error in its body, which Spring for GraphQL logs as an error when no resolver takes it, so Sentry has it; the
  * caller's mistakes are resolved (BadRequestExceptionResolver, Spring Security's), or ignored (BindException,
  * sentry.ignored-exceptions-for-type). MCP tools fail into their results, which Spring AI doesn't log, so they're
@@ -53,8 +57,34 @@ fun mcpToolErrorReports(report: ErrorReport = sentryReport): Advisor =
         }
     })
 
+/**
+ * With Sentry's agent, every span without a parent starts a trace, also what MetaOS does by itself: Unleash asking for
+ * its flags every 15 s, a workflow's activity calling Dropbox or the database. They aren't requests, and would fill the
+ * month's spans, so a trace that starts with a call out (its URL), a query or a remote call isn't kept. The rest, the
+ * requests, go by sentry.traces-sample-rate (null: Sentry's own decision). The agent leaves Temporal's polls (gRPC) and
+ * the scheduled tasks, e.g. the live updates' heartbeat, untraced itself (docker/Dockerfile).
+ */
+class BackgroundCallsUntraced : SentryOptions.TracesSamplerCallback {
+
+    override fun sample(context: SamplingContext): Double? =
+        if (CALL_ATTRIBUTES.any { context.getAttribute(it) != null }) 0.0 else null
+
+    companion object {
+        /** OpenTelemetry's attributes of a client's span: an HTTP call's URL, a query's database, an RPC's system */
+        val CALL_ATTRIBUTES = listOf("url.full", "db.system", "db.system.name", "rpc.system", "messaging.system")
+    }
+}
+
+// Infrastructure, as Sentry's own beans, which Spring makes before the rest (the sampler is the SDK's): else it's made
+// too early to be post-processed, and says so
 @Configuration(proxyBeanMethods = false)
+@Role(BeanDefinition.ROLE_INFRASTRUCTURE)
 class SentryConfig {
+
+    // Sentry's starter takes the one bean of its kind as its tracesSampler
+    @Bean
+    @Role(BeanDefinition.ROLE_INFRASTRUCTURE)
+    fun backgroundCallsUntraced() = BackgroundCallsUntraced()
 
     // An infrastructure bean, as @Transactional's advisor is, so it applies without AspectJ: the tools' beans are
     // proxied, as many are for their transactions already

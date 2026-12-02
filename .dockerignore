@@ -2,6 +2,7 @@
 # cluster's kubeconfig (ogrodje-*) - none of which belongs in a build context.
 *
 !build/libs/metaos.jar
+!build/sentry
 !keycloak/remember-me
 !fe/.output
 !patreon-gateway/build/libs/patreon-gateway.jar

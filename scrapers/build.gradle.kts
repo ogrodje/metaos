@@ -44,7 +44,7 @@ dependencies {
     runtimeOnly("io.micrometer:micrometer-registry-prometheus")
     implementation("tools.jackson.module:jackson-module-kotlin")
     // Sentry, as MetaOS's (../build.gradle.kts, the same version): errors and warnings, off without SENTRY_DSN
-    implementation("io.sentry:sentry-spring-boot-4-starter:8.66.0")
+    implementation("io.sentry:sentry-spring-boot-4:8.66.0")
     implementation("io.sentry:sentry-logback:8.66.0")
 
     // Pages (jsoup), calendars (ical4j), and the few sites that only show their events to a browser (Playwright)

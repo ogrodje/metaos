@@ -1,14 +1,18 @@
 // Not in si.ogrodje.metaos, where UsageToolsTest and ToolHintsTest would take its tools for MetaOS's
 package si.ogrodje.sentry
 
+import io.sentry.SamplingContext
+import io.sentry.TransactionContext
 import org.junit.jupiter.api.Test
 import org.springframework.ai.mcp.annotation.McpTool
 import org.springframework.aop.framework.ProxyFactory
 import org.springframework.security.access.AccessDeniedException
+import si.ogrodje.metaos.BackgroundCallsUntraced
 import si.ogrodje.metaos.ErrorReport
 import si.ogrodje.metaos.mcpToolErrorReports
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
 
 class ErrorReportsTest {
 
@@ -44,5 +48,19 @@ class ErrorReportsTest {
         assertEquals("ok", tools.fine())
 
         assertEquals(listOf(Reported(down, mapOf("mcp.tool" to "broken_tool"))), reported)
+    }
+
+    private fun sampled(attributes: Map<String, Any>?) =
+        BackgroundCallsUntraced().sample(SamplingContext(TransactionContext("GET", "http.server"), null, 0.5, attributes))
+
+    @Test
+    fun `traces requests at the rate, but not what MetaOS calls by itself`() {
+        // A request, with OpenTelemetry's attributes (the agent) or without (the SDK alone): Sentry's rate decides
+        assertNull(sampled(mapOf("http.request.method" to "POST", "url.path" to "/graphql")))
+        assertNull(sampled(null))
+        // Unleash asking for its flags, an activity's query or Temporal's call, with no request around them
+        assertEquals(0.0, sampled(mapOf("http.request.method" to "GET", "url.full" to "http://unleash:4242/api/client/features")))
+        assertEquals(0.0, sampled(mapOf("db.system" to "postgresql")))
+        assertEquals(0.0, sampled(mapOf("rpc.system" to "grpc")))
     }
 }

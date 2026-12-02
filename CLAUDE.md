@@ -1282,13 +1282,23 @@ MetaOS, its front-end, patreon-gateway and the scrapers report to Sentry: organi
 million spans and 5 GB of logs a month, after which it takes nothing until the next, one uptime check and one user
 ([`Sentry.kt`](src/main/kotlin/si/ogrodje/metaos/Sentry.kt), `sentry.*` in `application.properties`).
 
-- The JVM services have Sentry's Spring Boot starter and its Logback appender, the same version in each
-  (`sentryVersion`), on with `SENTRY_DSN` and `SENTRY_ENVIRONMENT` (`metaos-config`), off without, as in development
-  and the tests: what fails a request (once Spring's own resolvers have left it), each error logged, an event each,
-  with what was logged before it as its breadcrumbs, warnings and errors as Sentry's logs, and a tenth of MetaOS's
-  requests as traces (`SENTRY_TRACES_SAMPLE_RATE`), but the probes' and `/events`', which last half an hour.
-  patreon-gateway's and the scrapers' work is Temporal's activities, not requests, so they send no traces. Each is
-  tagged `service`: `metaos`, `patreon-gateway`, `scrapers` or `metaos-web`.
+- The JVM services have Sentry's Spring Boot integration (`sentry-spring-boot-4`) and its Logback appender, the same
+  version in each (`sentryVersion`), on with `SENTRY_DSN` and `SENTRY_ENVIRONMENT` (`metaos-config`), off without, as
+  in development and the tests: what fails a request (once Spring's own resolvers have left it), each error logged, an
+  event each, with what was logged before it as its breadcrumbs, warnings and errors as Sentry's logs, and one in
+  twenty of MetaOS's requests as traces (`SENTRY_TRACES_SAMPLE_RATE`), but the probes' and `/events`', which last half
+  an hour. patreon-gateway's and the scrapers' work is Temporal's activities, not requests, so they send no traces.
+  Each is tagged `service`: `metaos`, `patreon-gateway`, `scrapers` or `metaos-web`.
+- MetaOS runs with Sentry's OpenTelemetry agent too (`-javaagent`, `docker/Dockerfile`, from `build/sentry`, which
+  `./gradlew bootJar` fills), so its traces have what the SDK alone doesn't see: GraphQL's operations, the repositories'
+  calls, Hibernate's and the JDBC queries, the calls out. Its version has to be the SDK's (`sentryVersion`), or the SDK
+  refuses to start. The starter starts the SDK, not the agent (`SENTRY_AUTO_INIT=false`), and nothing goes to
+  OpenTelemetry's own exporters (`OTEL_*_EXPORTER=none`). Every span without a parent would start a trace of its own,
+  so the agent leaves Temporal's polls (gRPC, which never end) and the scheduled tasks (the live updates' heartbeat,
+  every 25 s) untraced, and `BackgroundCallsUntraced` (`Sentry.kt`) drops a trace that starts with a call out, a query
+  or an RPC, e.g. Unleash asking for its flags or a workflow's activity calling Dropbox: those aren't requests. It costs
+  some 140 MB and a second and a half at start; class data sharing is off with it (`-Xshare:off`), as the JVM warns
+  otherwise.
 - Nobody's address, token or name goes with them (`send-default-pii`, off): no user, no cookies, no `Authorization`.
   The project keeps no IP addresses (its Security & Privacy settings) and scrubs what looks like a password. The
   privacy policy says so; a change to what's sent changes it too.
@@ -1322,9 +1332,11 @@ million spans and 5 GB of logs a month, after which it takes nothing until the n
 - The project, its alert and the uptime check were made in Sentry's pages, not by Terraform (infra/README.md, what
   isn't Terraform's): the SDKs need only the DSN, which is as public as the pages, which send it.
 - In development, `SENTRY_DSN` (and `SENTRY_ENVIRONMENT=development`) in `.envrc` sends a local run's to Sentry, and
-  `NUXT_PUBLIC_SENTRY_DSN` the front-end's, against the month's quota; without them nothing is sent.
-- `SentryTest` runs the app with a DSN nobody answers and keeps what would be sent; `ErrorReportsTest` the MCP advisor;
-  `sentry.spec.ts` the front-end's options.
+  `NUXT_PUBLIC_SENTRY_DSN` the front-end's, against the month's quota; without them nothing is sent. With the agent:
+  `./gradlew bootJar`, then `-Xshare:off -javaagent:build/sentry/sentry-agent.jar` in IntelliJ's run configuration (VM
+  options) and the Dockerfile's `SENTRY_AUTO_INIT` and `OTEL_*` in its environment.
+- `SentryTest` runs the app with a DSN nobody answers and keeps what would be sent; `ErrorReportsTest` the MCP advisor
+  and the sampler; `sentry.spec.ts` the front-end's options. The tests don't run the agent.
 - Metrics: MetaOS (`metaos_*_connected`, `metaos_changes_*`), patreon-gateway, Keycloak (its sign-ins,
   `keycloak_user_events_total`, which its image builds in: `KC_EVENT_METRICS_USER_ENABLED`), Temporal and Unleash have
   Prometheus's endpoints and ServiceMonitors, which Elysium leaves out until it has a Prometheus (`k8s/elysium`).

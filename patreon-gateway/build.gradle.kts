@@ -44,7 +44,7 @@ dependencies {
     runtimeOnly("io.micrometer:micrometer-registry-prometheus")
     implementation("tools.jackson.module:jackson-module-kotlin")
     // Sentry, as MetaOS's (../build.gradle.kts, the same version): errors and warnings, off without SENTRY_DSN
-    implementation("io.sentry:sentry-spring-boot-4-starter:8.66.0")
+    implementation("io.sentry:sentry-spring-boot-4:8.66.0")
     implementation("io.sentry:sentry-logback:8.66.0")
 
     // Patreon's web app, signed in as the bot, for what its API can't do (Browser.kt)

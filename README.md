@@ -39,10 +39,10 @@ server of its own beside them with its database in the same Postgres and its UI 
 with Unleash's SDK, and the front-end's server for the browser, which never gets a token; while Unleash is down, each
 flag is as it was last, else its default. Everything runs on Ogrodje's Kubernetes cluster, behind Cloudflare.
 Sentry, in its US region, gets the errors of MetaOS, patreon-gateway and the scrapers, and their warnings as logs, from
-its SDK in each, a tenth of MetaOS's requests as traces, and the pages' errors and traces, in the browser and the
-front-end's server, as one trace from the browser to MetaOS; it checks every minute from outside that MetaOS answers,
-and mails the team when it doesn't. MetaOS, patreon-gateway, Keycloak, Temporal and Unleash have Prometheus's metrics
-for the cluster's Prometheus to scrape.
+its SDK in each, one in twenty of MetaOS's requests as traces, with their queries and calls out from its agent, and
+the pages' errors and traces, in the browser and the front-end's server, as one trace from the browser to MetaOS; it
+checks every minute from outside that MetaOS answers, and mails the team when it doesn't. MetaOS, patreon-gateway,
+Keycloak, Temporal and Unleash have Prometheus's metrics for the cluster's Prometheus to scrape.
 
 The diagram is drawn in [`architecture.svg`](architecture.svg); `just architecture` renders `architecture.png` from it.
 
