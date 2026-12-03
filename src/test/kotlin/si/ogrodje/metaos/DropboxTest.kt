@@ -101,6 +101,16 @@ class DropboxTest {
     private val mcp = DropboxMCP(dropbox)
 
     @Test
+    fun `keeps only the allowed places, and refuses a name that two have`() {
+        assertEquals(listOf("1001"), dropbox.places().inPlaces("1001, 9999") { it.id }.map { it.id })
+        assertEquals(2, dropbox.places().inPlaces("") { it.id }.size)
+        FakeDropbox().apply { place("2001", "Artwork"); place("2002", "artwork") }.let {
+            assertFailsWith<IllegalArgumentException> { it.sharedPlace("Artwork") }
+            assertEquals("2002", it.sharedPlace("2002").id)
+        }
+    }
+
+    @Test
     fun `normalises paths and refuses to climb out of them`() {
         assertEquals("/", dropboxPath(null))
         assertEquals("/S05E08/cover.jpg", dropboxPath("S05E08//cover.jpg/"))

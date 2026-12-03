@@ -72,6 +72,16 @@ class KoofrTest {
     private val mcp = KoofrMCP(koofr) {}
 
     @Test
+    fun `keeps only the allowed places, and refuses a name that two have`() {
+        assertEquals(listOf("mount-media"), koofr.places().inPlaces("mount-media, nope") { it.id }.map { it.id })
+        assertEquals(2, koofr.places().inPlaces("") { it.id }.size)
+        FakeKoofr().apply { place("m1", "Media"); place("m2", "media") }.let {
+            assertFailsWith<IllegalArgumentException> { it.sharedPlace("Media") }
+            assertEquals("m2", it.sharedPlace("m2").id)
+        }
+    }
+
+    @Test
     fun `normalises paths and refuses to climb out of them`() {
         assertEquals("/", koofrPath(null))
         assertEquals("/", koofrPath("/"))

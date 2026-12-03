@@ -27,11 +27,7 @@ fun dropboxPath(path: String?): String {
 }
 
 /** A place by ID or name - only folders shared with the bot, not its own Dropbox */
-fun Dropbox.sharedPlace(ref: String): DropboxPlace {
-    val places = places()
-    return places.firstOrNull { it.id == ref } ?: places.firstOrNull { it.name.equals(ref.trim(), ignoreCase = true) }
-        ?: throw IllegalArgumentException("$ref isn't a folder shared with the bot; there's ${places.joinToString { it.name }.ifEmpty { "none" }}")
-}
+fun Dropbox.sharedPlace(ref: String): DropboxPlace = places().placeFor(ref, { it.id }, { it.name })
 
 @Component
 @ConditionalOnDropbox

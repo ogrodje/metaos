@@ -181,6 +181,8 @@ class DropboxStorage(
     @Value("\${metaos.dropbox.app-key}") appKey: String,
     @Value("\${metaos.dropbox.app-secret}") appSecret: String,
     @Value("\${metaos.dropbox.refresh-token}") refreshToken: String,
+    // Only these shared folders (IDs, comma-separated) are places, as anyone can share one with the bot; all while empty
+    @Value("\${metaos.dropbox.places:}") private val onlyPlaces: String = "",
 ) : Dropbox {
 
     // No access token yet: the client gets one with the refresh token before its first call, and again when it expires.
@@ -224,7 +226,7 @@ class DropboxStorage(
             result = client.sharing().listFoldersContinue(result.cursor)
             folders += result.entries
         }
-        folders.filter { it.accessType != AccessLevel.NO_ACCESS }.map { folder ->
+        folders.filter { it.accessType != AccessLevel.NO_ACCESS }.inPlaces(onlyPlaces) { it.sharedFolderId }.map { folder ->
             DropboxPlace(
                 id = folder.sharedFolderId, name = folder.name,
                 owner = folder.ownerDisplayNames?.joinToString()?.ifEmpty { null },
