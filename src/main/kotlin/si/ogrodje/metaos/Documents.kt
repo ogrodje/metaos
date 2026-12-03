@@ -33,9 +33,17 @@ interface EpisodeDocumentsRepository : JpaRepository<EpisodeDocument, UUID> {
     fun findByEpisode(episode: Episode): List<EpisodeDocument>
     fun findByEpisodeAndFileId(episode: Episode, fileId: String): EpisodeDocument?
 
-    // The first linked first
-    @Query("select * from episode_documents where episode_id in :episodeIds order by created_at", nativeQuery = true)
-    fun findByEpisodeIds(episodeIds: Collection<UUID>): List<EpisodeDocument>
+    // The first linked first. Rows, not entities: an entity's episode is eager, so each one would load its own.
+    @Query(
+        "select episode_id as \"episodeId\", file_id as \"fileId\" from episode_documents where episode_id in :episodeIds order by created_at",
+        nativeQuery = true,
+    )
+    fun findByEpisodeIds(episodeIds: Collection<UUID>): List<EpisodeDocumentRow>
+}
+
+interface EpisodeDocumentRow {
+    val episodeId: UUID
+    val fileId: String
 }
 
 /** A Google Doc in the Ogrodje folder that is about a recording session, e.g. its recording day plan */

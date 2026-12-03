@@ -126,8 +126,8 @@ class DocumentsGraphQL(
 
     @BatchMapping(typeName = "Episode", field = "documents")
     fun episodeDocuments(episodes: List<Episode>): Map<Episode, List<DocumentLinkDto>> {
-        val byEpisode = if (signedIn()) episodeDocuments.findByEpisodeIds(episodes.mapNotNull { it.id }).groupBy { it.episode } else emptyMap()
-        return episodes.associateWith { episode -> byEpisode[episode].orEmpty().map { DocumentLinkDto(it.fileId) } }
+        val byEpisode = if (signedIn()) episodeDocuments.findByEpisodeIds(episodes.mapNotNull { it.id }).groupBy { it.episodeId } else emptyMap()
+        return episodes.associateWith { episode -> byEpisode[episode.id].orEmpty().map { DocumentLinkDto(it.fileId) } }
     }
 
     @BatchMapping(typeName = "Session", field = "documents")
@@ -238,8 +238,8 @@ class KoofrGraphQL(
 
     @BatchMapping(typeName = "Episode", field = "koofrFolders")
     fun episodeKoofrFolders(episodes: List<Episode>): Map<Episode, List<KoofrFolderLinkDto>> {
-        val byEpisode = if (signedIn()) episodeFolders.findByEpisodeIds(episodes.mapNotNull { it.id }).groupBy { it.episode } else emptyMap()
-        return episodes.associateWith { episode -> byEpisode[episode].orEmpty().map { KoofrFolderLinkDto(it.place, it.path) } }
+        val byEpisode = if (signedIn()) episodeFolders.findByEpisodeIds(episodes.mapNotNull { it.id }).groupBy { it.episodeId } else emptyMap()
+        return episodes.associateWith { episode -> byEpisode[episode.id].orEmpty().map { KoofrFolderLinkDto(it.place, it.path) } }
     }
 
     @BatchMapping(typeName = "Session", field = "koofrFolders")
@@ -302,10 +302,10 @@ class DropboxGraphQL(
 
     @BatchMapping(typeName = "Episode", field = "dropboxFolders")
     fun episodeDropboxFolders(episodes: List<Episode>): Map<Episode, List<DropboxFolderLinkDto>> {
-        val byEpisode = if (signedIn()) episodeFolders.findByEpisodeIds(episodes.mapNotNull { it.id }).groupBy { it.episode } else emptyMap()
+        val byEpisode = if (signedIn()) episodeFolders.findByEpisodeIds(episodes.mapNotNull { it.id }).groupBy { it.episodeId } else emptyMap()
         val found = Found(byEpisode.values.flatten().map { it.place })
         return episodes.associateWith { episode ->
-            byEpisode[episode].orEmpty().map { found.link(it.place, it.folderId, it.path, it.url) }.sortedBy { it.path }
+            byEpisode[episode.id].orEmpty().map { found.link(it.place, it.folderId, it.path, it.url) }.sortedBy { it.path }
         }
     }
 

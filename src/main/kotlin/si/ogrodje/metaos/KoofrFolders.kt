@@ -66,11 +66,21 @@ private const val MOVED = """
     where place = :fromPlace and (path = :fromPath or starts_with(path, :fromPath || '/'))
 """
 
+interface EpisodeKoofrFolderRow {
+    val episodeId: UUID
+    val place: String
+    val path: String
+}
+
 interface EpisodeKoofrFoldersRepository : JpaRepository<EpisodeKoofrFolder, UUID> {
     fun findByEpisode(episode: Episode): List<EpisodeKoofrFolder>
 
-    @Query("select * from episode_koofr_folders where episode_id in :episodeIds order by path, place", nativeQuery = true)
-    fun findByEpisodeIds(episodeIds: Collection<UUID>): List<EpisodeKoofrFolder>
+    // Rows, not entities: an entity's episode is eager, so each one would load its own
+    @Query(
+        "select episode_id as \"episodeId\", place as \"place\", path as \"path\" from episode_koofr_folders where episode_id in :episodeIds order by path, place",
+        nativeQuery = true,
+    )
+    fun findByEpisodeIds(episodeIds: Collection<UUID>): List<EpisodeKoofrFolderRow>
 
     fun findByEpisodeAndPlaceAndPath(episode: Episode, place: String, path: String): EpisodeKoofrFolder?
     fun existsByPlaceAndPath(place: String, path: String): Boolean
