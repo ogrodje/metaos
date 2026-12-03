@@ -161,29 +161,29 @@ class SessionsTest @Autowired constructor(
     @Test
     fun `cancels a session with its episodes that weren't recorded, keeps it, and reinstates both`() {
         val session = sessionsMCP.create(LocalDate.of(2026, 11, 25), name = "Snemanje z gostom", location = "Geekatrons", address = null)
-        episodeIn(session, "ep-1701", EpisodeStatus.IDEA)
-        episodeIn(session, "ep-1702", EpisodeStatus.SCHEDULED)
-        episodeIn(session, "ep-1703", EpisodeStatus.ON_HOLD)
-        episodeIn(session, "ep-1704", EpisodeStatus.CANCELLED)
+        episodeIn(session, "cx-1701", EpisodeStatus.IDEA)
+        episodeIn(session, "cx-1702", EpisodeStatus.SCHEDULED)
+        episodeIn(session, "cx-1703", EpisodeStatus.ON_HOLD)
+        episodeIn(session, "cx-1704", EpisodeStatus.CANCELLED)
 
         val cancelled = sessionsMCP.cancel(session.id!!, reason = "  Gost ni dobil dovoljenja.  ")
-        assertNotNull(cancelled.cancelledAt)
+        val cancelledAt = assertNotNull(cancelled.cancelledAt).toInstant()
         assertEquals("Gost ni dobil dovoljenja.", cancelled.cancelReason)
         val listed = sessionsMCP.list().single { it.id == session.id }
-        assertEquals(cancelled.cancelledAt?.toInstant() to cancelled.cancelReason, listed.cancelledAt?.toInstant() to listed.cancelReason)
-        assertEquals(listOf("ep-1704", "ep-1703", "ep-1702", "ep-1701"), sessionsMCP.listEpisodes(session.id).map { it.code })
-        assertEquals(List(4) { EpisodeStatus.CANCELLED }, listOf("ep-1701", "ep-1702", "ep-1703", "ep-1704").map(::statusOf))
+        assertEquals(cancelledAt to cancelled.cancelReason, listed.cancelledAt?.toInstant() to listed.cancelReason)
+        assertEquals(listOf("cx-1704", "cx-1703", "cx-1702", "cx-1701"), sessionsMCP.listEpisodes(session.id).map { it.code })
+        assertEquals(List(4) { EpisodeStatus.CANCELLED }, listOf("cx-1701", "cx-1702", "cx-1703", "cx-1704").map(::statusOf))
 
         // Again, it's only why that changes; left out, it stays
         val again = sessionsMCP.cancel(session.id, reason = "Gost je zbolel.")
-        assertEquals(cancelled.cancelledAt?.toInstant() to "Gost je zbolel.", again.cancelledAt?.toInstant() to again.cancelReason)
+        assertEquals(cancelledAt to "Gost je zbolel.", again.cancelledAt?.toInstant() to again.cancelReason)
         assertEquals("Gost je zbolel.", sessionsMCP.cancel(session.id).cancelReason)
 
         // Back as they were, but the one that was cancelled before the session was
         assertEquals(session, sessionsMCP.reinstate(session.id))
         assertEquals(
             listOf(EpisodeStatus.IDEA, EpisodeStatus.SCHEDULED, EpisodeStatus.ON_HOLD, EpisodeStatus.CANCELLED),
-            listOf("ep-1701", "ep-1702", "ep-1703", "ep-1704").map(::statusOf),
+            listOf("cx-1701", "cx-1702", "cx-1703", "cx-1704").map(::statusOf),
         )
         assertEquals(session, sessionsMCP.reinstate(session.id))
         assertFailsWith<IllegalArgumentException> { sessionsMCP.cancel(UUID.randomUUID(), reason = null) }
@@ -194,38 +194,38 @@ class SessionsTest @Autowired constructor(
     fun `reinstating a session leaves the episodes that changed status or session since`() {
         val session = sessionsMCP.create(LocalDate.of(2026, 11, 26), location = "Studio", address = null)
         val other = sessionsMCP.create(LocalDate.of(2026, 12, 3), location = "Studio", address = null)
-        episodeIn(session, "ep-1801", EpisodeStatus.PLANNED)
-        episodeIn(session, "ep-1802", EpisodeStatus.IDEA)
-        episodeIn(session, "ep-1803", EpisodeStatus.IDEA)
+        episodeIn(session, "cx-1801", EpisodeStatus.PLANNED)
+        episodeIn(session, "cx-1802", EpisodeStatus.IDEA)
+        episodeIn(session, "cx-1803", EpisodeStatus.IDEA)
         sessionsMCP.cancel(session.id!!, reason = null)
 
         // An idea again and cancelled again by hand, and one moved out to be recorded another day
-        episodesMCP.setStatus("ep-1802", EpisodeStatus.IDEA)
-        episodesMCP.setStatus("ep-1802", EpisodeStatus.CANCELLED)
-        sessionsMCP.setEpisodeSession(code = "ep-1803", sessionId = null)
-        sessionsMCP.setEpisodeSession(code = "ep-1803", sessionId = other.id)
+        episodesMCP.setStatus("cx-1802", EpisodeStatus.IDEA)
+        episodesMCP.setStatus("cx-1802", EpisodeStatus.CANCELLED)
+        sessionsMCP.setEpisodeSession(code = "cx-1803", sessionId = null)
+        sessionsMCP.setEpisodeSession(code = "cx-1803", sessionId = other.id)
 
         sessionsMCP.reinstate(session.id)
         assertEquals(
             listOf(EpisodeStatus.PLANNED, EpisodeStatus.CANCELLED, EpisodeStatus.CANCELLED),
-            listOf("ep-1801", "ep-1802", "ep-1803").map(::statusOf),
+            listOf("cx-1801", "cx-1802", "cx-1803").map(::statusOf),
         )
     }
 
     @Test
     fun `doesn't cancel a session an episode was recorded in, nor move episodes into a cancelled one`() {
         val happened = sessionsMCP.create(LocalDate.of(2026, 10, 15), location = "Studio", address = null)
-        episodeIn(happened, "ep-1901", EpisodeStatus.SCHEDULED)
-        episodeIn(happened, "ep-1902", EpisodeStatus.RECORDED)
+        episodeIn(happened, "cx-1901", EpisodeStatus.SCHEDULED)
+        episodeIn(happened, "cx-1902", EpisodeStatus.RECORDED)
 
         val refused = assertFailsWith<IllegalArgumentException> { sessionsMCP.cancel(happened.id!!, reason = "Nope") }
-        assertTrue("ep-1902" in refused.message!!, refused.message)
+        assertTrue("cx-1902" in refused.message!!, refused.message)
         assertNull(sessionsMCP.list().single { it.id == happened.id }.cancelledAt)
-        assertEquals(EpisodeStatus.SCHEDULED, statusOf("ep-1901"))
+        assertEquals(EpisodeStatus.SCHEDULED, statusOf("cx-1901"))
 
         val off = sessionsMCP.create(LocalDate.of(2026, 10, 16), location = "Studio", address = null)
         sessionsMCP.cancel(off.id!!, reason = null)
-        assertFailsWith<IllegalArgumentException> { sessionsMCP.setEpisodeSession(code = "ep-1901", sessionId = off.id) }
-        assertEquals(happened.id, episodesMCP.get("ep-1901")?.sessionId)
+        assertFailsWith<IllegalArgumentException> { sessionsMCP.setEpisodeSession(code = "cx-1901", sessionId = off.id) }
+        assertEquals(happened.id, episodesMCP.get("cx-1901")?.sessionId)
     }
 }
