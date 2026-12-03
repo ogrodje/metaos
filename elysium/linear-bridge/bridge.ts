@@ -590,6 +590,15 @@ export interface Conversation {
   tags?: Record<string, string>;
 }
 
+/**
+ * A conversation's title as Canvas takes it: 200 characters at most, counted as Python counts them (code points), or
+ * it refuses the conversation (422). A Linear issue's title is up to 255, a Sentry issue's longer, so it's cut short.
+ */
+export function canvasTitle(title: string): string {
+  const characters = [...title];
+  return characters.length <= 200 ? title : `${characters.slice(0, 199).join("")}…`;
+}
+
 export class Canvas {
   readonly target: CanvasTarget;
   #maxBudgetPerRun: number;
@@ -656,7 +665,7 @@ export class Canvas {
       tags: { clientsource: "agentcanvas", ...tags },
       autotitle: false,
     });
-    await this.#ok("PATCH", `/conversations/${id}`, { title });
+    await this.#ok("PATCH", `/conversations/${id}`, { title: canvasTitle(title) });
   }
 
   async message(id: string, text: string): Promise<void> {
@@ -692,7 +701,7 @@ export class Canvas {
   async fork(from: string, id: string, title: string, tags: Record<string, string>): Promise<void> {
     await this.#ok("POST", `/conversations/${from}/fork`, {
       id,
-      title,
+      title: canvasTitle(title),
       tags: { clientsource: "agentcanvas", ...tags },
       reset_metrics: true,
     });
