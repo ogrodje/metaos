@@ -75,6 +75,16 @@ class SentryTest @Autowired constructor(
     }
 
     @Test
+    fun `doesn't send a request's too many Accept-Language locales, a bot's`() {
+        val tooMany = "More than the maximum allowed number of locales, [10], were detected. Use the maxLocaleCount attribute"
+        logger.error("Servlet.service() threw exception", IllegalArgumentException(tooMany))
+        logger.error("Unresolved IllegalStateException", IllegalStateException("Cloud Storage is down too"))
+
+        assertTrue(sentWith(tooMany).isEmpty())
+        assertEquals(1, sentWith("Cloud Storage is down too").size)
+    }
+
+    @Test
     fun `sends what an MCP tool failed with, tagged with the tool`() {
         sentryReport(IllegalStateException("Dropbox is down"), mapOf("mcp.tool" to "list_dropbox_folder"))
 

@@ -1,7 +1,10 @@
 package si.ogrodje.metaos
 
+import io.sentry.EventProcessor
+import io.sentry.Hint
 import io.sentry.SamplingContext
 import io.sentry.Sentry
+import io.sentry.SentryEvent
 import io.sentry.SentryOptions
 import org.aopalliance.intercept.MethodInterceptor
 import org.springframework.ai.mcp.annotation.McpTool
@@ -39,6 +42,20 @@ val sentryReport: ErrorReport = { error, tags -> Sentry.captureException(error) 
  */
 fun callersMistake(error: Throwable) = error is IllegalArgumentException || error is BindException ||
     error is AccessDeniedException || error is AuthenticationException
+
+/**
+ * Drops what Tomcat logs as an error for a request with more Accept-Language locales than it takes (10), which a bot
+ * sends, and is answered with a 400: it fails before Spring has the request, so no MetaOS code could keep it from the
+ * log. sentry.ignored-errors doesn't do, as it matches an event's message, not its exception's
+ */
+class TooManyLocalesIgnored : EventProcessor {
+    override fun process(event: SentryEvent, hint: Hint): SentryEvent? =
+        if (event.throwable?.message?.startsWith(TOO_MANY_LOCALES) == true) null else event
+
+    companion object {
+        const val TOO_MANY_LOCALES = "More than the maximum allowed number of locales"
+    }
+}
 
 /**
  * Reports what an MCP tool failed with, but the caller's mistakes, before Spring AI makes it the tool's result (an error
@@ -89,6 +106,11 @@ class SentryConfig {
     @Bean
     @Role(BeanDefinition.ROLE_INFRASTRUCTURE)
     fun onlyRequestsTraced() = OnlyRequestsTraced()
+
+    // Sentry's starter adds the beans of its kind to the SDK's event processors
+    @Bean
+    @Role(BeanDefinition.ROLE_INFRASTRUCTURE)
+    fun tooManyLocalesIgnored() = TooManyLocalesIgnored()
 
     // An infrastructure bean, as @Transactional's advisor is, so it applies without AspectJ: the tools' beans are
     // proxied, as many are for their transactions already
