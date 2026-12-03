@@ -8,6 +8,8 @@ import {
   actionOf,
   agentText,
   Bridge,
+  Canvas,
+  canvasTitle,
   closedBranch,
   finalActivity,
   githubPrompt,
@@ -920,5 +922,58 @@ describe("a session on an issue Elysium worked on before", () => {
     const continued = promptFor(issueEvent(), true);
     assert.match(continued, /no longer holds: this one is what's asked below/);
     assert.doesNotMatch(continued, /\n\n\n/);
+  });
+});
+
+describe("Canvas' titles", () => {
+  // OG-101's, which Canvas refused: 'String should have at most 200 characters'
+  const long =
+    "OG-101: METAOS-4: IllegalArgumentException: More than the maximum allowed number of locales, [10], were " +
+    "detected. Use the maxLocaleCount attribute of the connector to resolve this if the application should accept " +
+    "more locales.";
+
+  it("a title of up to 200 characters stays as it is", () => {
+    assert.equal(canvasTitle("OG-7: short"), "OG-7: short");
+    assert.equal(canvasTitle("x".repeat(200)), "x".repeat(200));
+  });
+  it("a longer one is cut to 200, counted as Python counts them", () => {
+    assert.ok(long.length > 200);
+    assert.equal([...canvasTitle(long)].length, 200);
+    assert.ok(canvasTitle(long).startsWith("OG-101: METAOS-4: IllegalArgumentException"));
+    assert.ok(canvasTitle(long).endsWith("…"));
+    const emoji = "🐛".repeat(201); // 402 UTF-16 units, 201 characters
+    assert.equal([...canvasTitle(emoji)].length, 200);
+    assert.equal(canvasTitle("🐛".repeat(200)), "🐛".repeat(200));
+  });
+  it("a conversation started or forked with a long title is one Canvas takes", async () => {
+    const titles: string[] = [];
+    const canvas = createServer((request, response) => {
+      let raw = "";
+      request.on("data", (chunk) => (raw += chunk));
+      request.on("end", () => {
+        const body = raw ? JSON.parse(raw) : {};
+        const answer = (status: number, json: unknown) => {
+          response.writeHead(status, { "content-type": "application/json" });
+          response.end(JSON.stringify(json));
+        };
+        if (typeof body.title === "string") {
+          if ([...body.title].length > 200) return answer(422, { detail: [{ type: "string_too_long" }] });
+          titles.push(body.title);
+        }
+        if (request.url === "/api/settings") return answer(200, { active_agent_profile_id: "p" });
+        if (request.url === "/api/settings/secrets") return answer(200, { secrets: [] });
+        answer(200, {});
+      });
+    });
+    await new Promise<void>((resolve) => canvas.listen(0, "127.0.0.1", resolve));
+    try {
+      const url = `http://127.0.0.1:${(canvas.address() as AddressInfo).port}`;
+      const client = new Canvas({ name: "team", url, key: "k", publicUrl: url, emails: [] }, 10);
+      await client.start("c1", "Look into it.", long, { linearissue: "og-101" });
+      await client.fork("c1", "c2", long, { linearissue: "og-101" });
+      assert.deepEqual(titles, [canvasTitle(long), canvasTitle(long)]);
+    } finally {
+      canvas.close();
+    }
   });
 });
