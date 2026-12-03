@@ -28,21 +28,26 @@ patreon-gateway, a pod of its own beside it, which reads through Patreon's API a
 episode's audio or video from MetaOS's bucket, in Patreon's web app, signed in as the bot, in a headless Chromium in a
 container of its own, as the activities of MetaOS's workflows, which it works on as Temporal's worker, one at a time,
 trying again while Patreon turns it away; a person publishes them. Patreon's bot check turns away the cluster's
-address, so that browser goes out through the pod's Tailscale container and low, a VM whose address it lets through; the
-API and the uploads go straight to Patreon. What takes long, like transcribing an episode, MetaOS does in durable
-workflows on Temporal, a server of its own in the cluster with its databases in the same Postgres and its UI on the
-tailnet only; MetaOS's pods are its workers, and hear episodes with Google's Speech-to-Text or Soniox, a few at a time,
+address, so that browser goes out through the pod's Tailscale container and nuc8, the tailnet's exit node, outside any
+datacenter, whose address it lets through; the API and the uploads go straight to Patreon. What takes long, like transcribing an episode, MetaOS does in durable
+workflows on Temporal, a server of its own in the cluster with its databases in the same Postgres and its UI the team's
+only, behind Cloudflare Access; MetaOS's pods are its workers, and hear episodes with Google's Speech-to-Text or Soniox, a few at a time,
 keeping each transcript in Postgres and the bucket; and fetch the previews of the posts that promote an episode, from
 the pages they're on, anywhere on the web but the cluster's own addresses, copying their pictures to the public bucket.
 Changes can ship turned off, behind feature flags in Unleash, a
-server of its own beside them with its database in the same Postgres and its UI on the tailnet only: MetaOS reads them
+server of its own beside them with its database in the same Postgres and its UI behind Cloudflare Access too: MetaOS reads them
 with Unleash's SDK, and the front-end's server for the browser, which never gets a token; while Unleash is down, each
-flag is as it was last, else its default. Everything runs on Ogrodje's Kubernetes cluster, behind Cloudflare.
+flag is as it was last, else its default. Everything runs on Elysium, Ogrodje's Kubernetes cluster at Vultr in
+Amsterdam, behind Cloudflare, whose tunnel brings requests in to each Service with no ingress controller; its Postgres,
+CloudNativePG's, is backed up to Cloud Storage. GitHub Actions tests and builds the images, pushes them to Vultr's
+registry beside the cluster and deploys them, with the secrets from Google's Secret Manager. Beside MetaOS is Elysium's
+factory, where agents work on the code in their Canvases, MetaOS's previews run, and a bridge makes Sentry's issues
+Linear's.
 Sentry, in its US region, gets the errors of MetaOS, patreon-gateway and the scrapers, and their warnings as logs, from
 its SDK in each, one in twenty of MetaOS's requests as traces, with their queries and calls out from its agent, and
 the pages' errors and traces, in the browser and the front-end's server, as one trace from the browser to MetaOS; it
 checks every minute from outside that MetaOS answers, and mails the team when it doesn't. MetaOS, patreon-gateway,
-Keycloak, Temporal and Unleash have Prometheus's metrics for the cluster's Prometheus to scrape.
+Keycloak, Temporal and Unleash have Prometheus's metrics, which nothing scrapes until Elysium has a Prometheus.
 
 The diagram is drawn in [`architecture.svg`](architecture.svg); `just architecture` renders `architecture.png` from it.
 
