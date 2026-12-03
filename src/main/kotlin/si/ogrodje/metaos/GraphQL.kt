@@ -97,8 +97,8 @@ class EpisodesGraphQL(
         val signedIn = signedIn()
         val byEpisode = episodePeople.findByEpisodesWithPerson(episodes)
             .filter { signedIn || it.role != Role.CANDIDATE }
-            .groupBy { it.episode }
-        return episodes.associateWith { byEpisode[it].orEmpty().toEpisodePersonDtos() }
+            .groupBy({ it.episodeId }, { it.person to it.role })
+        return episodes.associateWith { byEpisode[it.id].orEmpty().toEpisodePersonDtos() }
     }
 
     // As set_episode_link does, each of the four Patreon links on its own

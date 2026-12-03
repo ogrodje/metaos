@@ -132,6 +132,12 @@ interface PeopleRepository : JpaRepository<Person, UUID> {
     fun setDeletedEmail(id: UUID, email: String?): Int
 }
 
+interface EpisodePersonRow {
+    val episodeId: UUID
+    val person: Person
+    val role: Role
+}
+
 interface EpisodePeopleRepository : JpaRepository<EpisodePerson, UUID> {
     fun findByEpisodeAndPerson(episode: Episode, person: Person): List<EpisodePerson>
     fun findByEpisodeAndPersonAndRole(episode: Episode, person: Person, role: Role): EpisodePerson?
@@ -139,8 +145,9 @@ interface EpisodePeopleRepository : JpaRepository<EpisodePerson, UUID> {
     @Query("select ep from EpisodePerson ep join fetch ep.person where ep.episode = :episode")
     fun findByEpisodeWithPerson(episode: Episode): List<EpisodePerson>
 
-    @Query("select ep from EpisodePerson ep join fetch ep.person where ep.episode in :episodes")
-    fun findByEpisodesWithPerson(episodes: Collection<Episode>): List<EpisodePerson>
+    // Rows, not entities: an entity's episode is eager, so each one would load its own
+    @Query("select ep.episode.id as episodeId, p as person, ep.role as role from EpisodePerson ep join ep.person p where ep.episode in :episodes")
+    fun findByEpisodesWithPerson(episodes: Collection<Episode>): List<EpisodePersonRow>
 
     @Query("select ep from EpisodePerson ep join fetch ep.episode e where ep.person = :person order by $LATEST_FIRST")
     fun findByPersonWithEpisode(person: Person): List<EpisodePerson>

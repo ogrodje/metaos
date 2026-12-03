@@ -80,12 +80,16 @@ private fun Episode.toDetailsDto() = EpisodeDetailsDto(
 // For messages: ideas may not have a code yet
 val Episode.label get() = code ?: "\"$title\""
 
-private fun Person.onEpisode(assignments: List<EpisodePerson>) =
-    EpisodePersonDto(id, name, email, assignments.map { it.role }.sorted())
+private fun Person.onEpisode(assignments: List<EpisodePerson>) = onEpisodeAs(assignments.map { it.role })
+
+private fun Person.onEpisodeAs(roles: List<Role>) = EpisodePersonDto(id, name, email, roles.sorted())
 
 // One entry per person, with all of their roles on the episode; hosts first
-fun List<EpisodePerson>.toEpisodePersonDtos(): List<EpisodePersonDto> =
-    groupBy { it.person.id }.values.map { it.first().person.onEpisode(it) }
+fun List<EpisodePerson>.toEpisodePersonDtos(): List<EpisodePersonDto> = map { it.person to it.role }.toEpisodePersonDtos()
+
+@JvmName("pairsToEpisodePersonDtos")
+fun List<Pair<Person, Role>>.toEpisodePersonDtos(): List<EpisodePersonDto> =
+    groupBy { it.first.id }.values.map { it.first().first.onEpisodeAs(it.map { (_, role) -> role }) }
         .sortedWith(compareBy({ it.roles.first() }, { it.name }))
 
 private fun List<String>.joinedWithAnd() = if (size < 2) joinToString() else dropLast(1).joinToString() + " and " + last()
