@@ -12,7 +12,7 @@
 // And a third thing: MetaOS' MCP server for the Canvases' agents, at /mcp/metaos inside the cluster only, which the
 // bridge passes on to with a token of Elysium's own service account (Keycloak's client elysium), new before the last
 // runs out: so no agent holds a MetaOS credential, and none runs out under a long conversation. Sentry's, likewise, at
-// /mcp/sentry, with the token of Sentry's internal integration "Elysium Canvas MCP" (organization ogrodje).
+// /mcp/sentry, with a Sentry personal token "Elysium Canvas MCP" (organization ogrodje), which acts as its owner.
 //
 // And a fourth: a pull request of MetaOS' merged or closed, from the same webhook, is its branch's preview done with,
 // which the previews' manager (elysium/previews) is told, so it's stopped and cleared.
@@ -67,7 +67,7 @@ export interface Config {
 export interface SentryConfig {
   /** e.g. https://mcp.sentry.dev/mcp/ogrodje, the organization's */
   mcpUrl: string;
-  /** The internal integration's token */
+  /** A personal token of Sentry's, e.g. sntryu_... */
   token: string;
 }
 
@@ -483,7 +483,7 @@ export class MetaOS {
   }
 }
 
-// --- Sentry's MCP server, as Elysium's internal integration ----------------------------------------------------------
+// --- Sentry's MCP server, with Elysium's Sentry token ----------------------------------------------------------------
 
 export class Sentry {
   #config: SentryConfig;
@@ -493,7 +493,7 @@ export class Sentry {
   }
 
   /**
-   * The agent's MCP request, on to Sentry's hosted server with the integration's token as `Sentry-Bearer`: Sentry keeps
+   * The agent's MCP request, on to Sentry's hosted server with Elysium's token as `Sentry-Bearer`: Sentry keeps
    * `Bearer` for its own OAuth's tokens, and passes this one on to its API as it is. It doesn't run out.
    */
   async proxy(request: IncomingMessage, response: ServerResponse, body: Buffer): Promise<void> {

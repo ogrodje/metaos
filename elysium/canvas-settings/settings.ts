@@ -9,8 +9,8 @@
 //   MCP servers (Customize > MCP):  github, GitHub's hosted server as elysium-og; linear, Linear's as the app Elysium,
 //                                   with a new client-credentials token each run; metaos, MetaOS' (Ogrodje's) as
 //                                   Keycloak's service account elysium, through the bridge, which holds its token;
-//                                   sentry, Sentry's (organization ogrodje) as its integration Elysium Canvas MCP,
-//                                   through the bridge too
+//                                   sentry, Sentry's (organization ogrodje) with the Sentry token Elysium Canvas
+//                                   MCP, through the bridge too
 //   Memory (user skills, on its     agent-memory, how its agents keep what they learned (agent-memory.md, written
 //   volume, in ~/.openhands):       again each run, in place of OpenHands' own skill by that name), and its index,
 //                                   agent-memory-index, made once and then the agents'; the memories in memory/

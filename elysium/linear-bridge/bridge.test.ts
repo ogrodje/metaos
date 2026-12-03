@@ -608,8 +608,8 @@ describe("MetaOS' MCP server, as Elysium's service account", () => {
   });
 });
 
-describe("Sentry's MCP server, as Elysium's integration", () => {
-  /** Sentry's hosted MCP server, as far as the bridge sees it: an integration's token as Sentry-Bearer, or nothing */
+describe("Sentry's MCP server, with Elysium's Sentry token", () => {
+  /** Sentry's hosted MCP server, as far as the bridge sees it: a Sentry token as Sentry-Bearer, or nothing */
   async function upstream() {
     const seen: { authorization?: string; url?: string; body: string }[] = [];
     const mcp = createServer((request, response) => {
@@ -626,7 +626,7 @@ describe("Sentry's MCP server, as Elysium's integration", () => {
     return { seen, sentry: { mcpUrl: `${at}/mcp/ogrodje?disable-skills=project-management`, token: "sntrys-elysium" }, close: () => mcp.close() };
   }
 
-  it("passes the agent's request on with the integration's token as Sentry-Bearer, not the agent's, to its address", async () => {
+  it("passes the agent's request on with Elysium's token as Sentry-Bearer, not the agent's, to its address", async () => {
     const up = await upstream();
     // @ts-expect-error: the bridge isn't used here
     const http = server({ ...config, sentry: up.sentry }, {});
