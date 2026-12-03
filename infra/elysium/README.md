@@ -379,7 +379,8 @@ CLAUDE.md's Previews for how agents use them). What nuc8's tailnet previews were
 The agents are **Elysium** wherever they act, not whoever started them:
 
 - **GitHub: the account `elysium-og`** (Elysium), a member of `ogrodje` in team `elysium`, which has Write on every
-  repository: push, open and merge pull requests, edit workflows. Not Admin. Its fine-grained token
+  repository: push, open pull requests, edit workflows. Not Admin, so its pull requests into MetaOS' `master` need a
+  person's approval before they're merged (the ruleset `master: reviewed`). Its fine-grained token
   (`ELYSIUM_GITHUB_TOKEN`: all of ogrodje, contents, pull requests, issues, workflows and actions read/write, a year) is
   Canvas' `GITHUB_TOKEN`, and commits carry `GIT_AUTHOR_*`/`GIT_COMMITTER_*` of Elysium with elysium-og's noreply
   address. A new repository needs adding to the team. Not a GitHub App: Canvas gives a conversation its token for its

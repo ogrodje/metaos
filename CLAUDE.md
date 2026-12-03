@@ -1453,9 +1453,12 @@ as `metaos-deployer`, which may change only MetaOS's objects there (`just elysiu
 (`just deploy elysium`). [`DEPLOY.md`](DEPLOY.md) explains the setup, the decisions behind it and what is left to do.
 
 - Pull requests run the same tests, [`.github/workflows/test.yml`](.github/workflows/test.yml) (the check `test`),
-  which master's ruleset requires; repository admins bypass it, so they can still push to `master`. With auto-merge on
-  (`gh pr merge --auto --squash`, or Enable auto-merge on GitHub), a pull request is merged once they pass, and so
-  deployed.
+  which master's ruleset `master: tests pass` requires; and a person's approval, which `master: reviewed` requires of
+  everyone but repository admins (since 2026-12-03, so that Elysium's, elysium-og's, are reviewed before they're
+  merged; a ruleset can't single one account out). Admins bypass both, so they can still push to `master`, and merge
+  their own without an approval: `gh pr merge --admin --squash`, or GitHub's "bypass rules" box. Auto-merge
+  (`gh pr merge --auto --squash`) merges a pull request once its tests pass and it's approved, and so deploys it; it
+  doesn't bypass, so it waits for an approval, an admin's own pull request's too.
 
 - The pages are the front-end's own Deployment, `metaos-web`, also two pods: the tunnel sends MetaOS's paths
   (`/graphql`, `/events`, `/mcp`, `/.well-known`, `/koofr`, `/dropbox`, the probes) to MetaOS and everything else to
