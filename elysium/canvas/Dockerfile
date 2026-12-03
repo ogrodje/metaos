@@ -6,7 +6,7 @@
 #
 # Built and pushed to the Vultr registry (ams.vultrcr.com/ogrodje) by CI, .github/workflows/elysium.yml, when this file
 # changes; `just canvas-image` says its tag, which goes into infra/elysium/factory's canvas_image.
-ARG CANVAS=ghcr.io/openhands/agent-canvas:1.46.0
+ARG CANVAS=ghcr.io/openhands/agent-canvas:1.48.0
 
 FROM eclipse-temurin:25-jdk AS jdk
 
