@@ -52,18 +52,28 @@ class EventsMCP(private val events: Events, private val organisations: Organisat
         ),
         description = "List Slovenia's tech, developer and startup events on the Events page: those that haven't ended, " +
             "the soonest first, as the scrapers gather them from organisations' links and the team adds them; or every " +
-            "event of one organisation, the latest first. Each has its region, which region narrows them to"
+            "event of one organisation, the latest first. from and to narrow them to those on between them, e.g. a " +
+            "day's or a few days'. Each has its region, which region narrows them to"
     )
     fun list(
         @McpToolParam(description = "Only this organisation's, past ones too (list_organisations)", required = false) organisationId: UUID? = null,
         @McpToolParam(description = "The hidden ones too", required = false) hidden: Boolean? = null,
+        @McpToolParam(description = "Only those on at some point from then: $TIME; a day is from its start. Past ones too, as far back as MetaOS keeps them", required = false) from: String? = null,
+        @McpToolParam(description = "Only those that start before then: $TIME; a day is to its end, so from and to the same day list that day's, those still on from before included", required = false) to: String? = null,
         @McpToolParam(description = "Only those in this region: $REGION", required = false) region: String? = null,
     ): List<EventDto> {
         val wanted = region?.trim()?.ifEmpty { null }?.let(Region::parse)
+        val start = from?.let { Events.time(it, "from")?.first?.toInstant() }
+        val until = to?.let { Events.time(it, "to") }
+        val end = until?.let { (time, hasTime) -> if (hasTime) time else time.atZoneSameInstant(LJUBLJANA).plusDays(1).toOffsetDateTime() }?.toInstant()
+        val last = if (until?.second == false) end?.minusNanos(1) else end
+        require(start == null || last == null || last >= start) { "to ($to) is before from ($from)" }
         val listed = if (organisationId != null) {
             val organisation = organisations.find(organisationId)
-            events.of(listOf(organisation)).getValue(organisation).filter { hidden == true || it.hiddenAt == null }
-        } else events.upcoming(hidden = hidden == true)
+            events.of(listOf(organisation)).getValue(organisation).filter {
+                (hidden == true || it.hiddenAt == null) && (start == null || it.upcoming(start)) && it.startsBefore(end)
+            }
+        } else events.between(start, end, hidden = hidden == true)
         return listed.filter { wanted == null || it.region() == wanted }.map { it.toDto() }
     }
 

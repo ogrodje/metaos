@@ -484,7 +484,8 @@ Slovenia's tech, developer and startup events, which MetaOS gathers from the org
   (`deployment-scrapers.yaml`) lets it reach DNS, Temporal and ports 80 and 443 on public addresses, nothing else.
 - Goo's meetups and upcoming events were imported once (OG-64), and the import is gone since (OG-66): the
   organisations and events are MetaOS's own, and nothing reads Hygraph or Goo for them. The weekly Discord post runs in MetaOS (OG-65, see DEPLOY.md).
-- MCP: `list_events` (also by `region`), `create_event`, `update_event`, `refresh_events` (`EventsMCP`), and the
+- MCP: `list_events` (also by `region`, and by `from` and `to`, written as `create_event` takes times: those on at some
+  point between them, a day as its whole, so `from` and `to` the same day list that day's, ongoing ones included), `create_event`, `update_event`, `refresh_events` (`EventsMCP`), and the
   organisations' tools take the new fields, `region` too. GraphQL: `events(hidden)`, `event` (a past one too, for its page), `Event.moreFromOrganiser`,
   `eventsRefresh`, `Organisation.events` and `eventScrapes`, and `createEvent`, `updateEvent`, `refreshEvents`
   (`EventsGraphQL`), and `Event.region` and `Organisation.region`, with `regionManual`; the `events` query takes no

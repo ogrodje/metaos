@@ -297,6 +297,53 @@ class EventsTest @Autowired constructor(
     }
 
     @Test
+    fun `list_events lists the events on between from and to, ongoing ones included, a day as its whole`() {
+        val by = organisation("Window Events Test")
+        val other = organisation("Window Events Other")
+        fun add(title: String, start: String, end: String? = null, on: UUID = by) = eventsMCP.create(on, title, start = start, end = end)
+        add("Evening", "2033-04-04T18:00", "2033-04-04T20:00")
+        add("Overnight", "2033-04-04T22:00", "2033-04-05T02:00")
+        add("Whole day", "2033-04-05")
+        add("Several days", "2033-04-03", "2033-04-05")
+        add("No end", "2033-04-07T10:00")
+        add("Someone else's", "2033-04-05T12:00", on = other)
+
+        fun titles(from: String? = null, to: String? = null, organisation: UUID? = null) =
+            eventsMCP.list(organisationId = organisation, from = from, to = to).filter { it.organisationId == by }.map { it.title }.toSet()
+        fun both(from: String?, to: String?, vararg expected: String) {
+            assertEquals(expected.toSet(), titles(from, to), "$from to $to")
+            assertEquals(expected.toSet(), titles(from, to, organisation = by), "$from to $to, of its organisation")
+        }
+
+        both("2033-04-05", "2033-04-05", "Overnight", "Whole day", "Several days")
+        both("2033-04-04", "2033-04-05", "Evening", "Overnight", "Whole day", "Several days")
+        both("2033-04-01", "2033-04-30", "Evening", "Overnight", "Whole day", "Several days", "No end")
+        both("2033-04-06", null, "No end")
+        both(null, "2033-04-03", "Several days")
+        both("2033-04-07T10:00", "2033-04-08", "No end")
+        both("2033-04-07T10:01", "2033-04-08")
+        both("2033-04-04T19:00", "2033-04-04T21:00", "Evening", "Several days")
+        both("2033-04-04T16:00:00Z", "2033-04-04T16:00:00Z", "Several days")
+        both("2033-04-04T16:00:00Z", "2033-04-04T16:00:01Z", "Evening", "Several days")
+        assertEquals(setOf("Someone else's"), eventsMCP.list(organisationId = other, from = "2033-04-05", to = "2033-04-05").map { it.title }.toSet())
+
+        // Without them: those that haven't ended, and all of an organisation's
+        assertEquals(6, eventsMCP.list(organisationId = by).size + eventsMCP.list(organisationId = other).size)
+        assertTrue(titles().containsAll(listOf("Evening", "No end")))
+
+        // From the past on, past ones too
+        keep(by, listOf(found("window-past", "Last month", Instant.now().minus(30, ChronoUnit.DAYS))))
+        val month = java.time.LocalDate.now(LJUBLJANA).minusDays(30).toString()
+        both(month, month, "Last month")
+        assertFalse("Last month" in titles())
+
+        val backwards = assertFailsWith<IllegalArgumentException> { eventsMCP.list(from = "2033-04-05", to = "2033-04-04") }
+        assertTrue("before" in checkNotNull(backwards.message))
+        assertFailsWith<IllegalArgumentException> { eventsMCP.list(from = "5. 4. 2033") }
+        assertTrue("2026-11-16" in checkNotNull(assertFailsWith<IllegalArgumentException> { eventsMCP.list(to = "tomorrow") }.message))
+    }
+
+    @Test
     fun `the team adds and changes events over GraphQL, and anyone else may not`() {
         val by = organisation("GraphQL Events Test")
         val create = """mutation { createEvent(input: { organisation: "$by", title: "Hekaton", start: "2030-06-01", end: "2030-06-02" }) { id title hasStartTime source } }"""
