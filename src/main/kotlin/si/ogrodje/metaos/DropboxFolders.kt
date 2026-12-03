@@ -80,11 +80,24 @@ class SessionDropboxFolder(
     override fun toString() = "SessionDropboxFolder(id=$id, place=$place, folderId=$folderId, path=$path)"
 }
 
+interface EpisodeDropboxFolderRow {
+    val episodeId: UUID
+    val place: String
+    val folderId: String
+    val path: String
+    val url: String?
+}
+
 interface EpisodeDropboxFoldersRepository : JpaRepository<EpisodeDropboxFolder, UUID> {
     fun findByEpisode(episode: Episode): List<EpisodeDropboxFolder>
 
-    @Query("select * from episode_dropbox_folders where episode_id in :episodeIds order by path, place", nativeQuery = true)
-    fun findByEpisodeIds(episodeIds: Collection<UUID>): List<EpisodeDropboxFolder>
+    // Rows, not entities: an entity's episode is eager, so each one would load its own
+    @Query(
+        "select episode_id as \"episodeId\", place as \"place\", folder_id as \"folderId\", path as \"path\", url as \"url\" " +
+            "from episode_dropbox_folders where episode_id in :episodeIds order by path, place",
+        nativeQuery = true,
+    )
+    fun findByEpisodeIds(episodeIds: Collection<UUID>): List<EpisodeDropboxFolderRow>
 
     fun findByEpisodeAndFolderId(episode: Episode, folderId: String): EpisodeDropboxFolder?
     fun findByEpisodeAndPlaceAndPath(episode: Episode, place: String, path: String): EpisodeDropboxFolder?
