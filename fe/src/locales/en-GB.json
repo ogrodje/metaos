@@ -1291,7 +1291,7 @@
       "list_episode_people": "The people on an episode and their roles",
       "list_episode_supporters": "The organisations that supported an episode",
       "list_episodes": "List episodes, latest first, optionally only those with a given status",
-      "list_events": "The upcoming events, an organisation's or all, hidden ones too if asked, or one region's. The public ones are also a calendar to subscribe to (iCalendar), with no sign-in, at /dogodki.ics, with the parameters region (e.g. gorenjska), show=promoted, or event=ID for one event alone",
+      "list_events": "The upcoming events, an organisation's or all, hidden ones too if asked, or one region's, or just a day's or a few days' (from and to). The public ones are also a calendar to subscribe to (iCalendar), with no sign-in, at /dogodki.ics, with the parameters region (e.g. gorenjska), show=promoted, or event=ID for one event alone",
       "list_idea_votes": "An idea's score and who voted it up or down",
       "list_koofr_folder": "What is in a folder",
       "list_koofr_places": "The folders shared with Ogrodje's bot, and whether it may change them",

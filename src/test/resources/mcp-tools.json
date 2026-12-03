@@ -1745,10 +1745,14 @@
       "readOnlyHint" : true,
       "title" : "List events"
     },
-    "description" : "List Slovenia's tech, developer and startup events on the Events page: those that haven't ended, the soonest first, as the scrapers gather them from organisations' links and the team adds them; or every event of one organisation, the latest first. Each has its region, which region narrows them to",
+    "description" : "List Slovenia's tech, developer and startup events on the Events page: those that haven't ended, the soonest first, as the scrapers gather them from organisations' links and the team adds them; or every event of one organisation, the latest first. from and to narrow them to those on between them, e.g. a day's or a few days'. Each has its region, which region narrows them to",
     "inputSchema" : {
       "$schema" : "https://json-schema.org/draft/2020-12/schema",
       "properties" : {
+        "from" : {
+          "description" : "Only those on at some point from then: a time, e.g. 2026-11-16T18:00 (in Ljubljana) or 2026-11-16T17:00:00Z, or a day, e.g. 2026-11-16, which has no time of day; a day is from its start. Past ones too, as far back as MetaOS keeps them",
+          "type" : "string"
+        },
         "hidden" : {
           "description" : "The hidden ones too",
           "type" : "boolean"
@@ -1760,6 +1764,10 @@
         },
         "region" : {
           "description" : "Only those in this region: Its region, one of Slovenia's 12 statistical regions (POMURSKA, PODRAVSKA, KOROSKA, SAVINJSKA, ZASAVSKA, POSAVSKA, JUGOVZHODNA, OSREDNJESLOVENSKA, GORENJSKA, PRIMORSKO_NOTRANJSKA, GORISKA, OBALNO_KRASKA), ONLINE or ABROAD",
+          "type" : "string"
+        },
+        "to" : {
+          "description" : "Only those that start before then: a time, e.g. 2026-11-16T18:00 (in Ljubljana) or 2026-11-16T17:00:00Z, or a day, e.g. 2026-11-16, which has no time of day; a day is to its end, so from and to the same day list that day's, those still on from before included",
           "type" : "string"
         }
       },

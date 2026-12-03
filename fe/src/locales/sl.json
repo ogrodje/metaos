@@ -1291,7 +1291,7 @@
       "list_episode_people": "Ljudje na epizodi in njihove vloge",
       "list_episode_supporters": "Organizacije, ki so podprle epizodo",
       "list_episodes": "Seznam epizod, najnovejše najprej, po želji le tistih z določenim stanjem",
-      "list_events": "Prihajajoči dogodki, ene organizacije ali vseh, na željo tudi skriti ali le ene regije. Javni so brez prijave tudi kot koledar za naročnino (iCalendar) na /dogodki.ics, s parametri region (npr. gorenjska), show=promoted ali event=ID za en sam dogodek",
+      "list_events": "Prihajajoči dogodki, ene organizacije ali vseh, na željo tudi skriti, le ene regije ali le enega dne ali nekaj dni (from in to). Javni so brez prijave tudi kot koledar za naročnino (iCalendar) na /dogodki.ics, s parametri region (npr. gorenjska), show=promoted ali event=ID za en sam dogodek",
       "list_idea_votes": "Ocena ideje ter kdo glasuje zanjo in kdo proti njej",
       "list_koofr_folder": "Kaj je v mapi",
       "list_koofr_places": "Mape, ki jih z botom Ogrodja delijo drugi, in ali jih sme spreminjati",

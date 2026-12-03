@@ -74,6 +74,8 @@ class Event(
     /** It's listed until it ends, or until it starts when it has no end */
     fun upcoming(now: Instant) = (endsAt ?: startsAt).toInstant() >= now
 
+    fun startsBefore(to: Instant?) = to == null || startsAt.toInstant() < to
+
     /**
      * Where it is, as it says, else at its organisation's venue: one with no address of its own whose place is none, its
      * organisation's name (as some sources give it) or the venue's name gets the venue's address, and its name where it
@@ -228,6 +230,13 @@ class Events(
     /** Those that haven't ended yet (or started, without an end), the soonest first; the hidden ones only when asked */
     fun upcoming(now: Instant = Instant.now(), hidden: Boolean = false): List<Event> =
         events.findEndingSince(now.atOffset(java.time.ZoneOffset.UTC)).filter { hidden || it.hiddenAt == null }
+
+    /**
+     * Those on at some point between [from] and [to]: ending at or after [from] (or starting then, without an end) and
+     * starting before [to]. Without [from], those that haven't ended; without [to], no end. The hidden ones only when asked.
+     */
+    fun between(from: Instant?, to: Instant?, hidden: Boolean = false): List<Event> =
+        upcoming(from ?: Instant.now(), hidden).filter { it.startsBefore(to) }
 
     /**
      * Up to [limit] of [event]'s organisation's other events that aren't hidden, for its page's More from this
