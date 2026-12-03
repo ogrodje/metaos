@@ -22,6 +22,7 @@ import {
   verifyWebhook,
 } from "./bridge.ts";
 import type { ActivityContent, AgentSessionEvent, CanvasEvent, Config, GitHubRequest, PullRequest } from "./bridge.ts";
+import { sentryIssuesConfigFromEnv } from "./sentry-issues.ts";
 
 const config: Config = {
   port: 0,
@@ -51,6 +52,7 @@ const config: Config = {
     },
   ],
   maxBudgetPerRun: 5,
+  maxBudgetPerAnalysis: 2,
   pollMs: 5,
 };
 
@@ -146,6 +148,10 @@ class FakeLinear {
   activities: { session: string; content: ActivityContent; ephemeral: boolean }[] = [];
   links: string[] = [];
   started: string[] = [];
+  comments: { issueId: string; body: string }[] = [];
+  async comment(issueId: string, body: string) {
+    this.comments.push({ issueId, body });
+  }
   async activity(session: string, content: ActivityContent, ephemeral = false) {
     this.activities.push({ session, content, ephemeral });
   }
@@ -186,7 +192,7 @@ class FakeCanvas {
     this.target = { name, emails, github, publicUrl };
   }
   conversations = new Map<string, { status: string; events: CanvasEvent[]; tags: Record<string, string> }>();
-  starts: { id: string; prompt: string; title: string; tags: Record<string, string> }[] = [];
+  starts: { id: string; prompt: string; title: string; tags: Record<string, string>; budget?: number }[] = [];
   messages: { id: string; text: string }[] = [];
   interrupts = 0;
   #clock = 0;
@@ -212,8 +218,8 @@ class FakeCanvas {
     const c = this.conversations.get(id);
     return c ? { id, execution_status: c.status, tags: c.tags } : null;
   }
-  async start(id: string, prompt: string, title: string, tags: Record<string, string>) {
-    this.starts.push({ id, prompt, title, tags });
+  async start(id: string, prompt: string, title: string, tags: Record<string, string>, budget?: number) {
+    this.starts.push({ id, prompt, title, tags, ...(budget === undefined ? {} : { budget }) });
     this.conversations.set(id, { status: "running", events: [], tags });
   }
   async message(id: string, text: string) {
@@ -250,13 +256,13 @@ const until = async (check: () => boolean, ms = 2000) => {
   }
 };
 
-function bridge() {
+function bridge(sentryIssues: unknown = null) {
   const linear = new FakeLinear();
   const github = new FakeGitHub();
   const canvases = config.canvases.map((c) => new FakeCanvas(c.name, c.emails, c.github, c.publicUrl));
   const canvas = canvases[1]; // oto's, whom the requests are from
-  // @ts-expect-error: the fakes stand in for Linear, Canvas and GitHub
-  return { linear, github, canvas, canvases, bridge: new Bridge(config, linear, canvases, github) };
+  // @ts-expect-error: the fakes stand in for Linear, Canvas, GitHub and the Sentry sync
+  return { linear, github, canvas, canvases, bridge: new Bridge(config, linear, canvases, github, sentryIssues) };
 }
 
 describe("a Linear session", () => {
@@ -727,6 +733,98 @@ describe("previews", () => {
     } finally {
       http.close();
       manager.close();
+    }
+  });
+});
+
+describe("Sentry's issues, through the bridge", () => {
+  const sentryIssues = sentryIssuesConfigFromEnv({ SENTRY_WEBHOOK_SECRET: "sentry_wh", SENTRY_API_TOKEN: "t" })!;
+  const linearIssue = { id: "i-9", identifier: "OG-9", url: "https://linear.app/ogrodje/issue/OG-9", state: { id: "s", name: "Triage", type: "triage" }, attachments: [] };
+  const sentryIssue = { id: "7001", shortId: "METAOS-4", title: "IllegalArgumentException", culprit: "Request.parseLocales" };
+
+  it("Elysium looks into a new one in the team's Canvas, with its own ceiling, and its answer is a comment on the Linear issue", async () => {
+    const { linear, canvases, bridge: b } = bridge();
+    await b.analyse(linearIssue, sentryIssue, "https://ogrodje.sentry.io/issues/7001/");
+    const team = canvases[0];
+    assert.equal(team.starts.length, 1);
+    const start = team.starts[0];
+    assert.equal(start.budget, 2);
+    assert.equal(start.title, "OG-9: a look at METAOS-4");
+    assert.deepEqual(start.tags, { sentrytriage: "metaos-4", linearissueid: "i-9", linearissue: "og-9" });
+    assert.match(start.prompt, /METAOS-4 \(https:\/\/ogrodje\.sentry\.io\/issues\/7001\/\)/);
+    assert.match(start.prompt, /Change nothing/);
+    team.say(start.id, "m1", "It's a client sending 11 locales; Tomcat refuses them.");
+    team.finish(start.id);
+    await until(() => linear.comments.length === 1);
+    assert.equal(linear.comments[0].issueId, "i-9");
+    assert.match(linear.comments[0].body, /^\*\*Elysium looked into METAOS-4\*\*\n\nIt's a client sending 11 locales/);
+    assert.match(linear.comments[0].body, /\[The conversation\]\(https:\/\/agent\.example\/canvas\/conversations\//);
+  });
+
+  it("Linear's issue events reach the sync only when the state changed", async () => {
+    const changed: string[] = [];
+    const { bridge: b } = bridge({ fromLinear: async (id: string) => void changed.push(id) });
+    await b.handleLinearIssue({ type: "Issue", action: "update", webhookTimestamp: 1, data: { id: "i-1", stateId: "s2" }, updatedFrom: { title: "x" } });
+    await b.handleLinearIssue({ type: "Issue", action: "create", webhookTimestamp: 2, data: { id: "i-1", stateId: "s2" } });
+    await b.handleLinearIssue({ type: "Issue", action: "update", webhookTimestamp: 3, data: { id: "i-1", stateId: "s2" }, updatedFrom: { stateId: "s1" } });
+    await b.handleLinearIssue({ type: "Issue", action: "update", webhookTimestamp: 3, data: { id: "i-1", stateId: "s2" }, updatedFrom: { stateId: "s1" } });
+    assert.deepEqual(changed, ["i-1"]);
+  });
+
+  it("Sentry's issue webhooks reach the sync once; its other resources don't", async () => {
+    const seen: string[] = [];
+    const { bridge: b } = bridge({ fromSentry: async (e: { action: string }) => void seen.push(e.action) });
+    const payload = { action: "created", actor: null, data: { issue: sentryIssue } };
+    await b.handleSentry("issue", "r1", payload);
+    await b.handleSentry("issue", "r1", payload);
+    await b.handleSentry("comment", "r2", payload);
+    assert.deepEqual(seen, ["created"]);
+  });
+
+  it("the endpoints: Sentry's signed webhook, Linear's issue events and GitHub's deploys; Sentry's off without its config", async () => {
+    const handled: string[] = [];
+    const fake = {
+      handle: async () => void handled.push("session"),
+      handleLinearIssue: async () => void handled.push("linear issue"),
+      handleGitHub: async () => void handled.push("github"),
+      handleSentry: async (resource: string, delivery: string) => void handled.push(`sentry ${resource} ${delivery}`),
+      handleDeploy: async (sha: string) => void handled.push(`deploy ${sha}`),
+    };
+    // @ts-expect-error: only the handlers are used
+    const http = server({ ...config, sentryIssues }, fake);
+    // @ts-expect-error: only the handlers are used
+    const off = server(config, fake);
+    await new Promise<void>((r) => http.listen(0, r));
+    await new Promise<void>((r) => off.listen(0, r));
+    const url = `http://127.0.0.1:${(http.address() as AddressInfo).port}`;
+    const offUrl = `http://127.0.0.1:${(off.address() as AddressInfo).port}`;
+    try {
+      const body = JSON.stringify({ action: "created", data: { issue: sentryIssue } });
+      const signed = { "sentry-hook-signature": sign(body, "sentry_wh"), "sentry-hook-resource": "issue", "request-id": "r7" };
+      assert.equal((await fetch(`${url}/sentry/webhook`, { method: "POST", body, headers: signed })).status, 200);
+      const forged = { ...signed, "sentry-hook-signature": sign(body, "x") };
+      assert.equal((await fetch(`${url}/sentry/webhook`, { method: "POST", body, headers: forged })).status, 401);
+      assert.equal((await fetch(`${offUrl}/sentry/webhook`, { method: "POST", body, headers: signed })).status, 404);
+
+      const issue = JSON.stringify({ type: "Issue", action: "update", webhookTimestamp: Date.now(), data: { id: "i-1" }, updatedFrom: { stateId: "s" } });
+      assert.equal((await fetch(`${url}/linear/webhook`, { method: "POST", body: issue, headers: { "linear-signature": sign(issue) } })).status, 200);
+
+      const run = JSON.stringify({
+        action: "completed",
+        repository: { full_name: "ogrodje/metaos" },
+        workflow_run: { name: "Build and Deploy", conclusion: "success", head_branch: "master", head_sha: "abc" },
+      });
+      const gh = { "x-hub-signature-256": `sha256=${sign(run, "gh_wh_test")}`, "x-github-event": "workflow_run", "x-github-delivery": "d3" };
+      assert.equal((await fetch(`${url}/github/webhook`, { method: "POST", body: run, headers: gh })).status, 202);
+      assert.equal((await fetch(`${offUrl}/github/webhook`, { method: "POST", body: run, headers: gh })).status, 202);
+
+      await until(() => handled.length === 3);
+      await new Promise((r) => setTimeout(r, 20));
+      // Without the sync, a deploy is nothing to do
+      assert.deepEqual(handled.sort(), ["deploy abc", "linear issue", "sentry issue r7"]);
+    } finally {
+      http.close();
+      off.close();
     }
   });
 });

@@ -2,15 +2,20 @@
 # session events (an issue delegated to Elysium, a mention of it) reach it at hooks.ogrodje.dev/linear/webhook, and
 # GitHub's on ogrodje's pull requests (a mention of @elysium-og, changes requested on Elysium's) at
 # hooks.ogrodje.dev/github/webhook (access.tf, github.tf); it runs each in the personal Canvas of whoever asked, and
-# reports back to where they asked. One TypeScript file, Node's own modules only, which Node runs as
-# it is: so a ConfigMap of it and Node's own image, nothing to build.
+# reports back to where they asked. And Sentry's issues as Linear's, and back (sentry-issues.ts, ../README.md
+# "Sentry's issues in Linear"): Sentry's webhooks at hooks.ogrodje.dev/sentry/webhook, Linear's issue changes and
+# GitHub's deploys through the two above. Two TypeScript files, Node's own modules only, which Node runs as they are:
+# so a ConfigMap of them and Node's own image, nothing to build.
 #
 # Its secrets: the Canvases' session keys and whose each is (Terraform's, below), and Linear's app's client secret and
-# webhook signing secret (set_secrets.sh, from secretspec.toml's secrets).
+# webhook signing secret, and Sentry's integration's (set_secrets.sh, from secretspec.toml's secrets).
 
 locals {
   linear_bridge_labels = { "app.kubernetes.io/name" = "linear-bridge" }
-  linear_bridge_source = file("${path.module}/../../../elysium/linear-bridge/bridge.ts")
+  linear_bridge_files = {
+    "bridge.ts"        = file("${path.module}/../../../elysium/linear-bridge/bridge.ts")
+    "sentry-issues.ts" = file("${path.module}/../../../elysium/linear-bridge/sentry-issues.ts")
+  }
 
   # Whose Canvas is whose: a request runs in its asker's, by Linear email or GitHub login. With personal Canvases, the
   # team's is nobody's, so none runs there; without, it's everyone's
@@ -32,9 +37,7 @@ resource "kubernetes_config_map_v1" "linear_bridge" {
     namespace = local.namespace
   }
 
-  data = {
-    "bridge.ts" = local.linear_bridge_source
-  }
+  data = local.linear_bridge_files
 }
 
 resource "kubernetes_secret_v1" "linear_bridge" {
@@ -70,7 +73,7 @@ resource "kubernetes_deployment_v1" "linear_bridge" {
         labels = local.linear_bridge_labels
         # A new version of the code, or of the Canvases, rolls the pod
         annotations = {
-          "ogrodje.si/source"   = sha256(local.linear_bridge_source)
+          "ogrodje.si/source"   = sha256(jsonencode(local.linear_bridge_files))
           "ogrodje.si/canvases" = nonsensitive(sha256(local.linear_bridge_canvases))
           "ogrodje.si/github"   = nonsensitive(sha256(random_password.github_webhook.result))
         }
@@ -140,6 +143,30 @@ resource "kubernetes_deployment_v1" "linear_bridge" {
             value = "https://mcp.sentry.dev/mcp/ogrodje?disable-skills=project-management"
           }
 
+          # Sentry's issues as Linear's, and back (sentry-issues.ts), with Sentry's internal integration Elysium Canvas MCP,
+          # whose webhook secret and token are set_secrets.sh's SENTRY_WEBHOOK_SECRET and SENTRY_API_TOKEN: off without
+          # them. Sentry's API in the organization's region; Linear's team OG; at most 20 new issues a day there, as
+          # Linear's free plan stops at 250 that aren't archived; Elysium's look into each new one at most $3
+          env {
+            name  = "SENTRY_API_URL"
+            value = "https://us.sentry.io"
+          }
+          env {
+            name  = "SENTRY_ORG"
+            value = "ogrodje"
+          }
+          env {
+            name  = "LINEAR_TEAM"
+            value = "OG"
+          }
+          env {
+            name  = "SENTRY_DAILY_LIMIT"
+            value = "20"
+          }
+          env {
+            name  = "MAX_BUDGET_PER_ANALYSIS"
+            value = "3"
+          }
           # The previews' manager (previews.tf), told when a pull request of MetaOS' closes; PREVIEWS_TOKEN is below
           env {
             name  = "PREVIEWS_URL"
@@ -153,8 +180,8 @@ resource "kubernetes_deployment_v1" "linear_bridge" {
           }
 
           # set_secrets.sh's: LINEAR_CLIENT_SECRET, LINEAR_WEBHOOK_SECRET, GITHUB_TOKEN, Elysium's (elysium-og's), to
-          # answer on GitHub with, METAOS_CLIENT_SECRET and SENTRY_MCP_TOKEN. The bridge doesn't start without the first
-          # two
+          # answer on GitHub with, METAOS_CLIENT_SECRET, SENTRY_MCP_TOKEN, SENTRY_WEBHOOK_SECRET and SENTRY_API_TOKEN.
+          # The bridge doesn't start without the first two
           env_from {
             secret_ref {
               name     = "linear-bridge-linear"

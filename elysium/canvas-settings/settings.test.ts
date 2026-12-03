@@ -18,6 +18,7 @@ const fullEnv = {
 
 const SKILL = "/home/openhands/.openhands/skills/agent-memory.md";
 const INDEX = "/home/openhands/.openhands/skills/agent-memory-index.md";
+const SENTRY_SKILL = "/home/openhands/.openhands/skills/sentry-issues.md";
 
 type Call = { method: string; path: string; key?: string; body: any };
 
@@ -107,6 +108,7 @@ function configFor(canvases: { name: string; url: string }[], linearUrl: string,
     sentryMcpUrl: "http://linear-bridge:8080/mcp/sentry",
     memorySkill: configFromEnv(fullEnv).memorySkill,
     discordEventsWebhook: "https://discord.example/api/webhooks/1/daily",
+    skills: configFromEnv(fullEnv).skills,
   };
 }
 
@@ -261,17 +263,31 @@ describe("a Canvas' settings", () => {
       assert.match(files.get(SKILL)!, /^# Memory$/m);
       assert.equal(files.get(INDEX), "the agents' index");
       const uploads = canvas.calls.filter((c) => c.path.startsWith("/api/file/upload")).map((c) => decodeURIComponent(c.path));
-      assert.deepEqual(uploads, [`/api/file/upload?path=${SKILL}`]);
+      assert.deepEqual(uploads, [`/api/file/upload?path=${SENTRY_SKILL}`, `/api/file/upload?path=${SKILL}`]);
     } finally {
       close(linear.server, canvas.server);
     }
   });
 
-  it("without the skill's file, no memory at all", async () => {
+  it("Elysium's skills: sentry-issues, written each run, without memory too", async () => {
+    const linear = await fakeLinear();
+    const files = new Map([[SENTRY_SKILL, "an older one"]]);
+    const canvas = await fakeCanvas({ mcp: new Set(), files });
+    try {
+      const config = { ...configFor([{ name: "team", url: canvas.url }], linear.url), memorySkill: undefined };
+      assert.equal(await run(config), true);
+      assert.match(files.get(SENTRY_SKILL)!, /^# Issues from Sentry$/m);
+      assert.ok(!canvas.calls.some((c) => decodeURIComponent(c.path).includes(".openhands/memory")));
+    } finally {
+      close(linear.server, canvas.server);
+    }
+  });
+
+  it("without the skills' files, no memory nor skills at all", async () => {
     const linear = await fakeLinear();
     const canvas = await fakeCanvas({ mcp: new Set() });
     try {
-      const config = { ...configFor([{ name: "team", url: canvas.url }], linear.url), memorySkill: undefined };
+      const config = { ...configFor([{ name: "team", url: canvas.url }], linear.url), memorySkill: undefined, skills: [] };
       assert.equal(await run(config), true);
       assert.ok(!canvas.calls.some((c) => c.path.startsWith("/api/file/")));
     } finally {
