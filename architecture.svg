@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="1240" height="1190" viewBox="0 0 1240 1190" role="img" aria-label="MetaOS's architecture: the browser and MCP clients reach MetaOS and Keycloak through Cloudflare and ingress-nginx. The browser gets its pages from the front-end, metaos-web, which renders those anyone may see from MetaOS's GraphQL API, and Cloudflare caches them; then it asks MetaOS itself. MetaOS checks tokens with Keycloak's keys, keeps its data in the shared Postgres, which tells it what changed for the browser's pages to show right away, and calls Cloud Storage, Google Drive, Gmail, Koofr and Dropbox, knows Ogrodje's YouTube channel and uploads private videos there, fetches pictures from Hygraph and anywhere on the web, the previews of the posts that promote episodes from the pages they're on, and gathers the events it lists from their organisers' pages, Meetup, Eventbrite, iCal and Luma, through the scrapers, a pod of its own in the cluster that works on its workflows as Temporal's worker. A weekly workflow posts public events to Discord through a webhook. Its workflows run on Temporal, a server of its own in the cluster, whose databases are in the shared Postgres and whose UI is on the tailnet only; MetaOS's pods are its workers, and transcribe episodes with Google's Speech-to-Text or Soniox. Its feature flags are Unleash's, a server of its own in the cluster, whose database is in the shared Postgres and whose UI is on the tailnet only; MetaOS reads them with Unleash's SDK, as does the front-end's server for the browser. It reaches Ogrodje's Patreon through patreon-gateway, a pod of its own in the cluster with three containers: the gateway, which reads the campaign, its tiers, posts and members through Patreon's API with the creator token it keeps and refreshes, and uploads episodes' audio and video, from links to MetaOS's bucket that MetaOS signs, straight to Patreon; a headless Chromium, in Playwright's own image, in which the gateway makes and changes drafts in Patreon's web app, signed in as the bot, Iva, as the activities of MetaOS's workflows, which it works on as Temporal's worker, one at a time, trying again while Patreon turns it away (a person publishes them, in Patreon); and Tailscale, through which only the browser goes out, by low, a VM that is the tailnet's exit node, as Patreon's bot check turns away the cluster's address. Prometheus scrapes MetaOS, patreon-gateway, Keycloak, Temporal and Unleash. Sentry gets the errors and warnings of MetaOS, patreon-gateway and the scrapers from its SDK in each, with a share of MetaOS's requests as traces, the errors and traces of the browser and the front-end's server, and checks from outside that MetaOS answers. It copies pictures to its public bucket in Cloud Storage, from which the browser loads them at media.ogrodje.si, cached by Cloudflare. The team's pictures (an episode's artwork, avatars and logos), from the browser or an agent, and an episode's video and audio go straight to MetaOS's private bucket, with a URL MetaOS signs, and MetaOS takes them from there.">
+<svg xmlns="http://www.w3.org/2000/svg" width="1240" height="1190" viewBox="0 0 1240 1190" role="img" aria-label="MetaOS's architecture: the browser and MCP clients reach MetaOS and Keycloak through Cloudflare, whose tunnel's cloudflared, in the cluster, sends each path to its Service, with no ingress controller. The browser gets its pages from the front-end, metaos-web, which renders those anyone may see from MetaOS's GraphQL API, and Cloudflare caches them; then it asks MetaOS itself. MetaOS checks tokens with Keycloak's keys; Keycloak signs people in with Discord or Google, and mails as iva@ogrodje.si. MetaOS keeps its data in the shared Postgres, CloudNativePG's main-cluster, which tells it what changed for the browser's pages to show right away, and which is backed up to Cloud Storage with Barman Cloud. MetaOS calls Cloud Storage, Google Drive, Gmail, Koofr and Dropbox, knows Ogrodje's YouTube channel and uploads private videos there, fetches pictures and the previews of the posts that promote episodes from anywhere on the web, posts the week's public events to Discord through a webhook, and gathers the events it lists from their organisers' pages, Meetup, Eventbrite, iCal and Luma, through the scrapers, a pod of its own in the cluster that works on its workflows as Temporal's worker. Its workflows run on Temporal, a server of its own in the cluster, whose databases are in the shared Postgres; MetaOS's pods are its workers, and transcribe episodes with Google's Speech-to-Text or Soniox. Its feature flags are Unleash's, a server of its own in the cluster, whose database is in the shared Postgres; MetaOS reads them with Unleash's SDK, as does the front-end's server for the browser. Temporal's and Unleash's UIs are the team's only, behind Cloudflare Access. It reaches Ogrodje's Patreon through patreon-gateway, a pod of its own in the cluster with three containers: the gateway, which reads the campaign, its tiers, posts and members through Patreon's API with the creator token it keeps and refreshes, and uploads episodes' audio and video, from links to MetaOS's bucket that MetaOS signs, straight to Patreon; a headless Chromium, in Playwright's own image, in which the gateway makes and changes drafts in Patreon's web app, signed in as the bot, Iva, as the activities of MetaOS's workflows, which it works on as Temporal's worker, one at a time, trying again while Patreon turns it away (a person publishes them, in Patreon); and Tailscale, through which only the browser goes out, by nuc8, the tailnet's exit node, outside any datacenter, as Patreon's bot check turns away the cluster's address. Sentry gets the errors and warnings of MetaOS, patreon-gateway and the scrapers from its SDK in each, with a share of MetaOS's requests as traces, the errors and traces of the browser and the front-end's server, and checks from outside that MetaOS answers; nothing scrapes the services' metrics yet. It copies pictures to its public bucket in Cloud Storage, from which the browser loads them at media.ogrodje.si, cached by Cloudflare. The team's pictures (an episode's artwork, avatars and logos), from the browser or an agent, and an episode's video and audio go straight to MetaOS's private bucket, with a URL MetaOS signs, and MetaOS takes them from there. Everything runs on Elysium, Ogrodje's Kubernetes cluster at Vultr, in Amsterdam, in namespace metaos-prod, beside Elysium's factory, where agents' Canvases work, MetaOS's previews run and a bridge makes Sentry's issues Linear's. GitHub Actions tests and builds the images, pushes them to Vultr's registry and deploys them, with secrets from Google's Secret Manager.">
   <!--
     MetaOS's architecture, the source of architecture.png (`just architecture` renders it). Keep it in step with the
     system: CLAUDE.md says when.
@@ -40,13 +40,13 @@
   <text class="col" x="1060" y="40">OUTSIDE SERVICES</text>
   <text class="m" x="1060" y="58">called by MetaOS</text>
 
-  <!-- The edge: TLS at Cloudflare, then the cluster's ingress -->
+  <!-- The edge: TLS at Cloudflare, then its tunnel, whose cloudflared in the cluster sends each path to its Service -->
   <rect class="band" x="232" y="92" width="30" height="608" rx="6"/>
-  <text class="m" transform="translate(251 396) rotate(-90)" text-anchor="middle">Cloudflare: TLS, caches public pages → ingress-nginx, by path</text>
+  <text class="m" transform="translate(251 396) rotate(-90)" text-anchor="middle">Cloudflare: TLS, caches public pages → its Tunnel, cloudflared in the cluster, by path</text>
 
-  <!-- Cluster and namespace -->
+  <!-- Cluster and namespace: Elysium, Vultr's VKE in Amsterdam, since 2026-12-02 -->
   <rect class="zone" x="276" y="66" width="748" height="1072" rx="12"/>
-  <text class="zl" x="292" y="88">ogrodje-one · Kubernetes</text>
+  <text class="zl" x="292" y="88">Elysium · Vultr Kubernetes, Amsterdam</text>
   <rect class="zone" x="292" y="100" width="716" height="806" rx="10"/>
   <text class="zl" x="308" y="122">namespace metaos-prod</text>
 
@@ -76,16 +76,18 @@
   <rect class="box" x="20" y="470" width="180" height="96" rx="8"/>
   <text class="t" x="36" y="496">MCP clients</text>
   <text x="36" y="516">Claude Code, claude.ai,</text>
-  <text x="36" y="534">ChatGPT, MCP Inspector</text>
+  <text x="36" y="534">ChatGPT, Codex,</text>
+  <text x="36" y="552">MCP Inspector</text>
 
   <!-- Keycloak -->
-  <rect class="box" x="410" y="350" width="180" height="140" rx="8"/>
+  <rect class="box" x="410" y="350" width="180" height="142" rx="8"/>
   <text class="t" x="426" y="376">Keycloak</text>
   <text class="mono m" x="426" y="394">metaos-auth.ogrodje.si</text>
   <text x="426" y="416">realm metaos</text>
   <text class="m" x="426" y="436">sign-in: Discord, Google</text>
-  <text class="m" x="426" y="454">remembered 30 days idle,</text>
-  <text class="m" x="426" y="470">90 days at most</text>
+  <text class="m" x="426" y="452">remembered 30 days idle,</text>
+  <text class="m" x="426" y="468">90 days at most</text>
+  <text class="m" x="426" y="484">mails as iva@ogrodje.si</text>
 
   <!-- MetaOS -->
   <rect class="box main" x="664" y="144" width="324" height="450" rx="10"/>
@@ -117,10 +119,10 @@
   <text class="mono" x="688" y="564">:9090</text>
   <text x="812" y="564">actuator: health, metrics</text>
 
-  <!-- Postgres, shared with the cluster's other apps -->
+  <!-- Postgres, Elysium's, in namespace pg, shared with the cluster's other apps; backed up to Cloud Storage -->
   <rect class="box" x="664" y="924" width="324" height="192" rx="8"/>
   <text class="t" x="680" y="948">Postgres</text>
-  <text class="m" x="972" y="948" text-anchor="end">CNPG main-cluster, shared</text>
+  <text class="m" x="972" y="948" text-anchor="end">CNPG pg/main-cluster, shared</text>
   <rect class="row" x="676" y="960" width="146" height="44" rx="5"/>
   <text class="mono" x="688" y="978">metaos</text>
   <text class="m" x="688" y="995">domain, audit_log</text>
@@ -161,18 +163,20 @@
   <!-- The gateway reads through Patreon's API and uploads files to it straight from the cluster -->
   <path class="edge" d="M976 704 H1058" marker-end="url(#arrow)"/>
   <text class="m" x="1017" y="698" text-anchor="middle">API, uploads</text>
-  <!-- The browser's pages go out through low, a VM: Patreon's bot check turns away the cluster's address, not low's -->
+  <!-- The browser's pages go out through nuc8, outside any datacenter: Patreon's bot check turns away the cluster's address,
+       not nuc8's -->
   <path class="edge" d="M976 854 H1058" marker-end="url(#arrow)"/>
   <text class="m" x="1017" y="848" text-anchor="middle">tailnet</text>
   <rect class="box" x="1060" y="816" width="160" height="76" rx="8"/>
-  <text class="t" x="1076" y="840">low</text>
-  <text class="m" x="1076" y="858">oto.srv4all.net, the</text>
-  <text class="m" x="1076" y="874">tailnet's exit node</text>
+  <text class="t" x="1076" y="840">nuc8</text>
+  <text class="m" x="1076" y="858">the tailnet's exit node,</text>
+  <text class="m" x="1076" y="874">outside any datacenter</text>
   <path class="edge" d="M1092 816 V738" marker-end="url(#arrow)"/>
   <text class="m" x="1100" y="772">web app, from</text>
-  <text class="m" x="1100" y="788">low's address</text>
+  <text class="m" x="1100" y="788">nuc8's address</text>
 
-  <!-- Temporal: one pod, its services all in one; MetaOS's pods are its workers; its UI is on the tailnet only -->
+  <!-- Temporal: one pod, its services all in one; MetaOS's pods are its workers; its UI is the team's only, behind
+       Cloudflare Access, at metaos-temporal.ogrodje.dev -->
   <rect class="box" x="512" y="640" width="164" height="150" rx="8"/>
   <text class="t" x="528" y="664">Temporal</text>
   <text class="m" x="660" y="664" text-anchor="end">1.32</text>
@@ -182,7 +186,7 @@
   <text class="m" x="590" y="716">one pod</text>
   <rect class="row" x="524" y="742" width="140" height="34" rx="5"/>
   <text class="mono" x="534" y="763">ui</text>
-  <text class="m" x="590" y="763">tailnet only</text>
+  <text class="m" x="590" y="763">Access only</text>
   <path class="edge" d="M670 594 V638" marker-end="url(#arrow)"/>
   <text class="m" x="662" y="612" text-anchor="end">workflows, as</text>
   <text class="m" x="662" y="627" text-anchor="end">its workers</text>
@@ -201,24 +205,28 @@
   <text class="m" x="530" y="894">Temporal's worker</text>
   <path class="edge" d="M590 806 V792" marker-end="url(#arrow)"/>
 
-  <!-- Unleash: the feature flags, which MetaOS and the front-end's server read with its SDKs; its UI on the tailnet only -->
-  <rect class="box" x="316" y="640" width="108" height="116" rx="8"/>
+  <!-- Unleash: the feature flags, which MetaOS and the front-end's server read with its SDKs; its UI the team's only,
+       behind Cloudflare Access, at metaos-unleash.ogrodje.dev -->
+  <rect class="box" x="316" y="640" width="108" height="132" rx="8"/>
   <text class="t" x="330" y="664">Unleash</text>
   <text class="m" x="330" y="682">feature flags</text>
   <text class="m" x="330" y="700">for MetaOS and</text>
   <text class="m" x="330" y="716">metaos-web</text>
-  <text class="m" x="330" y="740">UI: tailnet only</text>
+  <text class="m" x="330" y="740">UI: Cloudflare</text>
+  <text class="m" x="330" y="756">Access only</text>
   <path class="edge" d="M664 582 H390 V638" marker-end="url(#arrow)"/>
   <text class="m" x="600" y="577" text-anchor="middle">flags, every 15 s</text>
-  <path class="edge" d="M340 756 V1086 H662" marker-end="url(#arrow)"/>
-  <path class="edge" d="M416 924 V758" marker-end="url(#arrow)"/>
+  <path class="edge" d="M340 772 V1086 H662" marker-end="url(#arrow)"/>
 
-  <!-- Prometheus, the cluster's: scrapes MetaOS, patreon-gateway, Keycloak, Temporal and Unleash -->
-  <rect class="box" x="410" y="924" width="180" height="92" rx="8"/>
-  <text class="t" x="426" y="948">Prometheus</text>
-  <text class="m" x="426" y="968">ServiceMonitors: MetaOS,</text>
-  <text class="m" x="426" y="984">patreon-gateway, Keycloak,</text>
-  <text class="m" x="426" y="1000">Temporal, Unleash</text>
+  <!-- Elysium's factory, beside MetaOS in the cluster (infra/elysium/factory): agents' Canvases, MetaOS's previews, and
+       the bridge that makes Sentry's issues Linear's. No Prometheus yet, so nothing scrapes the services' metrics -->
+  <rect class="box" x="410" y="924" width="180" height="124" rx="8"/>
+  <text class="t" x="426" y="948">Elysium's factory</text>
+  <text class="m" x="426" y="968">agents' Canvases,</text>
+  <text class="m" x="426" y="984">MetaOS's previews at</text>
+  <text class="mono m" x="426" y="1000">preview-N.ogrodje.dev</text>
+  <text class="m" x="426" y="1020">the bridge: Sentry's</text>
+  <text class="m" x="426" y="1036">issues to Linear</text>
 
   <!-- Outside services; dashed: connected and checked, but no feature uses it yet -->
   <rect class="box" x="1060" y="132" width="160" height="36" rx="8"/>
@@ -240,8 +248,8 @@
   <text class="t" x="1076" y="347">Dropbox</text>
   <text class="m" x="1076" y="361">artwork, episode files</text>
   <rect class="box" x="1060" y="372" width="160" height="36" rx="8"/>
-  <text class="t" x="1076" y="387">Hygraph</text>
-  <text class="m" x="1076" y="401">CMS · pictures by URL</text>
+  <text class="t" x="1076" y="387">Discord</text>
+  <text class="m" x="1076" y="401">weekly events · webhook</text>
   <rect class="box" x="1060" y="412" width="160" height="36" rx="8"/>
   <text class="t" x="1076" y="427">Event sources</text>
   <text class="m" x="1076" y="441">Meetup, iCal · scrapers</text>
@@ -265,11 +273,32 @@
   <text class="t" x="1076" y="591">Sentry</text>
   <text class="m" x="1076" y="607">US · errors, logs, traces;</text>
   <text class="m" x="1076" y="622">browser, uptime check</text>
-  <text class="m" x="1060" y="924">all but Hygraph, event sources,</text>
-  <text class="m" x="1060" y="940">the web, Sentry and</text>
-  <text class="m" x="1060" y="956">speech-to-text providers</text>
-  <text class="m" x="1060" y="972">checked hourly, reported as</text>
-  <text class="mono m" x="1060" y="990">metaos_*_connected</text>
+  <text class="m" x="1060" y="922">all but Discord, event sources,</text>
+  <text class="m" x="1060" y="938">speech-to-text, the web and</text>
+  <text class="m" x="1060" y="954">Sentry checked hourly,</text>
+  <text class="m" x="1060" y="970">reported as</text>
+  <text class="mono m" x="1060" y="986">metaos_*_connected</text>
+
+  <!-- Postgres's backups: Barman Cloud to a bucket of their own, ogrodje-metaos-pg-backups -->
+  <rect class="box" x="1060" y="1006" width="160" height="64" rx="8"/>
+  <text class="t" x="1076" y="1028">Postgres backups</text>
+  <text class="m" x="1076" y="1046">Cloud Storage · Barman</text>
+  <text class="m" x="1076" y="1062">point-in-time recovery</text>
+  <path class="edge" d="M988 1038 H1058" marker-end="url(#arrow)"/>
+
+  <!-- Delivery: GitHub Actions tests and builds the images, pushes them to Vultr's registry beside Elysium and deploys
+       them to metaos-prod as metaos-deployer, with its secrets from Google's Secret Manager -->
+  <text class="col" x="20" y="770">DELIVERY</text>
+  <rect class="box" x="20" y="790" width="180" height="148" rx="8"/>
+  <text class="t" x="36" y="814">GitHub Actions</text>
+  <text class="m" x="36" y="834">tests, builds the images,</text>
+  <text class="m" x="36" y="850">pushes them to Vultr's</text>
+  <text class="m" x="36" y="866">registry beside Elysium</text>
+  <text class="m" x="36" y="882">and deploys them, as</text>
+  <text class="mono m" x="36" y="898">metaos-deployer</text>
+  <text class="m" x="36" y="922">secrets: Secret Manager</text>
+  <path class="edge" d="M200 866 H290" marker-end="url(#arrow)"/>
+  <text class="m" x="238" y="859" text-anchor="middle">deploys</text>
 
   <!-- Browser to the front-end for its pages, which asks MetaOS's GraphQL API inside the cluster -->
   <path class="edge" d="M200 166 H408" marker-end="url(#arrow)"/>
@@ -299,16 +328,7 @@
   <path class="edge" d="M684 594 V922" marker-end="url(#arrow)"/>
   <text class="m" x="692" y="919">JPA · Flyway · LISTEN</text>
 
-  <!-- Prometheus scrapes the actuator, which no Ingress routes -->
-  <path class="edge" d="M500 924 V560 H662" marker-end="url(#arrow)"/>
-  <text class="m" x="508" y="612">scrapes</text>
-  <!-- And Keycloak's management port, which no Ingress routes either -->
-  <path class="edge" d="M440 924 V492" marker-end="url(#arrow)"/>
 
-  <rect class="box" x="1030" y="75" width="142" height="38" rx="8"/>
-  <text class="t" x="1040" y="91">Discord</text>
-  <text class="m" x="1040" y="106">weekly events · webhook</text>
-  <path class="edge" d="M988 139 H1010 V94 H1028" marker-end="url(#arrow)"/>
   <!-- MetaOS to the outside services -->
   <path class="edge" d="M988 150 H1058" marker-end="url(#arrow)"/>
   <path class="edge" d="M988 190 H1058" marker-end="url(#arrow)"/>
