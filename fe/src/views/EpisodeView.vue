@@ -286,6 +286,7 @@ const pastTitle = useScrolledPast(titleBlock)
               <FontAwesomeIcon class="session-icon" :icon="faCalendar" aria-hidden="true"/>
               <RouterLink v-if="team" :to="path(sessionPath(episode.session))">{{ sessionTitle(episode.session, dateLocale) }}</RouterLink>
               <template v-else>{{ sessionTitle(episode.session, dateLocale) }}</template>
+              <span v-if="episode.session.cancelledAt" class="aside"> · {{ t('sessions.cancelled') }}</span>
             </Fact>
             <Fact v-if="episode.recommendedBy" :label="t('episode.facts.recommendedBy')">
               <RouterLink :to="path(personPath(episode.recommendedBy))">{{ episode.recommendedBy.name }}</RouterLink>

@@ -134,6 +134,7 @@ const FIELDS: Record<string, string> = {
   'Patreon bonus (audio only)': 'patreonBonusAudio', 'Summary': 'summary', 'Tiny summary': 'tinySummary',
   'AI summary': 'machineSummary', 'Thumbnail': 'thumbnail', 'Thumbnail B': 'thumbnailB', 'Thumbnail C': 'thumbnailC',
   'Web picture': 'web', 'Cover': 'cover', 'Name': 'name', 'Date': 'date', 'Location': 'location', 'Address': 'address',
+  'Reason': 'cancelReason',
 }
 
 function fieldName(field: string, t: Translate) {

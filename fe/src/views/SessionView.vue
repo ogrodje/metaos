@@ -5,6 +5,7 @@ import { RouterLink, useRoute } from 'vue-router'
 import { keepUnchanged, useLiveRefresh } from '@/changes'
 import { COMMENT_FIELDS } from '@/comments'
 import ActivityFeed from '@/components/ActivityFeed.vue'
+import CancelSession from '@/components/CancelSession.vue'
 import DocLinks from '@/components/DocLinks.vue'
 import DropboxFolderList from '@/components/DropboxFolderList.vue'
 import EpisodeItem from '@/components/EpisodeItem.vue'
@@ -21,10 +22,11 @@ import PhotoStrip from '@/components/PhotoStrip.vue'
 import RenameSession from '@/components/RenameSession.vue'
 import SignInPrompt from '@/components/SignInPrompt.vue'
 import {
-  DROPBOX_FIELDS, EPISODE_FIELDS, formatDate, HISTORY_FIELDS, KOOFR_FIELDS, type KoofrPhoto, photosOf, relativeDate,
-  type Session, type SessionDetails, sessionName, sessionPlace, sessionTitle,
+  DROPBOX_FIELDS, EPISODE_FIELDS, formatDate, HISTORY_FIELDS, KOOFR_FIELDS, type KoofrPhoto, photosOf, REINSTATE_SESSION,
+  relativeDate, type Session, type SessionDetails, sessionName, sessionPlace, sessionTitle,
 } from '@/episodes'
-import { graphql } from '@/graphql'
+import { errorMessage, graphql } from '@/graphql'
+import { RECORDED } from '@/lists'
 import { useScrolledPast } from '@/scroll'
 import { useAuthStore } from '@/stores/auth'
 import { usePageTitle } from '@/title'
@@ -53,7 +55,8 @@ async function loadSession(id: string, quietly = false) {
   try {
     const data = await graphql<{ session: SessionDetails | null }>(`query ($id: ID!) {
       session(id: $id) {
-        id date name location address documents { fileId url } ${KOOFR_FIELDS} ${DROPBOX_FIELDS} ${HISTORY_FIELDS}
+        id date name location address cancelledAt cancelReason documents { fileId url } ${KOOFR_FIELDS} ${DROPBOX_FIELDS}
+        ${HISTORY_FIELDS}
         ${COMMENT_FIELDS} episodes { ${EPISODE_FIELDS} }
       }
     }`, { id })
@@ -93,8 +96,43 @@ function renamed(changed: Pick<Session, 'id' | 'name' | 'location'>) {
   if (session.value?.id === changed.id) session.value = { ...session.value, name: changed.name, location: changed.location }
 }
 
-// Another session, e.g. one linked from this one's activity, isn't renamed
-watch(() => route.params.id, () => { renaming.value = false })
+// Calling it off under its heading, and taking that back; back to the button once it's done or called off
+const cancelling = ref(false)
+const cancelButton = ref<HTMLButtonElement>()
+const reinstating = ref(false)
+const reinstateError = ref<unknown>()
+
+async function stopCancelling() {
+  cancelling.value = false
+  await nextTick()
+  cancelButton.value?.focus()
+}
+
+// One an episode was recorded in happened, so it isn't called off (Sessions.kt): its episodes that weren't are
+const cancellable = computed(() => !!session.value && !session.value.cancelledAt
+  && !session.value.episodes.some((episode) => RECORDED.includes(episode.status)))
+
+// Its episodes changed with it, so the page loads again, as the live updates would a moment later
+async function reinstate() {
+  if (!session.value || reinstating.value) return
+  reinstating.value = true
+  reinstateError.value = undefined
+  try {
+    await graphql(REINSTATE_SESSION, { id: session.value.id })
+    reloadQuietly(session.value.id)
+  } catch (e) {
+    reinstateError.value = e
+  } finally {
+    reinstating.value = false
+  }
+}
+
+// Another session, e.g. one linked from this one's activity, isn't renamed or cancelled
+watch(() => route.params.id, () => {
+  renaming.value = false
+  cancelling.value = false
+  reinstateError.value = undefined
+})
 
 // The same list while it's the same, as the photos page through them from the first again when they change
 const photos = computed<KoofrPhoto[]>((previous) =>
@@ -132,6 +170,8 @@ const hasFiles = computed(() => !!session.value
             <button v-if="auth.team" ref="renameButton" type="button" class="text-button rename" @click="renaming = true">
               {{ session.name ? t('sessions.rename') : t('sessions.nameIt') }}
             </button>
+            <button v-if="auth.team && cancellable && !cancelling" ref="cancelButton" type="button" class="text-button"
+                    @click="cancelling = true">{{ t('sessions.cancel') }}</button>
           </div>
           <p class="meta">
             <span>{{ t('sessions.kind') }}<template v-if="sessionName(session)">
@@ -139,6 +179,20 @@ const hasFiles = computed(() => !!session.value
               <template v-if="sessionPlace(session)"> · {{ sessionPlace(session) }}</template>
             </template></span>
           </p>
+          <CancelSession v-if="cancelling && cancellable" :session="session" @cancelled="reloadQuietly(session.id)" @close="stopCancelling"/>
+          <!-- Called off, since when and why; the team takes it back -->
+          <div v-if="session.cancelledAt" class="cancelled" role="note">
+            <p>
+              <strong>{{ t('sessions.cancelledOn', { date: formatDate(session.cancelledAt, dateLocale) }) }}</strong>
+              <template v-if="session.cancelReason"> · <span lang="sl">{{ session.cancelReason }}</span></template>
+            </p>
+            <button v-if="auth.team" type="button" class="text-button" :aria-disabled="reinstating || undefined"
+                    aria-describedby="reinstate-hint" @click="reinstate">
+              {{ reinstating ? t('sessions.reinstating') : t('sessions.reinstate') }}
+            </button>
+            <p v-if="auth.team" id="reinstate-hint" class="hint">{{ t('sessions.reinstateHint') }}</p>
+            <p v-if="reinstateError" class="error" role="alert">{{ errorMessage(reinstateError, t) }}</p>
+          </div>
         </header>
       </div>
 
@@ -148,7 +202,7 @@ const hasFiles = computed(() => !!session.value
           <dl>
             <Fact :label="t('sessions.when')">
               <time :datetime="session.date">{{ formatDate(session.date, dateLocale) }}</time>
-              <span class="aside"> · {{ relativeDate(session.date, dateLocale) }}</span>
+              <span class="aside"> · {{ session.cancelledAt ? t('sessions.cancelled') : relativeDate(session.date, dateLocale) }}</span>
             </Fact>
             <Fact v-if="session.location" :label="t('sessions.location')">{{ session.location }}</Fact>
             <Fact v-if="session.address" :label="t('sessions.address')">{{ session.address }}</Fact>
@@ -201,6 +255,37 @@ const hasFiles = computed(() => !!session.value
 
 .aside {
   color: var(--muted);
+}
+
+// That it's off, under its name, in a box as a notice is, with Reinstate after why
+.cancelled {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 12px;
+  row-gap: 2px;
+  max-width: 680px;
+  margin-top: 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius);
+  background: var(--surface);
+  line-height: 22px;
+
+  strong {
+    font-weight: 600;
+  }
+
+  .hint, .error {
+    flex-basis: 100%;
+    font-size: var(--text-small);
+    line-height: 20px;
+    color: var(--muted);
+  }
+
+  .error {
+    color: var(--accent-text);
+  }
 }
 
 // The doc icons' glyphs, not their hit areas, line up with the text

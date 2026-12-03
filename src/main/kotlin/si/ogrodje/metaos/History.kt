@@ -85,7 +85,9 @@ private val EPISODE_COLUMNS = linkedMapOf(
     "thumbnail_image_id" to "Thumbnail", "thumbnail_b_image_id" to "Thumbnail B", "thumbnail_c_image_id" to "Thumbnail C",
     "web_image_id" to "Web picture", "cover_image_id" to "Cover",
 )
-private val SESSION_COLUMNS = linkedMapOf("name" to "Name", "date" to "Date", "location" to "Location", "address" to "Address")
+private val SESSION_COLUMNS = linkedMapOf(
+    "name" to "Name", "date" to "Date", "location" to "Location", "address" to "Address", "cancel_reason" to "Reason",
+)
 // A person's, but for their email, which their page doesn't show either
 private val PERSON_COLUMNS = linkedMapOf(
     "name" to "Name", "bio" to "Bio", "homepage_url" to "Website", "linkedin_url" to "LinkedIn", "twitter_url" to "X",
@@ -472,6 +474,10 @@ private class Names(
             row.operation == "INSERT" -> Described("Created the $what", fields(diff, columns))
             row.operation == "DELETE" -> Described("Deleted the $what for good")
             deletedAt != null -> Described(if (deletedAt.to != null) "Deleted the $what" else "Restored the $what")
+            diff["cancelled_at"] != null -> Described(
+                if (diff.getValue("cancelled_at").to != null) "Cancelled the $what" else "Reinstated the $what",
+                fields(diff, columns),
+            )
             diff["archived_at"] != null -> Described(
                 if (diff.getValue("archived_at").to != null) "Archived the $what" else "Brought the $what back from the archive",
                 fields(diff, columns),

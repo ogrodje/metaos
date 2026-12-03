@@ -14,7 +14,7 @@ const props = defineProps<{
   overdue?: boolean
 }>()
 
-const { dateLocale, path } = useLocale()
+const { t, dateLocale, path } = useLocale()
 
 const day = computed(() => {
   const date = props.group.session ? new Date(props.group.session.date) : null
@@ -33,7 +33,9 @@ const day = computed(() => {
         <RouterLink :to="path(sessionPath(group.session))">{{ sessionName(group.session) ?? formatDate(group.session.date, dateLocale) }}</RouterLink>
         <time class="date" :datetime="group.session.date">{{ formatDate(group.session.date, dateLocale) }}</time>
       </span>
-      <span class="when" :class="{ overdue }">{{ relativeDate(group.session.date, dateLocale) }}</span>
+      <!-- Called off: what's in it was set back since, and wants moving (attention) -->
+      <span v-if="group.session.cancelledAt" class="when overdue">{{ t('sessions.cancelled') }}</span>
+      <span v-else class="when" :class="{ overdue }">{{ relativeDate(group.session.date, dateLocale) }}</span>
       <span class="files"><FileLinks :of="group.session"/></span>
     </h3>
     <ul class="episodes">

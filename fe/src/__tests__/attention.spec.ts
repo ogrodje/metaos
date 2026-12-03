@@ -5,9 +5,9 @@ import { t, tSl } from './i18n'
 
 const today = new Date(2026, 9, 23)
 
-function session(date: string, documents = 0): Session {
+function session(date: string, documents = 0, cancelledAt: string | null = null): Session {
   return {
-    id: `s-${date}`, date, name: null, location: null, koofrFolders: [], dropboxFolders: [],
+    id: `s-${date}`, date, name: null, location: null, cancelledAt, koofrFolders: [], dropboxFolders: [],
     documents: Array.from({ length: documents }, (_, i) => ({ fileId: `d${i}`, url: '' })),
   }
 }
@@ -27,6 +27,14 @@ describe('concerns', () => {
   it('flags a recording whose date passed while it is still to be recorded', () => {
     const [concern] = concerns([episode('S5E9', 'SCHEDULED', { session: session('2026-10-22') })], [], t, today)
     expect(concern?.reasons).toEqual(['Recording date passed, still scheduled'])
+  })
+
+  it('flags an episode still to be recorded in a session that was cancelled, rather than its date', () => {
+    const cancelled = session('2026-10-22', 1, '2026-10-20T09:00:00Z')
+    const [concern] = concerns([episode('S5E9', 'IDEA', { session: cancelled, people: [candidate] })], [], t, today)
+    expect(concern?.reasons).toEqual(['Its session was cancelled: move it to another, or cancel it too'])
+    expect(episodeConcerns(episode('S5E9', 'PLANNED', { session: cancelled }), tSl, today))
+      .toEqual(['Snemanje je preklicano: epizodo prestavite v drugo ali pa jo prav tako prekličite'])
   })
 
   it("doesn't flag a recording today", () => {

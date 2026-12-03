@@ -270,6 +270,28 @@ interface EpisodesRepository : JpaRepository<Episode, UUID> {
     )
     fun reattachToSession(sessionId: UUID): Int
 
+    // The session's episodes its latest cancellation cancelled (Sessions.cancel, the same transaction, so the same
+    // changed_at), back at the status they had; not one whose status or session has changed since
+    @Modifying(clearAutomatically = true)
+    @Query(
+        """
+        update episodes e set status = a.old_row ->> 'status'
+        from audit_log a
+        where e.session_id = :sessionId and e.deleted_at is null and e.status = 'CANCELLED'
+          and a.table_name = 'episodes' and a.row_id = e.id
+          and a.old_row ->> 'status' <> 'CANCELLED' and a.new_row ->> 'status' = 'CANCELLED'
+          and a.changed_at = (select max(changed_at) from audit_log
+                              where table_name = 'sessions' and row_id = :sessionId
+                                and old_row ->> 'cancelled_at' is null and new_row ->> 'cancelled_at' is not null)
+          and not exists (select from audit_log later
+                          where later.table_name = 'episodes' and later.row_id = e.id and later.changed_at > a.changed_at
+                            and (later.old_row ->> 'status' is distinct from later.new_row ->> 'status'
+                                 or later.old_row ->> 'session_id' is distinct from later.new_row ->> 'session_id'))
+        """,
+        nativeQuery = true,
+    )
+    fun uncancelWithSession(sessionId: UUID): Int
+
     @Modifying(clearAutomatically = true)
     @Query(
         """

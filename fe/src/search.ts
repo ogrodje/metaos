@@ -45,6 +45,8 @@ export interface FoundSession {
   name: string | null
   location: string | null
   address: string | null
+  // When it was called off; null while it's on
+  cancelledAt: string | null
   episodes: Pick<Episode, 'id' | 'code' | 'title'>[]
 }
 
@@ -102,7 +104,7 @@ export const SEARCH_QUERY = `query ($text: String!, $limit: Int!) {
     season
     episodes { episode { ${EPISODE_FIELDS} } matchedIn snippet }
     people { person { ${PERSON_FIELDS} } matchedIn }
-    sessions { session { id date name location address episodes { id code title } } matchedIn }
+    sessions { session { id date name location address cancelledAt episodes { id code title } } matchedIn }
     organisations { organisation { id name description tier archived venueName venueAddress } matchedIn }
     events {
       event { id title url start end hasStartTime hasEndTime hidden place { name address fromOrganisation } organisation { id name } }
