@@ -358,7 +358,7 @@ defineExpose({ open })
                     {{ formatDate(item.hit.session.date, dateLocale) }}<template v-if="sessionPlace(item.hit.session)"> · <MarkedText :text="sessionPlace(item.hit.session)!" :words="words"/></template><template v-if="item.hit.session.episodes.length"> · {{ item.hit.session.episodes.map((episode) => episode.code ?? episode.title).join(', ') }}</template>
                   </span>
                 </span>
-                <span class="side"/>
+                <span class="side">{{ item.hit.session.cancelledAt ? t('sessions.cancelled') : '' }}</span>
               </template>
               <span class="enter" aria-hidden="true">↵</span>
             </li>

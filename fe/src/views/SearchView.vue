@@ -206,6 +206,7 @@ useLiveRefresh(() => search(true))
               <span v-if="sessionPlace(hit.session)" class="aside"><MarkedText :text="sessionPlace(hit.session)!" :words="words"/></span>
               <span v-if="hit.session.address" class="aside"><MarkedText :text="hit.session.address" :words="words"/></span>
               <span v-if="hit.session.episodes.length" class="aside">{{ hit.session.episodes.map((episode) => episode.code ?? episode.title).join(', ') }}</span>
+              <span v-if="hit.session.cancelledAt" class="aside">{{ t('sessions.cancelled') }}</span>
             </li>
           </ul>
         </section>

@@ -53,6 +53,7 @@
       "added": "Dodana",
       "address": "Naslov",
       "aired": "Izšla",
+      "cancelReason": "Razlog",
       "code": "Koda",
       "cover": "Naslovnica",
       "date": "Datum",
@@ -141,7 +142,8 @@
     "noDoc": "Ni dokumenta",
     "notDistributed": "Objavljena pred {n} dnem, a še ni na YouTubu ali Patreonu | Objavljena pred {n} dnevoma, a še ni na YouTubu ali Patreonu | Objavljena pred {n} dnevi, a še ni na YouTubu ali Patreonu | Objavljena pred {n} dnevi, a še ni na YouTubu ali Patreonu",
     "notReleased": "Posneta pred {n} dnem, še ni objavljena | Posneta pred {n} dnevoma, še ni objavljena | Posneta pred {n} dnevi, še ni objavljena | Posneta pred {n} dnevi, še ni objavljena",
-    "passed": "Datum snemanja je minil, a je še vedno {status}"
+    "passed": "Datum snemanja je minil, a je še vedno {status}",
+    "sessionCancelled": "Snemanje je preklicano: epizodo prestavite v drugo ali pa jo prav tako prekličite"
   },
   "auth": {
     "refreshFailed": "prijave pri Keycloaku ni bilo mogoče osvežiti; poskusite znova čez trenutek",
@@ -1182,6 +1184,18 @@
   "sessions": {
     "about": "O snemanju",
     "address": "Naslov",
+    "cancel": "Prekliči snemanje",
+    "cancelForm": {
+      "cancelling": "Preklicujemo …",
+      "keep": "Ne prekliči",
+      "placeholder": "npr. gostov delodajalec tega ni dovolil",
+      "reason": "Zakaj snemanja ne bo",
+      "stays": "Ostane tu, z dokumenti in pogovorom, označeno kot preklicano.",
+      "withEpisodes": "Ostane tu, označeno kot preklicano, z njim pa se prekličejo tudi njegove epizode, ki še niso posnete: {episodes}. Če boste katero posneli drugič, jo najprej prestavite v drugo snemanje."
+    },
+    "cancelled": "Preklicano",
+    "cancelledLabel": "{label} (preklicano)",
+    "cancelledOn": "Preklicano {date}",
     "docs": "Dokumenti",
     "episodes": "Epizode",
     "files": "Datoteke",
@@ -1200,6 +1214,9 @@
     "notFound": "Morda je bilo izbrisano. Prihajajoča snemanja so na domači strani, snemanje vsake epizode pa na njeni strani.",
     "notFoundTitle": "Tega snemanja ni",
     "photos": "Fotografije",
+    "reinstate": "Obnovi",
+    "reinstateHint": "Ko ga obnovite, snemanje znova velja, epizode, preklicane z njim, pa so spet tam, kjer so bile.",
+    "reinstating": "Obnavljamo …",
     "rename": "Preimenuj",
     "signIn": "Podrobnosti in zgodovina snemanj so za ekipo Ogrodja. Prijavite se z Discordom ali Googlom ali pa MetaOS uporabljajte prek MCP v svojem asistentu AI: kako ga povežete, pove stran {usage}.",
     "signInTitle": "Prijavite se in poglejte to snemanje",
@@ -1210,6 +1227,7 @@
     "descriptions": {
       "add_episode_distribution": "Zabeleži objavo, ki promovira epizodo, po njenem URL-ju, na primer na Discordu, LinkedInu ali Redditu; MetaOS pridobi njen predogled",
       "assign_person_to_episode": "Dodeli osebi vlogo na epizodi: voditelj, sovoditelj, gost, producent, svetovalec, oblikovalec ali kandidat za nekoga, ki bi lahko bil gost",
+      "cancel_session": "Prekliče snemanje, ki ga ne bo, in pove zakaj; ostane, označeno kot preklicano, z njim pa se prekličejo njegove epizode, ki še niso posnete",
       "cancel_transcription": "Ustavi prepisovanje, ki teče, in z njim tudi ponudnikovo",
       "cancel_youtube_upload": "Ustavi nalaganje na YouTube, ki še teče; video, ki je takrat že na YouTubu, tam ostane, zaseben",
       "comment_on_episode": "Komentira epizodo ali idejo v vašem imenu, v Markdownu",
@@ -1310,6 +1328,7 @@
       "refresh_distribution_preview": "Znova pridobi predogled objave, na primer ko se je spremenila",
       "refresh_events": "Takoj znova prebere dogodke vseh organizacij ali ene, ne šele čez uro",
       "refresh_youtube_videos": "Pogleda kanal na YouTubu zdaj, ne šele ob naslednji uri",
+      "reinstate_session": "Obnovi preklicano snemanje in epizode, ki so bile preklicane z njim",
       "remove_episode_distribution": "Odstrani objavo z epizode; če je to ena od njenih povezav, se počisti tudi na epizodi",
       "remove_episode_image": "Odstrani eno od slik epizode",
       "remove_episode_media": "Odstrani video ali zvočno datoteko z epizode in jo izbriše",

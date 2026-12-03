@@ -1,6 +1,6 @@
 // What on the home page needs the team's attention: episodes whose recording date passed while they're still to be
-// recorded, recordings coming up without what they need, episodes long in production, and released episodes that
-// aren't on YouTube or Patreon a few days on
+// recorded, or whose session was called off, recordings coming up without what they need, episodes long in production,
+// and released episodes that aren't on YouTube or Patreon a few days on
 
 import { candidates, daysFrom, type Episode, type EpisodeStatus, guests, statusName } from '@/episodes'
 import type { Translate } from '@/i18n'
@@ -56,6 +56,12 @@ export function concerns(
     const date = recordingDay(episode)
     if (!date) continue
     const days = daysFrom(today, date)
+    // Cancelling a session cancels its episodes, so one still to be recorded in it was set back since: to record it,
+    // it's moved to another session, else it's cancelled too
+    if (episode.session?.cancelledAt) {
+      found.push({ episode, reasons: [t('attention.sessionCancelled')], date, rank: Math.min(days, 0) - 100_000 })
+      continue
+    }
     const reasons: string[] = []
     if (days < 0) {
       reasons.push(t('attention.passed', { status: statusName(episode.status, t).toLowerCase() }))

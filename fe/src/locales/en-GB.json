@@ -53,6 +53,7 @@
       "added": "Added",
       "address": "Address",
       "aired": "Aired",
+      "cancelReason": "Reason",
       "code": "Code",
       "cover": "Cover",
       "date": "Date",
@@ -141,7 +142,8 @@
     "noDoc": "No doc",
     "notDistributed": "Released {n} day ago, not on YouTube or Patreon | Released {n} days ago, not on YouTube or Patreon",
     "notReleased": "Recorded {n} day ago, not released yet | Recorded {n} days ago, not released yet",
-    "passed": "Recording date passed, still {status}"
+    "passed": "Recording date passed, still {status}",
+    "sessionCancelled": "Its session was cancelled: move it to another, or cancel it too"
   },
   "auth": {
     "refreshFailed": "couldn't refresh the sign-in with Keycloak; try again in a moment",
@@ -1182,6 +1184,18 @@
   "sessions": {
     "about": "About the session",
     "address": "Address",
+    "cancel": "Cancel session",
+    "cancelForm": {
+      "cancelling": "Cancelling…",
+      "keep": "Keep it",
+      "placeholder": "e.g. the guest's employer didn't allow it",
+      "reason": "Why it won't happen",
+      "stays": "It stays here, with its docs and discussion, marked cancelled.",
+      "withEpisodes": "It stays here, marked cancelled, and its episodes that weren't recorded are cancelled with it: {episodes}. To record one another day, move it to another session first."
+    },
+    "cancelled": "Cancelled",
+    "cancelledLabel": "{label} (cancelled)",
+    "cancelledOn": "Cancelled on {date}",
     "docs": "Docs",
     "episodes": "Episodes",
     "files": "Files",
@@ -1200,6 +1214,9 @@
     "notFound": "It may have been deleted. The home page lists the upcoming recordings, and each episode's page its session.",
     "notFoundTitle": "There's no such recording session",
     "photos": "Photos",
+    "reinstate": "Reinstate",
+    "reinstateHint": "Reinstating it puts it on again, with the episodes cancelled with it back where they were.",
+    "reinstating": "Reinstating…",
     "rename": "Rename",
     "signIn": "A recording session's details and history are for Ogrodje's team. Sign in with Discord or Google, or use MetaOS from your AI assistant over MCP: {usage} shows how to connect it.",
     "signInTitle": "Sign in to see this session",
@@ -1210,6 +1227,7 @@
     "descriptions": {
       "add_episode_distribution": "Log a post that promotes an episode, by its URL, e.g. on Discord, LinkedIn or Reddit; MetaOS fetches its preview",
       "assign_person_to_episode": "Give a person a role on an episode: host, co-host, guest, producer, consultant, designer, or candidate for someone who could be its guest",
+      "cancel_session": "Call off a session that won't happen, saying why; it stays, marked cancelled, and its episodes that weren't recorded are cancelled with it",
       "cancel_transcription": "Stop a transcription that's on, and the provider's with it",
       "cancel_youtube_upload": "Stop an upload to YouTube that's still on; a video that's on YouTube by then stays there, private",
       "comment_on_episode": "Comment on an episode or idea as you, in Markdown",
@@ -1310,6 +1328,7 @@
       "refresh_distribution_preview": "Fetch a post's preview again, e.g. after it changed",
       "refresh_events": "Read every organisation's events again now, or one's, rather than in the hour",
       "refresh_youtube_videos": "Look at the YouTube channel now, rather than at the next hour",
+      "reinstate_session": "Take a session's cancellation back, with the episodes it cancelled",
       "remove_episode_distribution": "Take a post off an episode; one of its links is cleared on the episode too",
       "remove_episode_image": "Take one of its pictures off an episode",
       "remove_episode_media": "Take a video or audio file off its episode, and delete it",

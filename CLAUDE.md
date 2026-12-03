@@ -261,6 +261,17 @@ yarn test       # the tests in src/**/__tests__, with vitest (also ./gradlew feT
   there (`RenameSession.vue`), through the `updateSession` mutation (`SessionsGraphQL.kt`, with `metaos:write`, as
   `update_session` does over MCP; both through `Sessions` in `Sessions.kt`). `createSession` creates one, as
   `create_session` does; no page uses it yet.
+- A session that won't happen is cancelled, not deleted
+  ([`V45__session_cancellations.sql`](src/main/resources/db/migration/V45__session_cancellations.sql): `cancelled_at`,
+  `cancel_reason`), so it stays where it was, with its episodes, docs and discussion, known to be off and why
+  (`cancel_session`, `cancelSession`, and on its page Cancel session, `CancelSession.vue`). Its episodes that weren't
+  recorded yet (IDEA, PLANNED, SCHEDULED, ON_HOLD) are cancelled with it, as an episode is (`CANCELLED`, which is
+  still the Episodes page's, folded with those on hold); one to record another day is moved to another session first,
+  as a cancelled session takes no episodes. One an episode was recorded in happened, so isn't cancelled. Reinstating
+  it (`reinstate_session`, `reinstateSession`, Reinstate) takes both columns back, and its episodes that cancelling it
+  cancelled back to the status they had, from the audit log, as restoring a session reattaches its episodes, unless
+  their status or session changed since. Wherever a session is labelled it says it's cancelled (`sessionLabel`), and
+  an episode still to be recorded in one, set back since, needs attention (`attention.sessionCancelled`).
 - The Episodes page lists what's in the works (the team's) by stage, in the order episodes go through them (`byStage`
   in `lists.ts`), each with its recording session under its title, by its name, else its date, leading to its page
   (`EpisodeRow`, not under its session's own heading), with those on hold or cancelled folded at the end, then the

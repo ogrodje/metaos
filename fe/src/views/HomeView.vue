@@ -64,9 +64,10 @@ const sections = computed(() =>
     groups?.length ? [{ id, title, groups, count: groups.reduce((n, group) => n + group.episodes.length, 0) }] : []),
 )
 
-// A session's date that passed while it's still among the upcoming recordings
+// A session's date that passed while it's still among the upcoming recordings (a cancelled one says so instead)
 function overdue(section: Section, group: SessionGroup) {
-  return section.id === 'upcoming-recordings' && !!group.session && daysFrom(new Date(), group.session.date) < 0
+  return section.id === 'upcoming-recordings' && !!group.session && !group.session.cancelledAt
+    && daysFrom(new Date(), group.session.date) < 0
 }
 
 async function fetchReleased() {

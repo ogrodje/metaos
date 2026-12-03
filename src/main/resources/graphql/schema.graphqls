@@ -283,6 +283,17 @@ type Mutation {
     """
     updateSession(id: ID!, date: String, name: String, location: String, address: String): Session!
     """
+    Call off a recording session that won't happen, saying why, as cancel_session does over MCP: it stays, with its
+    episodes, docs and discussion, marked cancelled, and its episodes that weren't recorded yet are cancelled with it. A
+    session an episode was recorded in can't be. A cancelled one only changes why.
+    """
+    cancelSession(id: ID!, reason: String): Session!
+    """
+    Take a session's cancellation back, as reinstate_session does over MCP: it's on again, and the episodes cancelling it
+    cancelled are back at the status they had, unless they've changed since.
+    """
+    reinstateSession(id: ID!): Session!
+    """
     Start uploading a picture, PNG, JPEG, WebP or GIF of size bytes, up to 50 MB: it's sent straight to MetaOS's bucket,
     then setEpisodeImage, setPersonAvatar or setOrganisationLogo makes it theirs
     """
@@ -1199,6 +1210,13 @@ type Session {
     name: String
     "Where it is, e.g. the venue"
     location: String
+    """
+    When it was called off, an instant, e.g. 2026-11-13T12:10:34Z; null while it's on. A cancelled session stays, with
+    its episodes, which were cancelled with it.
+    """
+    cancelledAt: String
+    "Why it was called off, as the team said. Null while it's on, and without a signed-in user."
+    cancelReason: String
     "Google Docs about the session, e.g. its recording day plan, the first linked first. None without a signed-in user."
     documents: [Document!]!
     "Street address of the location. Null without a signed-in user."

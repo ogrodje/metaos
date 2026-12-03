@@ -37,6 +37,13 @@ export const IN_THE_WORKS: EpisodeStatus[] = ['PLANNED', 'SCHEDULED', 'RECORDED'
 /** Where an episode is put aside, out of the way of those being made */
 export const SET_ASIDE: EpisodeStatus[] = ['ON_HOLD', 'CANCELLED']
 
+/**
+ * The episodes a cancelled session cancels with it, as they weren't recorded yet, and those that say it happened, so it
+ * isn't cancelled (Sessions.kt)
+ */
+export const NOT_RECORDED: EpisodeStatus[] = ['IDEA', 'PLANNED', 'SCHEDULED', 'ON_HOLD']
+export const RECORDED: EpisodeStatus[] = ['RECORDED', 'IN_PRODUCTION', 'READY', 'EARLY_ACCESS', 'PUBLISHED']
+
 /** The stages the Episodes page shows one of (?status=), e.g. from the home page's: every one but an idea's */
 export const STAGES: EpisodeStatus[] = [...IN_THE_WORKS, 'PUBLISHED', ...SET_ASIDE]
 

@@ -79,6 +79,33 @@
     },
     "title" : "Assign person to episode"
   },
+  "cancel_session" : {
+    "annotations" : {
+      "destructiveHint" : true,
+      "idempotentHint" : true,
+      "openWorldHint" : false,
+      "readOnlyHint" : false,
+      "title" : "Cancel session"
+    },
+    "description" : "Call off a recording session that won't happen, saying why. Unlike delete_session, it stays, with its episodes, docs, folders and discussion, marked cancelled. Its episodes that weren't recorded yet (IDEA, PLANNED, SCHEDULED, ON_HOLD) are cancelled with it: to record one another day, move it to another session first (set_episode_session). A session an episode was recorded in happened, so it can't be cancelled. Cancelling a cancelled session only changes why. reinstate_session takes it back",
+    "inputSchema" : {
+      "$schema" : "https://json-schema.org/draft/2020-12/schema",
+      "properties" : {
+        "reason" : {
+          "description" : "Why it won't happen, e.g. the guest's employer didn't allow it; shown on its page",
+          "type" : "string"
+        },
+        "sessionId" : {
+          "description" : "Session ID",
+          "format" : "uuid",
+          "type" : "string"
+        }
+      },
+      "required" : [ "sessionId" ],
+      "type" : "object"
+    },
+    "title" : "Cancel session"
+  },
   "cancel_transcription" : {
     "annotations" : {
       "destructiveHint" : true,
@@ -2143,7 +2170,7 @@
       "readOnlyHint" : true,
       "title" : "List sessions"
     },
-    "description" : "List all sessions, newest first",
+    "description" : "List all sessions, newest first, cancelled ones too (cancelledAt, cancelReason)",
     "inputSchema" : {
       "$schema" : "https://json-schema.org/draft/2020-12/schema",
       "properties" : { },
@@ -2637,6 +2664,29 @@
       "type" : "object"
     },
     "title" : "Refresh YouTube videos"
+  },
+  "reinstate_session" : {
+    "annotations" : {
+      "destructiveHint" : true,
+      "idempotentHint" : true,
+      "openWorldHint" : false,
+      "readOnlyHint" : false,
+      "title" : "Reinstate session"
+    },
+    "description" : "Take a session's cancellation back: it's on again, and the episodes cancelling it cancelled are back at the status they had (unless their status or session has changed since). One that isn't cancelled stays as it is",
+    "inputSchema" : {
+      "$schema" : "https://json-schema.org/draft/2020-12/schema",
+      "properties" : {
+        "sessionId" : {
+          "description" : "Session ID",
+          "format" : "uuid",
+          "type" : "string"
+        }
+      },
+      "required" : [ "sessionId" ],
+      "type" : "object"
+    },
+    "title" : "Reinstate session"
   },
   "remove_episode_distribution" : {
     "annotations" : {
@@ -3191,7 +3241,7 @@
       "readOnlyHint" : false,
       "title" : "Set episode session"
     },
-    "description" : "Move an episode into a session, or take it out of the session it is in",
+    "description" : "Move an episode into a session, or take it out of the session it is in. A cancelled session takes no episodes",
     "inputSchema" : {
       "$schema" : "https://json-schema.org/draft/2020-12/schema",
       "properties" : {

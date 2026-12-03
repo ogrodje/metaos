@@ -29,6 +29,11 @@ INSERT INTO sessions (id, date, name, location, address) VALUES
   ('5c000000-0000-4000-8000-000000000001', CURRENT_DATE - 40, 'Studio, autumn', 'Studio', 'Trubarjeva 1, Ljubljana'),
   ('5c000000-0000-4000-8000-000000000002', CURRENT_DATE + 9, 'Preview Conf 2026', 'Cankarjev dom', 'Prešernova 10, Ljubljana');
 
+-- One that was called off, with the episode it was for cancelled with it (Sessions.kt)
+INSERT INTO sessions (id, date, name, location, address, cancelled_at, cancel_reason) VALUES
+  ('5c000000-0000-4000-8000-000000000003', CURRENT_DATE - 8, 'Studio, guest from abroad', 'Studio', 'Trubarjeva 1, Ljubljana',
+   now() - INTERVAL '20 days', 'Gost ni dobil dovoljenja delodajalca.');
+
 INSERT INTO episodes (id, code, title, title_b, status, show_id, session_id, recording_date, aired_date, summary,
                       tiny_summary, youtube_url, spotify_url, recommended_by, added_date) VALUES
   ('e0000000-0000-4000-8000-000000000001', 'S01E01', 'Kako začeti z zagonskim podjetjem', NULL, 'PUBLISHED',
@@ -60,7 +65,10 @@ INSERT INTO episodes (id, code, title, title_b, status, show_id, session_id, rec
    NULL, 'Kako se z odprto kodo preživiš.', NULL, NULL, '9e000000-0000-4000-8000-000000000003', CURRENT_DATE - 10),
   ('e0000000-0000-4000-8000-000000000009', NULL, 'Remote teams across borders', NULL, 'IDEA',
    '5e000000-0000-4000-8000-000000000002', NULL, NULL, NULL,
-   NULL, NULL, NULL, NULL, '9e000000-0000-4000-8000-000000000001', CURRENT_DATE - 3);
+   NULL, NULL, NULL, NULL, '9e000000-0000-4000-8000-000000000001', CURRENT_DATE - 3),
+  ('e0000000-0000-4000-8000-000000000010', 'S01E07', 'Varnost v oblaku', NULL, 'CANCELLED',
+   '5e000000-0000-4000-8000-000000000001', '5c000000-0000-4000-8000-000000000003', CURRENT_DATE - 8, NULL,
+   NULL, NULL, NULL, NULL, '9e000000-0000-4000-8000-000000000002', CURRENT_DATE - 60);
 
 INSERT INTO episode_people (id, episode_id, person_id, role) VALUES
   ('ee000000-0000-4000-8000-000000000001', 'e0000000-0000-4000-8000-000000000001', '9e000000-0000-4000-8000-000000000002', 'HOST'),

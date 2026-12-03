@@ -8,7 +8,7 @@ import ListenLinks from '@/components/ListenLinks.vue'
 import MarkedText from '@/components/MarkedText.vue'
 import ShowBadge from '@/components/ShowBadge.vue'
 import StatusLabel from '@/components/StatusLabel.vue'
-import { type Episode, episodePath, formatDate, guests, listPicture, sessionName, sessionPath } from '@/episodes'
+import { type Episode, episodePath, formatDate, guests, listPicture, sessionLabel, sessionPath } from '@/episodes'
 import { src, srcset } from '@/images'
 import type { EpisodeMatch } from '@/search'
 import { useAuthStore } from '@/stores/auth'
@@ -47,11 +47,11 @@ const date = computed(() => {
 const guestNames = computed(() => (released.value ? guests(props.episode).join(', ') : ''))
 
 // In the works, the session it's recorded in, for the team, so the episodes recorded together can be told at a glance;
-// by its name, else its date. Not under its session's heading, which says it already
+// by its name, else its date, and that it's cancelled. Not under its session's heading, which says it already
 const session = computed(() => {
   const { session } = props.episode
   if (!session || released.value || props.underSession || !auth.team) return null
-  return { path: path(sessionPath(session)), label: sessionName(session) ?? formatDate(session.date, dateLocale.value) }
+  return { path: path(sessionPath(session)), label: sessionLabel(session, dateLocale.value, t) }
 })
 </script>
 

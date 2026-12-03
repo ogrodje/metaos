@@ -45,6 +45,8 @@ export interface Session {
   name: string | null
   // Where it is, e.g. the venue
   location: string | null
+  // When it was called off, an instant; null while it's on. Its episodes that weren't recorded were cancelled with it.
+  cancelledAt: string | null
   documents: GoogleDoc[]
   koofrFolders: KoofrFolderLink[]
   dropboxFolders: DropboxFolderLink[]
@@ -219,6 +221,8 @@ export interface EpisodeDetails extends Episode {
 /** A session with everything about it, for its page */
 export interface SessionDetails extends Session {
   address: string | null
+  // Why it was called off, as the team said
+  cancelReason: string | null
   episodes: Episode[]
   koofrFolders: KoofrFolder[]
   dropboxFolders: DropboxFolder[]
@@ -267,7 +271,9 @@ export function sessionPath(session: Pick<Session, 'id'>) {
 export const EPISODE_FIELDS = `
   id code title show showColor status recordingDate airedDate youtubeUrl spotifyUrl applePodcastsUrl patreonUrl
   tinySummary
-  session { id date name location documents { fileId url } koofrFolders { path url } dropboxFolders { path url } }
+  session {
+    id date name location cancelledAt documents { fileId url } koofrFolders { path url } dropboxFolders { path url }
+  }
   people { personId name roles }
   documents { fileId url }
   koofrFolders { path url }
@@ -408,6 +414,17 @@ export function sessionTitle(session: Pick<Session, 'date' | 'name' | 'location'
 
 /** Renames a session (or clears its name, with ''), answering with what it's called now */
 export const RENAME_SESSION = 'mutation ($id: ID!, $name: String!) { session: updateSession(id: $id, name: $name) { id name location } }'
+
+/** Calls a session off, saying why, which cancels its episodes that weren't recorded, as cancel_session does */
+export const CANCEL_SESSION = 'mutation ($id: ID!, $reason: String) { session: cancelSession(id: $id, reason: $reason) { id } }'
+/** Takes a session's cancellation back, which brings back the episodes it cancelled, as reinstate_session does */
+export const REINSTATE_SESSION = 'mutation ($id: ID!) { session: reinstateSession(id: $id) { id } }'
+
+/** A session's name or date, as lists label it, and that it's cancelled */
+export function sessionLabel(session: Pick<Session, 'date' | 'name' | 'location' | 'cancelledAt'>, dateLocale: DateLocale, t: Translate) {
+  const label = sessionName(session) ?? formatDate(session.date, dateLocale)
+  return session.cancelledAt ? t('sessions.cancelledLabel', { label }) : label
+}
 
 export interface SessionGroup {
   key: string
