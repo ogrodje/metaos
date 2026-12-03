@@ -338,6 +338,21 @@ The memories aren't versioned, nor anywhere but the volume: deleting `home-canva
 the next conversation, not in one already running. To see or change them, ask an agent, or `kubectl exec` into the
 Canvas (`ls ~/.openhands/memory`).
 
+### Automations
+
+A Canvas' automations (Automate) are OpenHands' own, beta: on a schedule or an event, a prompt that runs as a
+conversation of its own, with the Canvas' LLM, MCP servers and secrets, or a script. They're the Canvas', on its volume,
+made in its pages, not here; what one needs from the cluster is a secret `canvas-settings` gives the Canvases.
+
+- **Daily event summary**, the team's, every day at 08:00 (Europe/Berlin, Ljubljana's time): the agent reads today's
+  events through `metaos`' `list_events`, writes a few lines about them in Slovenian, and posts them to
+  `DISCORD_EVENTS_DAILY_WEBHOOK`, the Discord test channel's, with mentions off; a day without events, nothing. The
+  webhook is `DISCORD_EVENTS_TEST_WEBHOOK` from Secret Manager, which `set_secrets.sh` puts into `canvas-secrets`, read
+  by the settings' job alone; emptied there, the next `just canvas-settings` takes it out of the Canvases, and the
+  summary stops posting. Its agent holds what every Canvas agent does (`GITHUB_TOKEN`, MetaOS' staff tools) while it
+  reads the organisers' own text; only its prompt keeps it to reading and posting, so it posts to the test channel only.
+  MetaOS' own weekly digest and daily list are DEPLOY.md's (OG-65).
+
 ### Previews
 
 MetaOS as an agent built it, at **`https://preview-N.ogrodje.dev`**, behind Access for the team (`factory/previews.tf`,

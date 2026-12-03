@@ -106,6 +106,7 @@ function configFor(canvases: { name: string; url: string }[], linearUrl: string,
     metaosMcpUrl: "http://linear-bridge:8080/mcp/metaos",
     sentryMcpUrl: "http://linear-bridge:8080/mcp/sentry",
     memorySkill: configFromEnv(fullEnv).memorySkill,
+    discordEventsWebhook: "https://discord.example/api/webhooks/1/daily",
   };
 }
 
@@ -152,6 +153,7 @@ describe("a Canvas' settings", () => {
         GITHUB_TOKEN: "gh-token",
         PREVIEWS_URL: "http://manager.previews:8080",
         PREVIEWS_TOKEN: "pv-token",
+        DISCORD_EVENTS_DAILY_WEBHOOK: "https://discord.example/api/webhooks/1/daily",
       });
 
       // The git identity isn't a secret any more, which Canvas would hide in replies: what earlier runs set is removed
@@ -197,6 +199,26 @@ describe("a Canvas' settings", () => {
     } finally {
       close(linear.server, canvas.server);
     }
+  });
+
+  it("without a Discord webhook in the cluster, the Canvas' is removed, so the summary stops posting", async () => {
+    const linear = await fakeLinear();
+    const canvas = await fakeCanvas({ mcp: new Set(), secretsGone: true });
+    try {
+      const config = { ...configFor([{ name: "team", url: canvas.url }], linear.url), discordEventsWebhook: undefined };
+      assert.equal(await run(config), true);
+      const set = canvas.calls.filter((c) => c.path === "/api/settings/secrets").map((c) => c.body.name);
+      assert.ok(!set.includes("DISCORD_EVENTS_DAILY_WEBHOOK"));
+      const removed = canvas.calls.filter((c) => c.method === "DELETE").map((c) => c.path);
+      assert.ok(removed.includes("/api/settings/secrets/DISCORD_EVENTS_DAILY_WEBHOOK"));
+    } finally {
+      close(linear.server, canvas.server);
+    }
+  });
+
+  it("the webhook from the environment, and none when it's empty, as set_secrets.sh leaves it without one", () => {
+    assert.equal(configFromEnv({ ...fullEnv, DISCORD_EVENTS_DAILY_WEBHOOK: "https://d/x" }).discordEventsWebhook, "https://d/x");
+    assert.equal(configFromEnv({ ...fullEnv, DISCORD_EVENTS_DAILY_WEBHOOK: "" }).discordEventsWebhook, undefined);
   });
 
   it("an active model the Canvas no longer has: the default active again", async () => {

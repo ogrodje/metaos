@@ -5,7 +5,9 @@
 //   conversation's model):          claude-sonnet-5-5 active where none is, so a person's choice stays; the agent
 //                                   profile using it
 //   Secrets (Settings > Secrets),   GITHUB_TOKEN, elysium-og's, which git and gh push, open and merge PRs with;
-//   exported to every agent:        PREVIEWS_URL/PREVIEWS_TOKEN: the previews' manager, for MetaOS' preview/preview.sh
+//   exported to every agent:        PREVIEWS_URL/PREVIEWS_TOKEN: the previews' manager, for MetaOS' preview/preview.sh;
+//                                   DISCORD_EVENTS_DAILY_WEBHOOK, the Discord channel the team's automation "Daily
+//                                   event summary" posts to, while the cluster has one (removed when it hasn't)
 //   MCP servers (Customize > MCP):  github, GitHub's hosted server as elysium-og; linear, Linear's as the app Elysium,
 //                                   with a new client-credentials token each run; metaos, MetaOS' (Ogrodje's) as
 //                                   Keycloak's service account elysium, through the bridge, which holds its token;
@@ -17,7 +19,8 @@
 //
 // The same in each Canvas, the team's and everyone's own; what a person connects themselves it leaves alone. A CronJob
 // in the cluster (infra/elysium/factory/canvas_settings.tf), weekly, as Linear's token lasts 30 days, from what the
-// cluster has already (the Canvases' session keys, LiteLLM's key, the bridge's GitHub and Linear secrets), so nothing
+// cluster has already (the Canvases' session keys, LiteLLM's key, the bridge's GitHub and Linear secrets, the Canvases'
+// own in canvas-secrets), so nothing
 // leaves it; `just canvas-settings` runs it now. Idempotent. New conversations get the change; running ones keep what
 // they started with. Node's own modules only, run as TypeScript by Node itself, from a ConfigMap, with agent-memory.md.
 
@@ -45,6 +48,8 @@ export interface Config {
   sentryMcpUrl?: string;
   /** The memory skill's text (agent-memory.md), `~/` for the Canvas' home */
   memorySkill?: string;
+  /** The Discord webhook the daily event summary posts to (set_secrets.sh's canvas-secrets) */
+  discordEventsWebhook?: string;
 }
 
 /** An LLM profile: its name in Canvas, and the model through LiteLLM */
@@ -122,6 +127,7 @@ export function configFromEnv(env: NodeJS.ProcessEnv): Config {
     metaosMcpUrl: env.METAOS_MCP_URL || undefined,
     sentryMcpUrl: env.SENTRY_MCP_URL || undefined,
     memorySkill: existsSync(memorySkillFile) ? readFileSync(memorySkillFile, "utf8") : undefined,
+    discordEventsWebhook: env.DISCORD_EVENTS_DAILY_WEBHOOK || undefined,
   };
 }
 
@@ -199,6 +205,9 @@ export class Canvas {
 /** Secrets that earlier runs set, and this one removes */
 export const RETIRED_SECRETS = ["GIT_AUTHOR_NAME", "GIT_COMMITTER_NAME", "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_EMAIL"];
 
+/** The Discord webhook of the team's automation "Daily event summary", whose prompt names it */
+export const DISCORD_EVENTS_SECRET = "DISCORD_EVENTS_DAILY_WEBHOOK";
+
 /** Everything above into one Canvas; what it set, for the log */
 export async function settle(canvas: Canvas, config: Config, linear: string): Promise<string[]> {
   const done: string[] = [];
@@ -250,11 +259,17 @@ export async function settle(canvas: Canvas, config: Config, linear: string): Pr
       ["PREVIEWS_TOKEN", config.previews.token, "The previews' manager's token, with PREVIEWS_URL"],
     );
   }
+  if (config.discordEventsWebhook) {
+    secrets.push([DISCORD_EVENTS_SECRET, config.discordEventsWebhook,
+      "Discord webhook the automation Daily event summary posts today's events to; never anything else"]);
+  }
   for (const [name, value, description] of secrets) {
     await canvas.ok("PUT", "/settings/secrets", `secret ${name}`, { name, value, description });
   }
   done.push(`secrets ${secrets.map(([n]) => n).join(", ")}`);
-  for (const name of RETIRED_SECRETS) {
+  // Without a webhook in the cluster, none in the Canvas either: emptying it there stops the summary posting
+  const retired = config.discordEventsWebhook ? RETIRED_SECRETS : [...RETIRED_SECRETS, DISCORD_EVENTS_SECRET];
+  for (const name of retired) {
     const removed = await canvas.call("DELETE", `/settings/secrets/${name}`);
     if (removed.status !== 404 && (removed.status < 200 || removed.status >= 300)) {
       throw new Error(`${canvas.target.name}: removing secret ${name}: HTTP ${removed.status} ${JSON.stringify(removed.body)}`);
