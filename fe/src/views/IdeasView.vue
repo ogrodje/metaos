@@ -19,6 +19,7 @@ import { episodeText, matches, READINESS, readiness, readinessTitle } from '@/li
 import { useClearQuery, useQueryState } from '@/query'
 import { useAuthStore } from '@/stores/auth'
 import { useLocale } from '@/useLocale'
+import { byVotes, VOTE_FIELDS, type Votes } from '@/votes'
 
 const auth = useAuthStore()
 const { t, path } = useLocale()
@@ -41,7 +42,7 @@ async function loadIdeas(quietly = false) {
   }
   if (!auth.team) return
   try {
-    const data = await graphql<{ ideas: Idea[] }>(`{ ideas { ${EPISODE_FIELDS} addedDate recommendedBy { id name avatar { ${IMAGE_FIELDS} } } } }`)
+    const data = await graphql<{ ideas: Idea[] }>(`{ ideas { ${EPISODE_FIELDS} addedDate recommendedBy { id name avatar { ${IMAGE_FIELDS} } } ${VOTE_FIELDS} } }`)
     if (load !== loads) return
     ideas.value = keepUnchanged(ideas.value, data.ideas)
     error.value = undefined
@@ -56,10 +57,15 @@ async function loadIdeas(quietly = false) {
 watch(() => auth.team, () => void loadIdeas(), { immediate: true })
 useLiveRefresh(() => loadIdeas(true))
 
-// Which, and how they're grouped, as the address says, e.g. ?show=Borderless&by=Andraž Sraka&group=recommender
+// Your vote, as it came back: the live updates would bring it too, a moment later
+function voted(id: string, votes: Votes) {
+  ideas.value = ideas.value?.map((idea) => (idea.id === id ? { ...idea, votes } : idea))
+}
+
+// Which, and how they're grouped, as the address says, e.g. ?show=Borderless&by=Andraž Sraka&group=votes
 const show = useQueryState('show', 'all')
 const by = useQueryState('by', 'all')
-const group = useQueryState<'readiness' | 'recommender' | 'none'>('group', 'readiness', ['readiness', 'recommender', 'none'])
+const group = useQueryState<'readiness' | 'recommender' | 'votes' | 'none'>('group', 'readiness', ['readiness', 'recommender', 'votes', 'none'])
 const find = useQueryState('q', '')
 const clear = useClearQuery()
 
@@ -87,7 +93,8 @@ const shown = computed(() => all.value.filter((idea) =>
   && (by.value === 'all' || (by.value === 'none' ? !idea.recommendedBy : idea.recommendedBy?.name === by.value))
   && matches(`${episodeText(idea)} ${idea.recommendedBy?.name ?? ''}`, find.value)))
 
-// By how far along they are, or who recommended them, or not at all; groups without any left out
+// By how far along they are, or who recommended them, or not at all, the most wanted or the newest first; groups
+// without any left out
 const groups = computed(() => {
   if (group.value === 'readiness') {
     return READINESS.map((id) => ({ key: id, title: readinessTitle(id, t), ideas: shown.value.filter((idea) => readiness(idea) === id) }))
@@ -100,12 +107,14 @@ const groups = computed(() => {
       ideas: shown.value.filter((idea) => (idea.recommendedBy?.name ?? null) === name),
     })).sort((a, b) => b.ideas.length - a.ideas.length)
   }
+  if (group.value === 'votes') return [{ key: 'all', title: null, ideas: byVotes(shown.value) }]
   return [{ key: 'all', title: null, ideas: shown.value }]
 })
 
 const GROUPINGS = computed(() => [
   { value: 'readiness' as const, title: t('ideas.grouping.readiness') },
   { value: 'recommender' as const, title: t('ideas.grouping.recommender') },
+  { value: 'votes' as const, title: t('ideas.grouping.votes') },
   { value: 'none' as const, title: t('ideas.grouping.none') },
 ])
 </script>
@@ -149,7 +158,7 @@ const GROUPINGS = computed(() => [
               <span class="count">{{ g.ideas.length }}</span>
             </div>
             <ul class="ideas">
-              <IdeaRow v-for="idea in g.ideas" :key="idea.id" :idea="idea"/>
+              <IdeaRow v-for="idea in g.ideas" :key="idea.id" :idea="idea" @voted="voted(idea.id, $event)"/>
             </ul>
           </section>
         </template>

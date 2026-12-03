@@ -693,6 +693,28 @@
     },
     "title" : "Delete show"
   },
+  "downvote_idea" : {
+    "annotations" : {
+      "destructiveHint" : true,
+      "idempotentHint" : true,
+      "openWorldHint" : false,
+      "readOnlyHint" : false,
+      "title" : "Downvote idea"
+    },
+    "description" : "Vote an episode idea down as the signed-in user, which replaces their vote up, if any; voting down again changes nothing (vote_on_idea with NONE takes a vote back). Only ideas take votes. Returns the idea's votes",
+    "inputSchema" : {
+      "$schema" : "https://json-schema.org/draft/2020-12/schema",
+      "properties" : {
+        "code" : {
+          "description" : "Episode code, e.g. S01E03, or the episode's ID (ideas may not have a code yet)",
+          "type" : "string"
+        }
+      },
+      "required" : [ "code" ],
+      "type" : "object"
+    },
+    "title" : "Downvote idea"
+  },
   "edit_comment" : {
     "annotations" : {
       "destructiveHint" : true,
@@ -781,7 +803,7 @@
       "readOnlyHint" : true,
       "title" : "Get history"
     },
-    "description" : "List every change to an episode, person, session, show or organisation, oldest first: what changed, when, by whom, through which MCP client and tool. Includes people's roles on an episode, the documents, Koofr and Dropbox folders linked to an episode or session, the comments in an episode's or session's discussion, an episode's video and audio, the accounts linked to and unlinked from a person, where people work, the organisations that supported an episode, episodes moving in and out of a session or show and the episodes a person is credited with recommending. Soft deletes show up as updates that set deleted_at; a removed link comes back with restore_link and the ID of the change that removed it",
+    "description" : "List every change to an episode, person, session, show or organisation, oldest first: what changed, when, by whom, through which MCP client and tool. Includes people's roles on an episode, the documents, Koofr and Dropbox folders linked to an episode or session, the comments in an episode's or session's discussion, the votes on an idea, an episode's video and audio, the accounts linked to and unlinked from a person, where people work, the organisations that supported an episode, episodes moving in and out of a session or show and the episodes a person is credited with recommending. Soft deletes show up as updates that set deleted_at; a removed link comes back with restore_link and the ID of the change that removed it",
     "inputSchema" : {
       "$schema" : "https://json-schema.org/draft/2020-12/schema",
       "properties" : {
@@ -1718,6 +1740,28 @@
       "type" : "object"
     },
     "title" : "List events"
+  },
+  "list_idea_votes" : {
+    "annotations" : {
+      "destructiveHint" : false,
+      "idempotentHint" : true,
+      "openWorldHint" : false,
+      "readOnlyHint" : true,
+      "title" : "List idea votes"
+    },
+    "description" : "An idea's votes: its score (ups minus downs), how many up and down, the signed-in user's own vote, and who voted which way, ups first. Episodes planned since keep the votes they had as ideas",
+    "inputSchema" : {
+      "$schema" : "https://json-schema.org/draft/2020-12/schema",
+      "properties" : {
+        "code" : {
+          "description" : "Episode code, e.g. S01E03, or the episode's ID (ideas may not have a code yet)",
+          "type" : "string"
+        }
+      },
+      "required" : [ "code" ],
+      "type" : "object"
+    },
+    "title" : "List idea votes"
   },
   "list_koofr_folder" : {
     "annotations" : {
@@ -4534,6 +4578,28 @@
     },
     "title" : "Upload YouTube video"
   },
+  "upvote_idea" : {
+    "annotations" : {
+      "destructiveHint" : true,
+      "idempotentHint" : true,
+      "openWorldHint" : false,
+      "readOnlyHint" : false,
+      "title" : "Upvote idea"
+    },
+    "description" : "Vote an episode idea up as the signed-in user, which replaces their vote down, if any; voting up again changes nothing (vote_on_idea with NONE takes a vote back). Only ideas take votes. Returns the idea's votes",
+    "inputSchema" : {
+      "$schema" : "https://json-schema.org/draft/2020-12/schema",
+      "properties" : {
+        "code" : {
+          "description" : "Episode code, e.g. S01E03, or the episode's ID (ideas may not have a code yet)",
+          "type" : "string"
+        }
+      },
+      "required" : [ "code" ],
+      "type" : "object"
+    },
+    "title" : "Upvote idea"
+  },
   "view_dropbox_image" : {
     "annotations" : {
       "destructiveHint" : false,
@@ -4559,6 +4625,33 @@
       "type" : "object"
     },
     "title" : "View Dropbox image"
+  },
+  "vote_on_idea" : {
+    "annotations" : {
+      "destructiveHint" : true,
+      "idempotentHint" : true,
+      "openWorldHint" : false,
+      "readOnlyHint" : false,
+      "title" : "Vote on idea"
+    },
+    "description" : "Vote on an episode idea as the signed-in user: UP or DOWN, which replaces their earlier vote, or NONE, which takes it back. Only ideas take votes; once planned, an episode's votes stay as they were. Returns the idea's votes",
+    "inputSchema" : {
+      "$schema" : "https://json-schema.org/draft/2020-12/schema",
+      "properties" : {
+        "code" : {
+          "description" : "Episode code, e.g. S01E03, or the episode's ID (ideas may not have a code yet)",
+          "type" : "string"
+        },
+        "vote" : {
+          "description" : "UP, DOWN or NONE",
+          "enum" : [ "UP", "DOWN", "NONE" ],
+          "type" : "string"
+        }
+      },
+      "required" : [ "code", "vote" ],
+      "type" : "object"
+    },
+    "title" : "Vote on idea"
   },
   "whoami" : {
     "annotations" : {
