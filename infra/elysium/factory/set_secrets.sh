@@ -17,6 +17,8 @@
 #                                  MCP server for the Canvases, through the bridge
 #   ELYSIUM_METAOS_CLIENT_SECRET   optional, Keycloak's client elysium's: MetaOS' MCP server for the Canvases, as it
 #   GOOGLE_STORAGE_KEY             optional, development's buckets' key (secretspec's dev): the previews' uploads
+#   DISCORD_EVENTS_TEST_WEBHOOK    optional, the Discord test channel's webhook: the team Canvas' automation "Daily
+#                                  event summary" posts there (canvas-secrets); without it, it stops posting
 #   VULTR_API_KEY                  the Vultr registry's read-only login, vultr-registry, which the Canvas' image is
 #                                  pulled with: made once, as one lasts as long as the registry
 set -euo pipefail
@@ -41,6 +43,12 @@ kubectl create secret generic linear-bridge-linear -n "$NS" \
   --from-literal=GITHUB_TOKEN="$ELYSIUM_GITHUB_TOKEN" \
   --from-literal=METAOS_CLIENT_SECRET="${ELYSIUM_METAOS_CLIENT_SECRET:-}" \
   --from-literal=SENTRY_MCP_TOKEN="${ELYSIUM_SENTRY_TOKEN:-}" \
+  --dry-run=client -o yaml | kubectl apply -f -
+
+# What canvas-settings gives the Canvases as their secrets, and nothing else reads (canvas_settings.tf): the Discord
+# webhook the daily event summary posts to, the test channel's. Empty, the next `just canvas-settings` takes it out
+kubectl create secret generic canvas-secrets -n "$NS" \
+  --from-literal=DISCORD_EVENTS_DAILY_WEBHOOK="${DISCORD_EVENTS_TEST_WEBHOOK:-}" \
   --dry-run=client -o yaml | kubectl apply -f -
 
 # The previews' (previews.tf): development's buckets, which are for this, and their key, so a preview takes uploads as

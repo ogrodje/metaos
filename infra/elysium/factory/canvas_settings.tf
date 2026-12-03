@@ -3,7 +3,9 @@
 # volume), through Canvas' API. A CronJob, weekly, as Linear's
 # token lasts 30 days; `just canvas-settings` runs it now (after a new Canvas, or a token changing in set_secrets.sh).
 # From what the cluster has already: the Canvases and their session keys (the bridge's CANVASES), LiteLLM's key, the
-# bridge's GitHub token and Linear client secret, the previews' token. Only the keys it needs, not the secrets whole.
+# bridge's GitHub token and Linear client secret, the previews' token, and canvas-secrets (set_secrets.sh): what it
+# gives the Canvases and nothing else reads, the daily event summary's Discord webhook. Only the keys it needs, not the
+# secrets whole.
 
 locals {
   canvas_settings_labels = { "app.kubernetes.io/name" = "canvas-settings" }
@@ -105,6 +107,19 @@ resource "kubernetes_cron_job_v1" "canvas_settings" {
                       name = env.value
                       key  = env.key
                     }
+                  }
+                }
+              }
+
+              # The Discord webhook the automation "Daily event summary" posts to, while set_secrets.sh has put one
+              # there: without it, the job takes it out of the Canvases
+              env {
+                name = "DISCORD_EVENTS_DAILY_WEBHOOK"
+                value_from {
+                  secret_key_ref {
+                    name     = "canvas-secrets"
+                    key      = "DISCORD_EVENTS_DAILY_WEBHOOK"
+                    optional = true
                   }
                 }
               }
