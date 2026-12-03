@@ -441,6 +441,13 @@ Delegating a Linear issue to Elysium, or mentioning it in a comment, starts an a
   reference, as Canvas' UI gives them: `GITHUB_TOKEN`, Elysium's git identity), and Linear's context and how
   Elysium works (a branch, a pull request titled with the issue's identifier, merge only when asked) as its first
   message. The issue moves to its team's first started state.
+- **Elysium goes on where it left off on an issue.** A conversation is tagged with its issue (`linearissue`), so a
+  new session on an issue Elysium worked on before in that Canvas (its look at a Sentry issue, an earlier session)
+  is a fork of the newest such conversation: Canvas copies its whole history under the session's ID, with its cost
+  counted afresh and the run's ceiling, in the same working directory, so what it read, found and checked out is
+  there, and its pull request (`githubpr`) comes along for feedback on GitHub. The new request is its next message,
+  and only what follows it is reported. Not one that's still running, which the fork's working directory would be
+  shared with: then, and on an issue with none, a new conversation, told to read the issue's comments first.
 - In Linear: a first thought at once, a link to the conversation (which only its Canvas' person can open), each step
   as an action, and the agent's last message as Elysium's answer. A reply in the session goes to the same
   conversation; Stop interrupts it.

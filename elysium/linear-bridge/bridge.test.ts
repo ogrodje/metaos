@@ -237,8 +237,20 @@ class FakeCanvas {
     if (c) c.tags = { ...c.tags, ...tags };
   }
   async tagged(key: string, value: string) {
-    for (const [id, c] of this.conversations) if (c.tags[key] === value) return { id, execution_status: c.status, tags: c.tags };
-    return null;
+    return (await this.taggedAll(key, value))[0] ?? null;
+  }
+  // The newest first, as Canvas' search has them
+  async taggedAll(key: string, value: string) {
+    return [...this.conversations]
+      .reverse()
+      .filter(([, c]) => c.tags[key] === value)
+      .map(([id, c]) => ({ id, execution_status: c.status, tags: c.tags }));
+  }
+  forks: { from: string; id: string; title: string; tags: Record<string, string> }[] = [];
+  async fork(from: string, id: string, title: string, tags: Record<string, string>) {
+    this.forks.push({ from, id, title, tags });
+    const source = this.conversations.get(from)!;
+    this.conversations.set(id, { status: "idle", events: source.events.map((e) => ({ ...e })), tags });
   }
   async events(id: string, since: string | undefined) {
     return (this.conversations.get(id)?.events ?? []).filter((e) => !since || e.timestamp >= since);
@@ -826,5 +838,87 @@ describe("Sentry's issues, through the bridge", () => {
       http.close();
       off.close();
     }
+  });
+});
+
+describe("a session on an issue Elysium worked on before", () => {
+  const issueEvent = () => sessionEvent();
+  const earlierTags = { linearissue: "og-86", sentrytriage: "metaos-4", linearissueid: "issue-1", githubpr: "ogrodje/metaos#9" };
+
+  it("is a fork of that conversation under the session's ID, the request a new message, and only what follows reported", async () => {
+    const { linear, canvas, bridge: b } = bridge();
+    canvas.conversations.set("earlier", { status: "finished", events: [], tags: earlierTags });
+    canvas.add("earlier", { id: "old", kind: "ActionEvent", source: "agent", tool_name: "terminal", summary: "terminal: gh repo clone" });
+    canvas.say("earlier", "note", "It's Tomcat refusing 11 locales.");
+
+    await b.handle(issueEvent());
+    assert.deepEqual(canvas.forks, [
+      {
+        from: "earlier",
+        id: SESSION,
+        title: "OG-86: Verify the preview",
+        // Its pull request comes along; the look's own tags don't
+        tags: { githubpr: "ogrodje/metaos#9", linearsession: SESSION, linearissue: "og-86" },
+      },
+    ]);
+    assert.equal(canvas.starts.length, 0);
+    assert.equal(canvas.messages.length, 1);
+    assert.equal(canvas.messages[0].id, SESSION);
+    assert.match(canvas.messages[0].text, /^This goes on from your earlier work on OG-86, above/);
+    assert.match(canvas.messages[0].text, /fetch, and start from master/);
+    assert.doesNotMatch(canvas.messages[0].text, /Read the issue's comments first/);
+    assert.deepEqual(linear.links, [`https://agent-oto.example/canvas/conversations/${SESSION}`]);
+    assert.deepEqual(linear.started, ["issue-1"]);
+
+    canvas.add(SESSION, { id: "new", kind: "ActionEvent", source: "agent", tool_name: "file_editor", summary: "file_editor: fix" });
+    canvas.say(SESSION, "done", "Opened https://github.com/ogrodje/metaos/pull/12");
+    await until(() => linear.activities.some((a) => a.content.type === "action"));
+    canvas.finish(SESSION);
+    await until(() => linear.activities.at(-1)?.content.type === "response");
+    // The earlier conversation's steps were reported where they happened
+    const actions = linear.activities.filter((a) => a.content.type === "action").map((a) => a.content);
+    assert.deepEqual(actions, [{ type: "action", action: "file_editor", parameter: "fix" }]);
+    assert.deepEqual(linear.activities.at(-1)?.content, { type: "response", body: "Opened https://github.com/ogrodje/metaos/pull/12" });
+    // The earlier one is left as it was
+    assert.equal(canvas.conversations.get("earlier")!.events.length, 2);
+  });
+
+  it("forks the newest about the issue, not one about another", async () => {
+    const { canvas, bridge: b } = bridge();
+    canvas.conversations.set("older", { status: "finished", events: [], tags: { linearissue: "og-86" } });
+    canvas.conversations.set("newer", { status: "finished", events: [], tags: { linearissue: "og-86" } });
+    canvas.conversations.set("other", { status: "finished", events: [], tags: { linearissue: "og-12" } });
+    await b.handle(issueEvent());
+    assert.equal(canvas.forks[0].from, "newer");
+    canvas.finish(SESSION);
+  });
+
+  it("one still running isn't forked, as the fork would share its working directory: a new conversation instead", async () => {
+    const { canvas, bridge: b } = bridge();
+    canvas.conversations.set("earlier", { status: "running", events: [], tags: { linearissue: "og-86" } });
+    await b.handle(issueEvent());
+    assert.equal(canvas.forks.length, 0);
+    assert.equal(canvas.starts[0].id, SESSION);
+    assert.match(canvas.starts[0].prompt, /Read the issue's comments first: earlier work on it, Elysium's notes too, is there/);
+    canvas.finish(SESSION);
+    canvas.finish("earlier");
+  });
+
+  it("only in the asker's own Canvas: another's conversations aren't theirs to go on with", async () => {
+    const { canvases, bridge: b } = bridge();
+    canvases[2].conversations.set("anas", { status: "finished", events: [], tags: { linearissue: "og-86" } });
+    await b.handle(issueEvent());
+    assert.equal(canvases[1].forks.length, 0);
+    assert.equal(canvases[1].starts.length, 1);
+    canvases[1].finish(SESSION);
+  });
+
+  it("without an earlier one, a new conversation, which reads the issue's comments first", () => {
+    const fresh = promptFor(issueEvent());
+    assert.match(fresh, /Read the issue's comments first/);
+    assert.doesNotMatch(fresh, /goes on from your earlier work/);
+    const continued = promptFor(issueEvent(), true);
+    assert.match(continued, /no longer holds: this one is what's asked below/);
+    assert.doesNotMatch(continued, /\n\n\n/);
   });
 });

@@ -22,8 +22,9 @@
 // Elysium looks into each new one in the team's Canvas, and says what it found on the Linear issue.
 //
 // Only for the people in FACTORY_USERS, each in their own Canvas, with its agent profile (its LLM, MCP servers and
-// secrets, so their accounts): someone else's request runs nowhere, and never in the team's. The bridge keeps no state
-// of its own: a conversation's ID is its Linear session's, and its tags say which pull request it's on, so a restart
+// secrets, so their accounts): someone else's request runs nowhere, and never in the team's. A session on an issue
+// Elysium worked on before is a fork of that conversation, so it goes on with what it learned. The bridge keeps no state
+// of its own: a conversation's ID is its Linear session's, and its tags say which issue and pull request it's on, so a restart
 // picks up the running ones again from Canvas (resumeRunning). This file and sentry-issues.ts, Node's own modules only,
 // run as TypeScript by Node itself, so they need no build: Terraform puts them into a ConfigMap
 // (infra/elysium/factory/linear-bridge.tf).
@@ -674,8 +675,28 @@ export class Canvas {
 
   /** The newest conversation tagged `key` = `value`, e.g. the one a pull request came from. */
   async tagged(key: string, value: string): Promise<Conversation | null> {
+    return (await this.taggedAll(key, value))[0] ?? null;
+  }
+
+  /** The conversations tagged `key` = `value`, the newest first (Canvas' own order, by when they were made). */
+  async taggedAll(key: string, value: string): Promise<Conversation[]> {
     const body = await this.#ok<{ items: Conversation[] }>("GET", "/conversations/search?limit=100");
-    return body.items.find((c) => c.tags?.[key] === value) ?? null;
+    return body.items.filter((c) => c.tags?.[key] === value);
+  }
+
+  /**
+   * A copy of conversation `from` under `id`, with its whole history, so its agent goes on with everything it saw
+   * and did there: Canvas deep-copies the events, starts the copy idle with its cost counted afresh, and keeps the
+   * source's working directory, so what it checked out is there. The copy has the source's cost ceiling, so it's set.
+   */
+  async fork(from: string, id: string, title: string, tags: Record<string, string>): Promise<void> {
+    await this.#ok("POST", `/conversations/${from}/fork`, {
+      id,
+      title,
+      tags: { clientsource: "agentcanvas", ...tags },
+      reset_metrics: true,
+    });
+    await this.#ok("PATCH", `/conversations/${id}`, { max_budget_per_run: this.#maxBudgetPerRun });
   }
 
   /** The conversation's events from `since` on (Canvas' own timestamp), oldest first. */
@@ -748,11 +769,20 @@ export function pullRequestIn(text: string | null): string | null {
   return match ? `${match[1]}#${match[2]}` : null;
 }
 
-/** The first message of a Linear session's conversation: Linear's own context for it, and how Elysium works. */
-export function promptFor(event: AgentSessionEvent): string {
+/**
+ * The first message of a Linear session's conversation: Linear's own context for it, and how Elysium works. In a
+ * conversation that goes on from an earlier one about the same issue (`continued`, a fork of it), what was done there
+ * is in its history, and this says so; in a new one, the issue's comments are where earlier work shows.
+ */
+export function promptFor(event: AgentSessionEvent, continued = false): string {
   const issue = event.agentSession.issue;
   const context = event.promptContext?.trim() || (issue ? `Linear issue ${issue.identifier}: ${issue.title}` : "");
   return [
+    continued && issue
+      ? `This goes on from your earlier work on ${issue.identifier}, above: what you read, found and did there still ` +
+        "holds, but check what's changed since (the issue's comments, its pull requests, master). What that task " +
+        "asked of you, e.g. to change nothing, no longer holds: this one is what's asked below."
+      : "",
     "You are Elysium, Ogrodje's software agent. This task comes from a Linear agent session; your steps and your last " +
       "message are posted to it for you, so don't comment on the issue or change its status yourself.",
     "",
@@ -760,6 +790,10 @@ export function promptFor(event: AgentSessionEvent): string {
     "",
     "How to work:",
     issue ? `- The issue is ${issue.identifier} (${issue.url}). The Linear tools have more of its context.` : "",
+    issue && !continued ? "- Read the issue's comments first: earlier work on it, Elysium's notes too, is there." : "",
+    issue && continued
+      ? "- The working directory may have the code checked out from before: fetch, and start from master as it is now."
+      : "",
     "- The code is in GitHub's `ogrodje` organization: `gh repo clone ogrodje/<repo>`, in this conversation's working " +
       "directory. GITHUB_TOKEN and your git identity are set.",
     `- Work on a branch of your own${issue ? ` (e.g. \`elysium/${issue.identifier.toLowerCase()}-…\`)` : ""}, push it ` +
@@ -971,19 +1005,44 @@ export class Bridge {
     }
   }
 
+  /**
+   * A new session: its conversation, under the session's ID. On an issue Elysium worked on before in this Canvas (its
+   * look at a Sentry issue, an earlier session), a fork of the newest such conversation, so it goes on with what it
+   * learned there; unless that one is still running, as the fork would share its working directory. Otherwise a new one.
+   */
   async #created(canvas: Canvas, event: AgentSessionEvent): Promise<void> {
     const session = event.agentSession.id;
     const issue = event.agentSession.issue;
     // Within Linear's 10 seconds
     await this.#linear.activity(session, { type: "thought", body: "On it: starting a conversation in Elysium." }, true);
     if (await canvas.conversation(session)) return; // Linear sent it twice; it's running already
-    await canvas.start(session, promptFor(event), issue ? `${issue.identifier}: ${issue.title}` : "From Linear", {
-      linearsession: session,
-      ...(issue ? { linearissue: issue.identifier.toLowerCase() } : {}),
-    });
+    const title = issue ? `${issue.identifier}: ${issue.title}` : "From Linear";
+    const tags = { linearsession: session, ...(issue ? { linearissue: issue.identifier.toLowerCase() } : {}) };
+    const earlier = issue ? await this.#earlier(canvas, issue.identifier) : null;
+    const reporter = this.#linearReporter(session);
+    if (earlier) {
+      // Its pull request comes along, so feedback there finds the conversation that knows the most
+      await canvas.fork(earlier.id, session, title, { ...(earlier.tags?.githubpr ? { githubpr: earlier.tags.githubpr } : {}), ...tags });
+      log("forked", { session, from: earlier.id, issue: issue?.identifier });
+    } else {
+      await canvas.start(session, promptFor(event), title, tags);
+    }
     await this.#linear.link(session, `${canvas.target.publicUrl}/conversations/${session}`);
     if (issue) await this.#linear.markStarted(issue.id).catch((e) => log("issue state", { session, error: String(e) }));
-    void this.relay(canvas, session, undefined, this.#linearReporter(session));
+    // A fork's history is reported already, where it happened: only what follows the new message is
+    if (earlier) await this.#continue(canvas, session, promptFor(event, true), reporter);
+    else void this.relay(canvas, session, undefined, reporter);
+  }
+
+  /** The newest conversation about the issue in the Canvas, if it isn't running; otherwise none. */
+  async #earlier(canvas: Canvas, identifier: string): Promise<Conversation | null> {
+    const newest = (await canvas.taggedAll("linearissue", identifier.toLowerCase()))[0];
+    if (!newest) return null;
+    if (newest.execution_status === "running") {
+      log("earlier running", { issue: identifier, conversation: newest.id });
+      return null;
+    }
+    return newest;
   }
 
   async #prompted(canvas: Canvas, event: AgentSessionEvent): Promise<void> {
