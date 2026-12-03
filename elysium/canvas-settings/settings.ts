@@ -16,13 +16,16 @@
 //   Memory (user skills, on its     agent-memory, how its agents keep what they learned (agent-memory.md, written
 //   volume, in ~/.openhands):       again each run, in place of OpenHands' own skill by that name), and its index,
 //                                   agent-memory-index, made once and then the agents'; the memories in memory/
+//   Skills (user skills too):       sentry-issues, how to work on an issue that came from Sentry (sentry-issues.md),
+//                                   written again each run
 //
 // The same in each Canvas, the team's and everyone's own; what a person connects themselves it leaves alone. A CronJob
 // in the cluster (infra/elysium/factory/canvas_settings.tf), weekly, as Linear's token lasts 30 days, from what the
 // cluster has already (the Canvases' session keys, LiteLLM's key, the bridge's GitHub and Linear secrets, the Canvases'
 // own in canvas-secrets), so nothing
 // leaves it; `just canvas-settings` runs it now. Idempotent. New conversations get the change; running ones keep what
-// they started with. Node's own modules only, run as TypeScript by Node itself, from a ConfigMap, with agent-memory.md.
+// they started with. Node's own modules only, run as TypeScript by Node itself, from a ConfigMap, with agent-memory.md
+// and the skills (SKILLS).
 
 import { existsSync, readFileSync } from "node:fs";
 
@@ -50,6 +53,8 @@ export interface Config {
   memorySkill?: string;
   /** The Discord webhook the daily event summary posts to (set_secrets.sh's canvas-secrets) */
   discordEventsWebhook?: string;
+  /** Elysium's own skills, each by its name and text (SKILLS), written again each run */
+  skills?: { name: string; text: string }[];
 }
 
 /** An LLM profile: its name in Canvas, and the model through LiteLLM */
@@ -94,6 +99,9 @@ conversations keep this file; \`just canvas-settings\` only made it.
 
 const memorySkillFile = new URL("./agent-memory.md", import.meta.url);
 
+/** Elysium's own skills, beside this file: a user skill each, with no triggers, so in every conversation's context */
+export const SKILLS = ["sentry-issues"];
+
 /** Elysium's install in Linear: the scopes of its client-credentials token (elysium/linear-bridge: LINEAR_SCOPES) */
 const LINEAR_SCOPES = "read,write,app:assignable,app:mentionable";
 
@@ -128,6 +136,10 @@ export function configFromEnv(env: NodeJS.ProcessEnv): Config {
     sentryMcpUrl: env.SENTRY_MCP_URL || undefined,
     memorySkill: existsSync(memorySkillFile) ? readFileSync(memorySkillFile, "utf8") : undefined,
     discordEventsWebhook: env.DISCORD_EVENTS_DAILY_WEBHOOK || undefined,
+    skills: SKILLS.flatMap((name) => {
+      const file = new URL(`./${name}.md`, import.meta.url);
+      return existsSync(file) ? [{ name, text: readFileSync(file, "utf8") }] : [];
+    }),
   };
 }
 
@@ -298,15 +310,20 @@ export async function settle(canvas: Canvas, config: Config, linear: string): Pr
   }
   done.push(`MCP ${servers.map(([n]) => n).join(", ")}`);
 
-  // Memory: user skills, which every new conversation loads, both always in its context, as they have no triggers. The
-  // skill is ours and written again; the index is the agents', so only made where there's none
-  if (config.memorySkill) {
-    const home = (await canvas.ok("GET", "/file/home", "home"))?.home;
-    if (!home) throw new Error(`${canvas.target.name}: home: no home directory`);
-    const absolute = (text: string) => text.replaceAll("~/", `${home}/`);
-    const skills = `${home}/.openhands/skills`;
-    const query = (path: string) => `?path=${encodeURIComponent(path)}`;
+  // Memory and Elysium's skills: user skills, which every new conversation loads, always in its context, as they have
+  // no triggers. The skills are ours and written again; the memory's index is the agents', so only made where there's none
+  const own = config.skills ?? [];
+  if (!config.memorySkill && !own.length) return done;
+  const home = (await canvas.ok("GET", "/file/home", "home"))?.home;
+  if (!home) throw new Error(`${canvas.target.name}: home: no home directory`);
+  const absolute = (text: string) => text.replaceAll("~/", `${home}/`);
+  const skills = `${home}/.openhands/skills`;
+  const query = (path: string) => `?path=${encodeURIComponent(path)}`;
 
+  for (const skill of own) await canvas.upload(`${skills}/${skill.name}.md`, absolute(skill.text), `skill ${skill.name}`);
+  if (own.length) done.push(`skills ${own.map((s) => s.name).join(", ")}`);
+
+  if (config.memorySkill) {
     await canvas.ok("POST", `/file/create_directory${query(`${home}/.openhands/memory`)}`, "memory's directory");
     await canvas.upload(`${skills}/${MEMORY_SKILL}.md`, absolute(config.memorySkill), "memory skill");
     const index = `${skills}/${MEMORY_SKILL}-index.md`;

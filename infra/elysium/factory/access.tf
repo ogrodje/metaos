@@ -10,9 +10,10 @@
 #   metaos-temporal.ogrodje.dev, metaos-unleash.ogrodje.dev
 #                                                MetaOS's Temporal's and Unleash's UIs (metaos_uis.tf), behind Access
 #                                                for the team
-#   hooks.ogrodje.dev/linear/webhook, /github/webhook
-#                                                the bridge (linear-bridge.tf), for Linear's and GitHub's signed
-#                                                deliveries: no Access, as they can't sign in; the signature is the check
+#   hooks.ogrodje.dev/linear/webhook, /github/webhook, /sentry/webhook
+#                                                the bridge (linear-bridge.tf), for Linear's, GitHub's and Sentry's
+#                                                signed deliveries: no Access, as they can't sign in; the signature is
+#                                                the check
 #
 # cloudflared checks each Canvas' Access token as well, so a request that got past Access some other way is still
 # turned away.
@@ -81,7 +82,7 @@ resource "cloudflare_zero_trust_tunnel_cloudflared_config" "factory" {
       [
         {
           hostname = local.hooks_hostname
-          path     = "^/(linear|github)/webhook$"
+          path     = "^/(linear|github|sentry)/webhook$"
           service  = "http://${kubernetes_service_v1.linear_bridge.metadata[0].name}.${local.namespace}.svc.cluster.local:8080"
         },
         # Anything else that reaches the tunnel

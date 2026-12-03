@@ -17,15 +17,30 @@
 // And a fourth: a pull request of MetaOS' merged or closed, from the same webhook, is its branch's preview done with,
 // which the previews' manager (elysium/previews) is told, so it's stopped and cleared.
 //
+// And a fifth: Sentry's issues as Linear's, and back (sentry-issues.ts): Sentry's webhooks at /sentry/webhook, Linear's
+// issue changes through the same webhook as its agent sessions, and GitHub's deploys (workflow_run) through the org's.
+// Elysium looks into each new one in the team's Canvas, and says what it found on the Linear issue.
+//
 // Only for the people in FACTORY_USERS, each in their own Canvas, with its agent profile (its LLM, MCP servers and
 // secrets, so their accounts): someone else's request runs nowhere, and never in the team's. The bridge keeps no state
 // of its own: a conversation's ID is its Linear session's, and its tags say which pull request it's on, so a restart
-// picks up the running ones again from Canvas (resumeRunning). One file, Node's own modules only, run as TypeScript by
-// Node itself, so it needs no build: Terraform puts it into a ConfigMap (infra/elysium/factory/linear-bridge.tf).
+// picks up the running ones again from Canvas (resumeRunning). This file and sentry-issues.ts, Node's own modules only,
+// run as TypeScript by Node itself, so they need no build: Terraform puts them into a ConfigMap
+// (infra/elysium/factory/linear-bridge.tf).
 
 import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { createServer } from "node:http";
 import type { IncomingMessage, Server, ServerResponse } from "node:http";
+import {
+  analysisPrompt,
+  deployedSha,
+  LinearIssues,
+  SentryApi,
+  SentryIssues,
+  sentryIssuesConfigFromEnv,
+  verifySentry,
+} from "./sentry-issues.ts";
+import type { LinearIssue, SentryIssue, SentryIssueEvent, SentryIssuesConfig } from "./sentry-issues.ts";
 
 // --- Configuration ---------------------------------------------------------------------------------------------------
 
@@ -59,8 +74,12 @@ export interface Config {
   sentry?: SentryConfig;
   /** The previews' manager (elysium/previews), told when a pull request of MetaOS' closes, so its preview is cleared */
   previews?: { url: string; token: string };
+  /** Sentry's issues as Linear's, and back (sentry-issues.ts); the /sentry/webhook route is off without it */
+  sentryIssues?: SentryIssuesConfig;
   /** Hard cost ceiling of one conversation, in USD */
   maxBudgetPerRun: number;
+  /** Hard cost ceiling of Elysium's look into a new Sentry issue, in USD */
+  maxBudgetPerAnalysis: number;
   pollMs: number;
 }
 
@@ -113,7 +132,9 @@ export function configFromEnv(env: NodeJS.ProcessEnv): Config {
         : undefined,
     sentry: env.SENTRY_MCP_URL && env.SENTRY_MCP_TOKEN ? { mcpUrl: env.SENTRY_MCP_URL, token: env.SENTRY_MCP_TOKEN } : undefined,
     previews: env.PREVIEWS_URL && env.PREVIEWS_TOKEN ? { url: env.PREVIEWS_URL, token: env.PREVIEWS_TOKEN } : undefined,
+    sentryIssues: sentryIssuesConfigFromEnv(env),
     maxBudgetPerRun: Number(env.MAX_BUDGET_PER_RUN ?? 10),
+    maxBudgetPerAnalysis: Number(env.MAX_BUDGET_PER_ANALYSIS ?? 3),
     pollMs: Number(env.POLL_MS ?? 3000),
   };
 }
@@ -145,6 +166,15 @@ export interface AgentSessionEvent {
     issue?: { id: string; identifier: string; title: string; url: string } | null;
   };
   agentActivity?: { id?: string; content?: { type?: string; body?: string } | null; signal?: string | null } | null;
+}
+
+/** The parts of Linear's data webhook for an issue (type `Issue`) the bridge reads: which issue, and what changed. */
+export interface LinearIssueEvent {
+  type: "Issue";
+  action: string;
+  webhookTimestamp: number;
+  data?: { id?: string; stateId?: string };
+  updatedFrom?: Record<string, unknown>;
 }
 
 /**
@@ -243,6 +273,12 @@ export class Linear {
       `mutation($id: String!, $input: AgentSessionUpdateInput!) { agentSessionUpdate(id: $id, input: $input) { success } }`,
       { id: sessionId, input: { externalUrls: [{ label: "Open in Elysium", url }] } },
     );
+  }
+
+  async comment(issueId: string, body: string): Promise<void> {
+    await this.graphql(`mutation($input: CommentCreateInput!) { commentCreate(input: $input) { success } }`, {
+      input: { issueId, body },
+    });
   }
 
   /** As Linear asks of agents: an issue not yet started, completed or canceled moves to the team's first started state. */
@@ -371,6 +407,8 @@ export interface PullRequest {
   user: { login: string };
   head: { ref: string; repo: { full_name: string } | null };
   base: { repo: { full_name: string } };
+  merged?: boolean;
+  merge_commit_sha?: string | null;
 }
 
 export class GitHub {
@@ -399,6 +437,11 @@ export class GitHub {
 
   pullRequest(repo: string, number: number): Promise<PullRequest> {
     return this.#request("GET", `/repos/${repo}/pulls/${number}`);
+  }
+
+  /** Whether `head` has `base`: GitHub's `ahead` or `identical` */
+  compare(repo: string, base: string, head: string): Promise<{ status: string }> {
+    return this.#request("GET", `/repos/${repo}/compare/${base}...${head}`);
   }
 
   async react(repo: string, on: "issue" | "pull", commentId: number, content = "eyes"): Promise<void> {
@@ -586,7 +629,7 @@ export class Canvas {
    * (Settings > Secrets), as Canvas' UI gives them: each by reference, which the agent-server looks up itself when the
    * agent needs it (a LookupSecret), so their values never pass through here.
    */
-  async start(id: string, prompt: string, title: string, tags: Record<string, string>): Promise<void> {
+  async start(id: string, prompt: string, title: string, tags: Record<string, string>, budget?: number): Promise<void> {
     const settings = await this.#ok<{ active_agent_profile_id?: string | null }>("GET", "/settings");
     if (!settings.active_agent_profile_id) throw new Error("Canvas has no active agent profile");
     const saved = await this.#ok<{ secrets: { name: string; description?: string | null }[] }>("GET", "/settings/secrets");
@@ -608,7 +651,7 @@ export class Canvas {
       // Where Canvas' UI puts a conversation's working directory
       workspace: { working_dir: `/home/openhands/.openhands/agent-canvas/workspaces/${id.replaceAll("-", "")}` },
       initial_message: { role: "user", content: [{ type: "text", text: prompt }], run: true },
-      max_budget_per_run: this.#maxBudgetPerRun,
+      max_budget_per_run: budget ?? this.#maxBudgetPerRun,
       tags: { clientsource: "agentcanvas", ...tags },
       autotitle: false,
     });
@@ -659,7 +702,9 @@ export class Canvas {
    */
   async runningFromBridge(): Promise<Conversation[]> {
     const body = await this.#ok<{ items: Conversation[] }>("GET", "/conversations/search?limit=100");
-    return body.items.filter((c) => c.execution_status === "running" && (c.tags?.linearsession || c.tags?.githubpr));
+    return body.items.filter(
+      (c) => c.execution_status === "running" && (c.tags?.linearsession || c.tags?.githubpr || c.tags?.sentrytriage),
+    );
   }
 }
 
@@ -804,6 +849,7 @@ export class Bridge {
   #linear: Linear;
   #canvases: Canvas[];
   #github: GitHub | null;
+  #sentryIssues: SentryIssues | null;
   #relays = new Map<string, Relay>();
   #seen: string[] = [];
 
@@ -812,11 +858,25 @@ export class Bridge {
     linear = new Linear(config),
     canvases = config.canvases.map((target) => new Canvas(target, config.maxBudgetPerRun)),
     github: GitHub | null = config.githubToken ? new GitHub(config.githubToken) : null,
+    sentryIssues?: SentryIssues | null,
   ) {
     this.#config = config;
     this.#linear = linear;
     this.#canvases = canvases;
     this.#github = github;
+    const sync = config.sentryIssues;
+    this.#sentryIssues =
+      sentryIssues !== undefined
+        ? sentryIssues
+        : sync
+          ? new SentryIssues(sync, new SentryApi(sync), new LinearIssues(linear, sync), github, (l, s, url) =>
+              this.analyse(l, s, url),
+            )
+          : null;
+  }
+
+  get sentryIssues(): SentryIssues | null {
+    return this.#sentryIssues;
   }
 
   /** Linear and GitHub retry a delivery they didn't see answered in time: the same one is done once. */
@@ -842,6 +902,23 @@ export class Bridge {
     return {
       action: (content) => linear.activity(session, content),
       final: (content) => linear.activity(session, content),
+    };
+  }
+
+  /** A look into a Sentry issue: its outcome as a comment on the Linear issue, with a link to the conversation. */
+  #commentReporter(canvas: Canvas, conversation: string, issueId: string, shortId: string): Reporter {
+    const linear = this.#linear;
+    return {
+      final: async (content) => {
+        const body = "body" in content ? content.body : "Done.";
+        const link = `${canvas.target.publicUrl}/conversations/${conversation}`;
+        const text =
+          content.type === "error"
+            ? `Elysium couldn't look into ${shortId}: ${body}`
+            : `**Elysium looked into ${shortId}**\n\n${body}\n\n<sub>[The conversation](${link}). Delegate this issue to ` +
+              "Elysium to have it fixed.</sub>";
+        await linear.comment(issueId, text);
+      },
     };
   }
 
@@ -966,6 +1043,48 @@ export class Bridge {
     }
   }
 
+  // --- Sentry's issues (sentry-issues.ts)
+
+  /** Sentry's webhook: an issue's, once though Sentry retries it. */
+  async handleSentry(resource: string, delivery: string, payload: SentryIssueEvent): Promise<void> {
+    if (!this.#sentryIssues || resource !== "issue") return log("ignored", { from: "sentry", resource });
+    if (!this.#firstDelivery(`sentry:${delivery}`)) return log("repeated", { delivery });
+    await this.#sentryIssues.fromSentry(payload).catch((e) => log("sentry failed", { delivery, error: String(e) }));
+  }
+
+  /** Linear's data webhook: an issue whose state changed, for its Sentry issues. */
+  async handleLinearIssue(event: LinearIssueEvent): Promise<void> {
+    if (!this.#sentryIssues || event.action !== "update" || !event.updatedFrom || !("stateId" in event.updatedFrom)) return;
+    const id = event.data?.id;
+    if (!id || !this.#firstDelivery(`linear-issue:${id}:${event.data?.stateId ?? ""}:${event.webhookTimestamp}`)) return;
+    await this.#sentryIssues.fromLinear(id).catch((e) => log("linear issue failed", { id, error: String(e) }));
+  }
+
+  /** GitHub's: a deploy that succeeded, which makes the issues waiting for it done. */
+  async handleDeploy(sha: string, delivery: string): Promise<void> {
+    if (!this.#sentryIssues || !this.#firstDelivery(`deploy:${delivery}`)) return;
+    await this.#sentryIssues.deployed(sha).catch((e) => log("deploy failed", { sha, error: String(e) }));
+  }
+
+  /**
+   * Elysium looks into a new Sentry issue, in the team's Canvas, as nobody in particular asked: a conversation with a
+   * smaller cost ceiling, whose last message is a comment on the Linear issue.
+   */
+  async analyse(linear: LinearIssue, sentry: SentryIssue, url: string): Promise<void> {
+    const canvas = this.#canvases.find((c) => c.target.name === "team");
+    if (!canvas) return log("analyse: no team Canvas", { issue: sentry.shortId });
+    const id = randomUUID();
+    await canvas.start(
+      id,
+      analysisPrompt(linear, sentry, url),
+      `${linear.identifier}: a look at ${sentry.shortId}`,
+      { sentrytriage: sentry.shortId.toLowerCase(), linearissueid: linear.id, linearissue: linear.identifier.toLowerCase() },
+      this.#config.maxBudgetPerAnalysis,
+    );
+    log("analysing", { issue: sentry.shortId, linear: linear.identifier, conversation: id });
+    void this.relay(canvas, id, undefined, this.#commentReporter(canvas, id, linear.id, sentry.shortId));
+  }
+
   // --- Both
 
   /** A new message to a conversation; its outcome goes to `reporter` too, even if it's already reporting elsewhere. */
@@ -1066,7 +1185,9 @@ export class Bridge {
           ? this.#linearReporter(tags.linearsession)
           : tags.githubauthor && repo && number
             ? this.#githubReporter(canvas, conversation.id, repo, Number(number), tags.githubauthor)
-            : null;
+            : tags.sentrytriage && tags.linearissueid
+              ? this.#commentReporter(canvas, conversation.id, tags.linearissueid, tags.sentrytriage.toUpperCase())
+              : null;
         if (!reporter) continue;
         log("resuming", { id: conversation.id, canvas: canvas.target.name });
         // What happened while the bridge was down isn't reported step by step, only the outcome
@@ -1125,10 +1246,26 @@ export function server(
       return;
     }
     const github = request.url === "/github/webhook" && config.githubWebhookSecret;
-    if (request.method !== "POST" || (request.url !== "/linear/webhook" && !github)) return reply(404, "not found");
+    const sentryHook = request.url === "/sentry/webhook" && config.sentryIssues;
+    if (request.method !== "POST" || (request.url !== "/linear/webhook" && !github && !sentryHook)) {
+      return reply(404, "not found");
+    }
     const body = await readBody(request);
     if (!body) return reply(413, "too large");
     const remote = header(request, "cf-connecting-ip") ?? request.socket.remoteAddress;
+
+    if (sentryHook) {
+      if (!verifySentry(body, header(request, "sentry-hook-signature"), config.sentryIssues!.webhookSecret)) {
+        log("rejected webhook", { from: "sentry", remote });
+        return reply(401, "invalid signature");
+      }
+      // Sentry wants the answer within a second; the work follows it
+      reply(200, "ok");
+      const resource = header(request, "sentry-hook-resource") ?? "";
+      const delivery = header(request, "request-id") ?? randomUUID();
+      void bridge.handleSentry(resource, delivery, JSON.parse(body.toString("utf8")) as SentryIssueEvent);
+      return;
+    }
 
     if (github) {
       if (!verifyGitHub(body, header(request, "x-hub-signature-256"), config.githubWebhookSecret!)) {
@@ -1138,6 +1275,13 @@ export function server(
       const event = header(request, "x-github-event") ?? "";
       const payload = JSON.parse(body.toString("utf8"));
       // A pull request merged or closed: its branch's preview is done with
+      // A deploy that succeeded: the issues waiting for it are done (sentry-issues.ts)
+      const deployed = config.sentryIssues ? deployedSha(event, payload, config.sentryIssues.deploy) : null;
+      if (deployed) {
+        reply(202, "deploy noted");
+        void bridge.handleDeploy(deployed, header(request, "x-github-delivery") ?? randomUUID());
+        return;
+      }
       const closed = config.previews ? closedBranch(event, payload) : null;
       if (closed) {
         reply(202, "previews told");
@@ -1156,7 +1300,9 @@ export function server(
     }
     // Linear wants the answer within 5 seconds; the work follows it
     reply(200, "ok");
-    void bridge.handle(JSON.parse(body.toString("utf8")) as AgentSessionEvent);
+    const event = JSON.parse(body.toString("utf8")) as AgentSessionEvent | LinearIssueEvent;
+    if (event.type === "Issue") void bridge.handleLinearIssue(event as LinearIssueEvent);
+    else void bridge.handle(event as AgentSessionEvent);
   });
 }
 
@@ -1165,7 +1311,12 @@ if (import.meta.main) {
   const bridge = new Bridge(config);
   const http = server(config, bridge);
   http.listen(config.port, () =>
-    log("listening", { port: config.port, github: !!config.githubWebhookSecret, metaos: !!config.metaos }),
+    log("listening", {
+      port: config.port,
+      github: !!config.githubWebhookSecret,
+      metaos: !!config.metaos,
+      sentryIssues: !!config.sentryIssues,
+    }),
   );
   bridge.resumeRunning().catch((e) => log("resume failed", { error: String(e) }));
   process.on("SIGTERM", () => http.close(() => process.exit(0)));

@@ -1380,6 +1380,11 @@ million spans and 5 GB of logs a month, after which it takes nothing until the n
   plan's one check: the pages and Keycloak aren't checked on their own.
 - The project, its alert and the uptime check were made in Sentry's pages, not by Terraform (infra/README.md, what
   isn't Terraform's): the SDKs need only the DSN, which is as public as the pages, which send it.
+- **Every Sentry issue is a Linear issue** of team OG, in triage, labelled Sentry, which Elysium's bridge keeps in step
+  ([`infra/elysium/README.md`](infra/elysium/README.md), Sentry's issues in Linear): Elysium comments what it found,
+  a person decides (delegates it to Elysium, takes it, or cancels it, which archives it in Sentry), and once the fix is
+  deployed it's done and resolved in Sentry; if Sentry sees it again, it's back in triage. So a fix's pull request
+  says `Fixes OG-…` and names the Sentry issue (`METAOS-…`), and nobody resolves it in Sentry by hand.
 - In development, `SENTRY_DSN` (and `SENTRY_ENVIRONMENT=development`) in `.envrc` sends a local run's to Sentry, and
   `NUXT_PUBLIC_SENTRY_DSN` the front-end's, against the month's quota; without them nothing is sent. With the agent:
   `./gradlew bootJar`, then `-Xshare:off -javaagent:build/sentry/sentry-agent.jar` in IntelliJ's run configuration (VM
@@ -1448,9 +1453,12 @@ as `metaos-deployer`, which may change only MetaOS's objects there (`just elysiu
 (`just deploy elysium`). [`DEPLOY.md`](DEPLOY.md) explains the setup, the decisions behind it and what is left to do.
 
 - Pull requests run the same tests, [`.github/workflows/test.yml`](.github/workflows/test.yml) (the check `test`),
-  which master's ruleset requires; repository admins bypass it, so they can still push to `master`. With auto-merge on
-  (`gh pr merge --auto --squash`, or Enable auto-merge on GitHub), a pull request is merged once they pass, and so
-  deployed.
+  which master's ruleset `master: tests pass` requires; and a person's approval, which `master: reviewed` requires of
+  everyone but repository admins (since 2026-12-03, so that Elysium's, elysium-og's, are reviewed before they're
+  merged; a ruleset can't single one account out). Admins bypass both, so they can still push to `master`, and merge
+  their own without an approval: `gh pr merge --admin --squash`, or GitHub's "bypass rules" box. Auto-merge
+  (`gh pr merge --auto --squash`) merges a pull request once its tests pass and it's approved, and so deploys it; it
+  doesn't bypass, so it waits for an approval, an admin's own pull request's too.
 
 - The pages are the front-end's own Deployment, `metaos-web`, also two pods: the tunnel sends MetaOS's paths
   (`/graphql`, `/events`, `/mcp`, `/.well-known`, `/koofr`, `/dropbox`, the probes) to MetaOS and everything else to

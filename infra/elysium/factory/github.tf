@@ -21,6 +21,7 @@ resource "github_organization_webhook" "bridge" {
   }
 
   active = true
-  # pull_request for its closing: its branch's preview is done with (previews.tf)
-  events = ["issue_comment", "pull_request", "pull_request_review", "pull_request_review_comment"]
+  # pull_request for its closing: its branch's preview is done with (previews.tf); workflow_run for MetaOS' deploys,
+  # once they succeed: what they have of what's merged is done in Linear (elysium/linear-bridge/sentry-issues.ts)
+  events = ["issue_comment", "pull_request", "pull_request_review", "pull_request_review_comment", "workflow_run"]
 }

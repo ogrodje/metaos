@@ -379,7 +379,8 @@ CLAUDE.md's Previews for how agents use them). What nuc8's tailnet previews were
 The agents are **Elysium** wherever they act, not whoever started them:
 
 - **GitHub: the account `elysium-og`** (Elysium), a member of `ogrodje` in team `elysium`, which has Write on every
-  repository: push, open and merge pull requests, edit workflows. Not Admin. Its fine-grained token
+  repository: push, open pull requests, edit workflows. Not Admin, so its pull requests into MetaOS' `master` need a
+  person's approval before they're merged (the ruleset `master: reviewed`). Its fine-grained token
   (`ELYSIUM_GITHUB_TOKEN`: all of ogrodje, contents, pull requests, issues, workflows and actions read/write, a year) is
   Canvas' `GITHUB_TOKEN`, and commits carry `GIT_AUTHOR_*`/`GIT_COMMITTER_*` of Elysium with elysium-og's noreply
   address. A new repository needs adding to the team. Not a GitHub App: Canvas gives a conversation its token for its
@@ -450,9 +451,58 @@ Delegating a Linear issue to Elysium, or mentioning it in a comment, starts an a
   reacts 👀, goes on in the conversation the pull request came from if it's in their Canvas (a conversation is tagged
   with the pull request its answer names), or starts one there with the pull request and what was asked, and posts
   the agent's last message on the pull request, for them, with a link to the conversation.
-- One file, Node's own modules only, which Node runs as TypeScript as it is: a ConfigMap of it on Node's own image, so
-  nothing to build. `node --test elysium/linear-bridge/` tests it. It keeps no state: after a restart it reports the
-  outcome of the conversations still running.
+- Two files, `bridge.ts` and `sentry-issues.ts` (below), Node's own modules only, which Node runs as TypeScript as they
+  are: a ConfigMap of them on Node's own image, so nothing to build. `node --test elysium/linear-bridge/` tests them. It
+  keeps no state: after a restart it reports the outcome of the conversations still running.
+
+### Sentry's issues in Linear
+
+Sentry (project `metaos`) says what's broken and whether it still is; Linear (team OG) is where the team decides what's
+done about it; GitHub has the fix. The bridge keeps Sentry and Linear in step (`elysium/linear-bridge/sentry-issues.ts`):
+
+| When | Then |
+|------|------|
+| A new issue in Sentry | A Linear issue in OG's triage, labelled Sentry and Bug, Sentry's priority (urgent if fatal), the Sentry issue attached and its short ID in the title, and in Sentry a note with its link. At most 20 a day (`SENTRY_DAILY_LIMIT`), as Linear's free plan stops at 250 issues that aren't archived; past that, a note on the Sentry issue, and it's made once it comes back. Elysium looks into it in the team's Canvas, at most $3 (`MAX_BUDGET_PER_ANALYSIS`), changing nothing, and comments what it found |
+| It's back in Sentry (regressed, escalating, or unresolved by someone) | Its Linear issue back in triage, if it was done or canceled, with a comment why; made, if it had none |
+| Resolved or archived in Sentry by a person | Done or canceled in Linear, with a comment. Sentry's own resolve (auto-resolve): only a comment |
+| Done in Linear | Its Sentry issues resolved, with a note |
+| Canceled in Linear | Its Sentry issues archived until they escalate, so they come back if they get worse |
+| MetaOS' Build and Deploy succeeded on master (`workflow_run`) | OG's issues in **Merged** whose merged pull requests that deploy has are done, so resolved in Sentry. A pull request of another repository has no deploy here: merged is done |
+
+- **Done means live.** Linear's GitHub integration moves an issue to Merged when its pull request is merged (team OG's
+  workflow), and the bridge to Done once the deploy that has it succeeds: resolving at the merge would see the old
+  pods' errors and bring it back at once. A run the next one replaced still counts, as the next one has its commits.
+- **People decide**: who triages delegates the issue to Elysium to fix it, takes it, or cancels it. Elysium's fix is a
+  pull request that a person reviews and merges; the Canvas skill `sentry-issues` (`elysium/canvas-settings`) tells its
+  agents how (read the issue with Sentry's tools, the cause first, a failing test, `Fixes OG-…` and the Sentry ID in the
+  pull request, never change Sentry or the Linear issue's state).
+- **No state of its own**: a Sentry issue's Linear issue is the one it's attached to (`attachmentsForURL`), and the
+  day's count is how many of the label's were made since midnight UTC. What it does in Sentry it does as the
+  integration, whose webhooks come back and are left be (an `application` actor that isn't Sentry itself), and every
+  change only where it isn't so already, so neither side echoes the other.
+- Sentry's webhooks reach it at `hooks.ogrodje.dev/sentry/webhook`, signed with the integration's client secret;
+  Linear's issue changes through the app's own webhook, with its agent sessions; deploys through the org webhook
+  (`factory/github.tf`). Its API calls are Sentry's (`us.sentry.io`, the organization's region), Linear's as the app
+  Elysium, and GitHub's as elysium-og.
+
+Setting it up, once:
+
+1. Sentry, Settings > Custom Integrations > Elysium Canvas MCP: Rotate client secret and New Token, each copied once
+   into Secret Manager, and to the bridge, before Sentry sends it anything (the route is off without them):
+
+   ```sh
+   just infra gcp apply                         # makes the two secrets, the first time
+   secretspec set ELYSIUM_SENTRY_WEBHOOK_SECRET # the client secret
+   secretspec set ELYSIUM_SENTRY_API_TOKEN      # the token
+   infra/elysium/factory/set_secrets.sh         # the bridge gets them, and restarts
+   ```
+
+   Then, on the same page, Webhook URL `https://hooks.ogrodje.dev/sentry/webhook` and Webhooks: Issues (created,
+   resolved, archived, unresolved); Save. Resolving and unresolving an issue there tries it.
+2. Linear: team OG's Triage on; a status **Merged** (started, after In Review); its GitHub automation, "on merge", to
+   Merged; and the app Elysium's webhook (Settings > API > Applications > Elysium) also for **Issues**. Closed issues
+   archived after a month (team OG's settings), to stay under the 250.
+3. `just canvas-settings`, for the skill (CI's apply does it too).
 
 LiteLLM is the only thing that holds the providers' keys; Canvas has LiteLLM's key. Without a database it has no
 budgets of its own yet, so the spend limits are the providers', on the workspace and the project the keys are of.

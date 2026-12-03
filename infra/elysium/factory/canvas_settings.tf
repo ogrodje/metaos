@@ -19,6 +19,8 @@ resource "kubernetes_config_map_v1" "canvas_settings" {
   data = {
     "settings.ts"     = file("${path.module}/../../../elysium/canvas-settings/settings.ts")
     "agent-memory.md" = file("${path.module}/../../../elysium/canvas-settings/agent-memory.md")
+    # Elysium's own skills (settings.ts' SKILLS)
+    "sentry-issues.md" = file("${path.module}/../../../elysium/canvas-settings/sentry-issues.md")
   }
 }
 
