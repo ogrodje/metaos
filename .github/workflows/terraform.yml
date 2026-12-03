@@ -12,10 +12,9 @@ name: Terraform
 # no key to keep (infra/gcp/ci.tf), and each stack's provider with production's secrets, from Secret Manager
 # (.github/actions/secrets, secretspec.toml's scope `terraform`, as metaos-ci-secrets, which only environment production's
 # jobs, on master, and review's, on a pull request, without approval, may read: infra/gcp/secrets.tf):
-# KEYCLOAK_ADMIN_USERNAME and KEYCLOAK_ADMIN_PASSWORD, NEW_RELIC_USER_KEY (a User API key, passed on as
-# NEW_RELIC_API_KEY, as the justfile does) and CLOUDFLARE_API_TOKEN. Only an apply is a deployment to production; a plan
-# uses the secrets without being one (`deployment: false`). Pull requests from forks and Dependabot get no secrets, so
-# they aren't planned.
+# KEYCLOAK_ADMIN_USERNAME and KEYCLOAK_ADMIN_PASSWORD, and CLOUDFLARE_API_TOKEN. Only an apply is a deployment to
+# production; a plan uses the secrets without being one (`deployment: false`). Pull requests from forks and Dependabot
+# get no secrets, so they aren't planned.
 on:
   pull_request:
     paths:
@@ -33,7 +32,6 @@ on:
         type: choice
         options:
           - keycloak/prod
-          - newrelic
           - cloudflare
       apply:
         description: Apply the plan, rather than only show it
@@ -87,7 +85,6 @@ jobs:
           else
             stacks=$(git diff --name-only "$BASE" "$GITHUB_SHA" | jq -Rnc '[inputs] as $files
               | {"keycloak/prod": ["infra/keycloak/realm/", "infra/keycloak/prod/"],
-                 "newrelic": ["infra/newrelic/"],
                  "cloudflare": ["infra/cloudflare/"]}
               | to_entries
               | map(select(.value as $dirs | any($files[];
@@ -143,13 +140,12 @@ jobs:
             echo "TF_VAR_smtp_port=$KEYCLOAK_SMTP_PORT"
             echo "TF_VAR_smtp_email=$KEYCLOAK_SMTP_EMAIL"
             echo "TF_VAR_smtp_password=$KEYCLOAK_SMTP_PASSWORD"
-            echo "NEW_RELIC_API_KEY=$NEW_RELIC_USER_KEY"
           } >> "$GITHUB_ENV"
 
       # devenv.nix's Terraform, the same version
       - uses: hashicorp/setup-terraform@v4
         with:
-          terraform_version: 1.16.5
+          terraform_version: 1.17.2
           terraform_wrapper: false
 
       - uses: google-github-actions/auth@v3

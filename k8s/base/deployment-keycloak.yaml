@@ -87,8 +87,7 @@ spec:
     # For the ServiceMonitor; the Ingress routes port 80 only
     - { name: management, port: 9000, targetPort: management }
 ---
-# Keycloak's metrics (/metrics on its management port): its own, sign-ins among them, which Prometheus passes on to
-# New Relic (k8s/prometheus), and Quarkus's, which stay in Prometheus
+# Keycloak's metrics (/metrics on its management port): its own, sign-ins among them, and Quarkus's, for Prometheus
 apiVersion: monitoring.coreos.com/v1
 kind: ServiceMonitor
 metadata:

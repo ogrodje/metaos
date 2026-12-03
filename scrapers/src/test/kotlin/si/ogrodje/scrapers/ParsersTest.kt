@@ -4,7 +4,9 @@ import java.net.URI
 import java.time.Instant
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /** Which parser takes which of Goo's meetups' links, as Goo's EventsSync.runParser picked them */
 class ParsersTest {
@@ -35,6 +37,16 @@ class ParsersTest {
         assertEquals(Source.KATAPULT, source("https://katapult.si"))
         assertEquals(Source.PODJETNISKI_INKUBATOR_PODBREZNIK, source("https://www.rc-nm.si"))
         assertEquals(Source.MPIK_KOROSKA, source("https://www.mpik-koroska.si"))
+    }
+
+    @Test
+    fun `takes a site and its subdomains, not a longer name with it inside`() {
+        assertTrue(URI("https://eventbrite.com/o/x").onSite("eventbrite.com"))
+        assertTrue(URI("https://WWW.Eventbrite.com/o/x").onSite("eventbrite.com"))
+        assertFalse(URI("https://eventbrite.com.example.org/o/x").onSite("eventbrite.com"))
+        assertFalse(URI("https://noteventbrite.com/o/x").onSite("eventbrite.com"))
+        assertNull(source("https://eventbrite.com.example.org/o/x", SourceField.EVENTBRITE))
+        assertNull(source("https://gzs.si.example.org/"))
     }
 
     @Test

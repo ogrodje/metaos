@@ -27,10 +27,11 @@ dependencyManagement {
     }
 }
 
-// New Relic's Java agent (newrelic/newrelic.yml), which the image runs the app with, and its API, which does nothing
-// without it (NewRelic.kt). 8.25 is the first for Java 25.
-val newRelicVersion = "9.5.0"
-val newRelicAgent = configurations.create("newRelicAgent") { isTransitive = false }
+// Sentry's SDK (Sentry.kt): errors, traces and warnings from the app, off without SENTRY_DSN; and its OpenTelemetry
+// agent, which the image runs the app with, for what the SDK doesn't trace (the database, the calls out). The agent's
+// version has to be the SDK's: the SDK refuses to start beside another. The same SDK in patreon-gateway and the scrapers
+val sentryVersion = "8.66.0"
+val sentryAgent = configurations.create("sentryAgent") { isTransitive = false }
 
 val temporalVersion = "1.41.1"
 
@@ -45,8 +46,9 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-actuator")
     runtimeOnly("io.micrometer:micrometer-registry-prometheus") // /actuator/prometheus, scraped in k8s
 
-    newRelicAgent("com.newrelic.agent.java:newrelic-agent:$newRelicVersion")
-    implementation("com.newrelic.agent.java:newrelic-api:$newRelicVersion")
+    implementation("io.sentry:sentry-spring-boot-4:$sentryVersion")
+    implementation("io.sentry:sentry-logback:$sentryVersion")
+    sentryAgent("io.sentry:sentry-opentelemetry-agent:$sentryVersion")
     implementation("org.springframework.boot:spring-boot-starter-webmvc")
 
     // MCP
@@ -195,20 +197,19 @@ tasks.register<Exec>("feBuild") {
     outputs.dir(fe.dir(".output"))
 }
 
-// New Relic's Java agent and its newrelic.yml, in build/newrelic: beside the app in its image (docker/Dockerfile), and
-// for running it in development with -javaagent:build/newrelic/newrelic.jar
-val newRelic = tasks.register<Sync>("newRelic") {
+// Sentry's agent, in build/sentry: beside the app in its image (docker/Dockerfile), and for running it in development
+// with -javaagent:build/sentry/sentry-agent.jar
+val sentryAgentJar = tasks.register<Sync>("sentryAgent") {
     group = "build"
-    description = "Puts New Relic's Java agent and newrelic/newrelic.yml in build/newrelic."
-    from(newRelicAgent) { rename { "newrelic.jar" } }
-    from("newrelic/newrelic.yml")
-    into(layout.buildDirectory.dir("newrelic"))
+    description = "Puts Sentry's OpenTelemetry agent in build/sentry."
+    from(sentryAgent) { rename { "sentry-agent.jar" } }
+    into(layout.buildDirectory.dir("sentry"))
 }
 
 // Fixed name, so docker/Dockerfile doesn't depend on the version; with the agent, which the image takes too
 tasks.named<org.springframework.boot.gradle.tasks.bundling.BootJar>("bootJar") {
     archiveFileName = "metaos.jar"
-    finalizedBy(newRelic)
+    finalizedBy(sentryAgentJar)
 }
 
 // The same jar from the same sources, so the image of an unchanged app is the same image, which a deploy leaves be

@@ -64,19 +64,24 @@ push: jar web gateway scrapers
       -t "{{scrapers_image}}:latest" -t "{{scrapers_image}}:$TAG" .
     cd k8s/base && kustomize edit set image "{{app_image}}:$TAG" "{{web_image}}:$TAG" "{{keycloak_image}}:$TAG" "{{gateway_image}}:$TAG" "{{scrapers_image}}:$TAG"
 
-# Apply the manifests and wait for the rollout.
-deploy:
-    kubectl apply -k k8s/base/
-    kubectl rollout status deployment/keycloak -n {{ns}} --timeout=5m
-    kubectl rollout status deployment/metaos -n {{ns}} --timeout=5m
-    kubectl rollout status deployment/metaos-web -n {{ns}} --timeout=5m
-    kubectl rollout status deployment/patreon-gateway -n {{ns}} --timeout=5m
-    kubectl rollout status deployment/scrapers -n {{ns}} --timeout=5m
-    kubectl rollout status deployment/unleash -n {{ns}} --timeout=5m
+# Apply the manifests and wait for the rollout: base on ogrodje-one, elysium on Elysium (k8s/elysium), each its own.
+deploy where="base":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    context=$(kubectl config current-context)
+    case "{{where}}" in
+      base) [[ $context != vke-* ]] || { echo "That's Elysium's kubeconfig: just deploy elysium" >&2; exit 1; } ;;
+      elysium) [[ $context == vke-* ]] || { echo "Not Elysium's kubeconfig: just elysium-kubeconfig" >&2; exit 1; } ;;
+      *) echo "base or elysium" >&2; exit 2 ;;
+    esac
+    kubectl apply -k "k8s/{{where}}/"
+    for deployment in keycloak metaos metaos-web patreon-gateway scrapers temporal unleash; do
+      kubectl rollout status "deployment/$deployment" -n {{ns}} --timeout=5m
+    done
 
-# What the cluster would apply, without applying it.
-manifests:
-    kubectl kustomize k8s/base/
+# What the cluster would apply, without applying it: base, or elysium.
+manifests where="base":
+    kubectl kustomize k8s/{{where}}/
 
 # The app's logs, followed.
 logs *ARGS:
@@ -165,7 +170,7 @@ keycloak command env *ARGS:
     if [ "{{command}}" = smtp-password ]; then ../smtp-password.sh {{env}}; exit; fi
     terraform "{{command}}" {{ARGS}}
 
-# A stack in infra/ with no environments of its own (infra/README.md): `just infra newrelic plan`, `just infra gcp
+# A stack in infra/ with no environments of its own (infra/README.md): `just infra cloudflare plan`, `just infra gcp
 # apply`. Its state is in Cloud Storage, which Terraform reaches as you, signed in to gcloud; each stack's provider
 # signs in with what .envrc has for it.
 infra stack command *ARGS:
@@ -174,10 +179,13 @@ infra stack command *ARGS:
     case "{{stack}}" in
       # Who reads the secrets as themselves (infra/gcp/secrets.tf)
       gcp) export TF_VAR_team="${METAOS_TEAM:?METAOS_TEAM: secretspec set METAOS_TEAM (infra/gcp/secrets.tf)}" ;;
-      newrelic) export NEW_RELIC_API_KEY="${NEW_RELIC_USER_KEY:?NEW_RELIC_USER_KEY, a User API key}" ;;
       cloudflare) : "${CLOUDFLARE_API_TOKEN:?}" ;;
       tailscale) : "${TAILSCALE_OAUTH_CLIENT_ID:?}" "${TAILSCALE_OAUTH_CLIENT_SECRET:?}" ;;
       elysium/cluster|elysium/platform) : "${VULTR_API_KEY:?VULTR_API_KEY: secretspec set VULTR_API_KEY}" ;;
+      elysium/tunnel)
+        : "${VULTR_API_KEY:?VULTR_API_KEY: secretspec set VULTR_API_KEY}"
+        # ogrodje.si's Cloudflare account, for its tunnel (infra/elysium/tunnel), not the zone's token
+        export CLOUDFLARE_API_TOKEN="${ELYSIUM_TUNNEL_CLOUDFLARE_API_TOKEN:?ELYSIUM_TUNNEL_CLOUDFLARE_API_TOKEN: secretspec set ELYSIUM_TUNNEL_CLOUDFLARE_API_TOKEN}" ;;
       elysium/factory)
         : "${VULTR_API_KEY:?VULTR_API_KEY: secretspec set VULTR_API_KEY}"
         # ogrodje.dev's Cloudflare account, not ogrodje.si's, whose token CLOUDFLARE_API_TOKEN otherwise is
@@ -187,7 +195,7 @@ infra stack command *ARGS:
         # The org webhook's own token, as CI's: GitHub shows a webhook only to the kind of token that made it, so gh's
         # and this one would each make their own (infra/elysium/factory/github.tf)
         export GITHUB_TOKEN="${ELYSIUM_TERRAFORM_GITHUB_TOKEN:?ELYSIUM_TERRAFORM_GITHUB_TOKEN, the org webhook token (secretspec)}" ;;
-      *) echo "gcp, newrelic, cloudflare, tailscale, elysium/cluster, elysium/platform or elysium/factory (Keycloak's is just keycloak)" >&2; exit 2 ;;
+      *) echo "gcp, cloudflare, tailscale, elysium/cluster, elysium/platform, elysium/tunnel or elysium/factory (Keycloak's is just keycloak)" >&2; exit 2 ;;
     esac
     export GOOGLE_OAUTH_ACCESS_TOKEN="${GOOGLE_OAUTH_ACCESS_TOKEN:-$(gcloud auth print-access-token)}"
     cd infra/{{stack}}
@@ -266,6 +274,94 @@ elysium-ci-credentials:
       secretspec set ELYSIUM_KUBE_CA --from-file - --reason "$reason" >/dev/null
     printf '%s' "$token" | secretspec set ELYSIUM_KUBE_TOKEN --from-file - --reason "$reason" >/dev/null
     echo "elysium-terraform's token, the API's address and its CA are in Secret Manager (scope elysium)"
+
+# The service account metaos-deployer in metaos-prod, which may change only what k8s/elysium has there (its Deployments,
+# Services, ConfigMaps, claim, Job, NetworkPolicy, and the namespace itself), never its Secrets, nor anything elsewhere;
+# its token into the secrets, ELYSIUM_DEPLOY_TOKEN, scope registry, beside the API's address and its CA (just
+# elysium-ci-credentials). Again replaces the token: the old one stops working.
+# The deploy's way into Elysium (deploy.yml): metaos-deployer, and its token into Secret Manager
+elysium-deploy-credentials:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    k=(kubectl --kubeconfig "${ELYSIUM_KUBECONFIG:-$HOME/.kube/elysium}")
+    [[ $("${k[@]}" config current-context) == vke-* ]] || { echo "Not Elysium's kubeconfig: just elysium-kubeconfig" >&2; exit 1; }
+    "${k[@]}" -n {{ns}} delete secret metaos-deployer-token --ignore-not-found >/dev/null
+    "${k[@]}" apply -f - >/dev/null <<'YAML'
+    apiVersion: v1
+    kind: ServiceAccount
+    metadata:
+      name: metaos-deployer
+      namespace: metaos-prod
+    automountServiceAccountToken: false
+    ---
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: Role
+    metadata:
+      name: metaos-deployer
+      namespace: metaos-prod
+    rules:
+      - apiGroups: [ "" ]
+        resources: [ configmaps, services, persistentvolumeclaims ]
+        verbs: [ get, list, watch, create, update, patch ]
+      - apiGroups: [ "" ]
+        resources: [ pods, pods/log, events ]
+        verbs: [ get, list, watch ]
+      - apiGroups: [ apps ]
+        resources: [ deployments ]
+        verbs: [ get, list, watch, create, update, patch ]
+      - apiGroups: [ apps ]
+        resources: [ replicasets ]
+        verbs: [ get, list, watch ]
+      - apiGroups: [ batch ]
+        resources: [ jobs ]
+        verbs: [ get, list, watch, create, update, patch, delete ]
+      - apiGroups: [ networking.k8s.io ]
+        resources: [ networkpolicies ]
+        verbs: [ get, list, watch, create, update, patch ]
+    ---
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: RoleBinding
+    metadata:
+      name: metaos-deployer
+      namespace: metaos-prod
+    roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: metaos-deployer }
+    subjects: [{ kind: ServiceAccount, name: metaos-deployer, namespace: metaos-prod }]
+    ---
+    # The namespace is in k8s/base too, so the apply reads and patches it: that one only
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: ClusterRole
+    metadata:
+      name: metaos-deployer
+    rules:
+      - apiGroups: [ "" ]
+        resources: [ namespaces ]
+        resourceNames: [ metaos-prod ]
+        verbs: [ get, patch ]
+    ---
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: ClusterRoleBinding
+    metadata:
+      name: metaos-deployer
+    roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: metaos-deployer }
+    subjects: [{ kind: ServiceAccount, name: metaos-deployer, namespace: metaos-prod }]
+    ---
+    apiVersion: v1
+    kind: Secret
+    metadata:
+      name: metaos-deployer-token
+      namespace: metaos-prod
+      annotations: { kubernetes.io/service-account.name: metaos-deployer }
+    type: kubernetes.io/service-account-token
+    YAML
+    for i in $(seq 1 20); do
+      token=$("${k[@]}" -n {{ns}} get secret metaos-deployer-token -o jsonpath='{.data.token}' | base64 -d)
+      [ -n "$token" ] && break
+      sleep 1
+    done
+    [ -n "$token" ] || { echo "Kubernetes gave metaos-deployer no token" >&2; exit 1; }
+    printf '%s' "$token" | secretspec set ELYSIUM_DEPLOY_TOKEN --from-file - \
+      --reason "MetaOS's deploy to Elysium: the cluster as metaos-deployer (just elysium-deploy-credentials)" >/dev/null
+    echo "metaos-deployer's token is in Secret Manager (ELYSIUM_DEPLOY_TOKEN, scope registry)"
 
 # Elysium's Canvas image, as CI names it (.github/workflows/elysium.yml): the tag for infra/elysium/factory's
 # canvas_image once the workflow has pushed this Dockerfile

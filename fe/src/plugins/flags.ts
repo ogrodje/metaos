@@ -26,7 +26,7 @@ export default defineNuxtPlugin(async () => {
     clientKey: 'metaos-web',
     appName: 'metaos-web',
     refreshInterval: 30,
-    // Nothing kept in the browser, as with New Relic's agent (newrelic.ts)
+    // Nothing kept in the browser, as with Sentry's SDK (sentry.ts)
     storageProvider: new InMemoryStorageProvider(),
     bootstrap: asToggles(state.value),
   })

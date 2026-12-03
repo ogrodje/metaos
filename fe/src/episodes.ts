@@ -7,6 +7,7 @@ import { type Image, IMAGE_FIELDS } from '@/images'
 import type { MediaFile } from '@/media'
 import type { YouTubeUpload, YouTubeVideo } from '@/youtube'
 import type { EpisodeTranscript } from '@/transcriptions'
+import type { Votes } from '@/votes'
 
 // A candidate could be the episode's guest, until they're confirmed as one; only signed-in users get them
 export type Role = 'HOST' | 'CO_HOST' | 'GUEST' | 'PRODUCER' | 'CONSULTANT' | 'DESIGNER' | 'CANDIDATE'
@@ -136,7 +137,7 @@ export interface FieldChange {
 
 /** What a change is to (ChangeKind in the schema) */
 export type ChangeKind =
-  | 'EPISODE' | 'SESSION' | 'PERSON' | 'DOCUMENT' | 'KOOFR_FOLDER' | 'DROPBOX_FOLDER' | 'COMMENT' | 'ACCOUNT' | 'MEDIA' | 'DISTRIBUTION'
+  | 'EPISODE' | 'SESSION' | 'PERSON' | 'DOCUMENT' | 'KOOFR_FOLDER' | 'DROPBOX_FOLDER' | 'COMMENT' | 'VOTE' | 'ACCOUNT' | 'MEDIA' | 'DISTRIBUTION'
   | 'ORGANISATION' | 'EVENT' | 'OTHER'
 
 /** The episode, session or person a change is to, e.g. on the home page's recent activity */
@@ -175,6 +176,7 @@ export interface PersonName {
 export interface Idea extends Episode {
   addedDate: string
   recommendedBy: PersonName | null
+  votes: Votes
 }
 
 /** An episode with everything about it, for its page */
@@ -200,6 +202,8 @@ export interface EpisodeDetails extends Episode {
   supportedBy: { id: string, name: string, websiteUrl: string | null }[]
   history: Change[]
   comments: Comment[]
+  // The team's votes on it as an idea, kept once it moved on; none for anyone not on the team
+  votes: Votes
   // Its video and audio, and their transcripts, the latest first; none for anyone not on the team
   media: MediaFile[]
   // Its videos on Ogrodje's YouTube channel, and its files' uploads there; none for anyone not on the team

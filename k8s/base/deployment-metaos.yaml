@@ -27,8 +27,10 @@ data:
   # Its public bucket, for pictures everyone may see (Images.kt), as the same service account; Cloudflare serves it
   METAOS_MEDIA_BUCKET: "media.ogrodje.si"
   METAOS_MEDIA_URL: "https://media.ogrodje.si"
-  # New Relic's Java agent (newrelic/newrelic.yml) reports as MetaOS, with this; its license key is in metaos-secret
-  NEW_RELIC_LABELS: "environment:production"
+  # Sentry's project metaos (Sentry.kt): its DSN, as public as the pages', which send it from every browser
+  # (deployment-web.yaml), and this environment. patreon-gateway and the scrapers report to it too
+  SENTRY_DSN: "https://62e43b7a4592c98130a437ee320723c9@o4506339505340416.ingest.us.sentry.io/4512531989004288"
+  SENTRY_ENVIRONMENT: "production"
   # Temporal's frontend (deployment-temporal.yaml): MetaOS's pods are its workers, and start its workflows (Workflows.kt)
   TEMPORAL_ADDRESS: "temporal:7233"
   # Unleash's API (deployment-unleash.yaml), which MetaOS reads its feature flags from (Flags.kt); its token is unleash-secret's
@@ -121,9 +123,6 @@ spec:
             # Feature flags (Flags.kt): their defaults without it
             - name: UNLEASH_API_TOKEN
               valueFrom: { secretKeyRef: { name: unleash-secret, key: backend_token, optional: true } }
-            # New Relic's Java agent doesn't start without it (docker/Dockerfile)
-            - name: NEW_RELIC_LICENSE_KEY
-              valueFrom: { secretKeyRef: { name: metaos-secret, key: new_relic_license_key, optional: true } }
 
           # On the port that serves traffic: actuator's 9090 is a second Tomcat, which says UP even when 8080 hangs.
           # Flyway migrates before the app is up; liveness only starts counting once the startup probe has passed, and

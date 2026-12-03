@@ -11,7 +11,8 @@
 //
 // And a third thing: MetaOS' MCP server for the Canvases' agents, at /mcp/metaos inside the cluster only, which the
 // bridge passes on to with a token of Elysium's own service account (Keycloak's client elysium), new before the last
-// runs out: so no agent holds a MetaOS credential, and none runs out under a long conversation.
+// runs out: so no agent holds a MetaOS credential, and none runs out under a long conversation. Sentry's, likewise, at
+// /mcp/sentry, with a Sentry personal token "Elysium Canvas MCP" (organization ogrodje), which acts as its owner.
 //
 // And a fourth: a pull request of MetaOS' merged or closed, from the same webhook, is its branch's preview done with,
 // which the previews' manager (elysium/previews) is told, so it's stopped and cleared.
@@ -54,11 +55,20 @@ export interface Config {
   canvases: CanvasTarget[];
   /** MetaOS' MCP server and Elysium's service account in its Keycloak; the /mcp/metaos route is off without them */
   metaos?: MetaOSConfig;
+  /** Sentry's MCP server and Elysium's token there; the /mcp/sentry route is off without them */
+  sentry?: SentryConfig;
   /** The previews' manager (elysium/previews), told when a pull request of MetaOS' closes, so its preview is cleared */
   previews?: { url: string; token: string };
   /** Hard cost ceiling of one conversation, in USD */
   maxBudgetPerRun: number;
   pollMs: number;
+}
+
+export interface SentryConfig {
+  /** e.g. https://mcp.sentry.dev/mcp/ogrodje, the organization's */
+  mcpUrl: string;
+  /** A personal token of Sentry's, e.g. sntryu_... */
+  token: string;
 }
 
 export interface MetaOSConfig {
@@ -101,6 +111,7 @@ export function configFromEnv(env: NodeJS.ProcessEnv): Config {
             clientSecret: env.METAOS_CLIENT_SECRET,
           }
         : undefined,
+    sentry: env.SENTRY_MCP_URL && env.SENTRY_MCP_TOKEN ? { mcpUrl: env.SENTRY_MCP_URL, token: env.SENTRY_MCP_TOKEN } : undefined,
     previews: env.PREVIEWS_URL && env.PREVIEWS_TOKEN ? { url: env.PREVIEWS_URL, token: env.PREVIEWS_TOKEN } : undefined,
     maxBudgetPerRun: Number(env.MAX_BUDGET_PER_RUN ?? 10),
     pollMs: Number(env.POLL_MS ?? 3000),
@@ -461,32 +472,56 @@ export class MetaOS {
 
   /** The agent's MCP request, on to MetaOS with the token; its answer back as it comes, a stream of events too. */
   async proxy(request: IncomingMessage, response: ServerResponse, body: Buffer, retried = false): Promise<void> {
-    const headers: Record<string, string> = { Authorization: `Bearer ${await this.#accessToken()}` };
-    for (const name of MCP_REQUEST_HEADERS) {
-      const value = header(request, name);
-      if (value) headers[name] = value;
-    }
-    const method = request.method ?? "GET";
-    const upstream = await fetch(this.#config.mcpUrl, {
-      method,
-      headers,
-      body: ["GET", "HEAD", "DELETE"].includes(method) ? undefined : body,
-    });
+    const upstream = await fetch(this.#config.mcpUrl, mcpRequest(request, body, `Bearer ${await this.#accessToken()}`));
     // A token MetaOS turned down (e.g. Keycloak's keys rotated): once more with a new one
     if (upstream.status === 401 && !retried) {
       await upstream.body?.cancel();
       this.#token = undefined;
       return this.proxy(request, response, body, true);
     }
-    const out: Record<string, string> = {};
-    for (const name of MCP_RESPONSE_HEADERS) {
-      const value = upstream.headers.get(name);
-      if (value) out[name] = value;
-    }
-    response.writeHead(upstream.status, out);
-    if (upstream.body) for await (const chunk of upstream.body) response.write(chunk);
-    response.end();
+    await relay(upstream, response);
   }
+}
+
+// --- Sentry's MCP server, with Elysium's Sentry token ----------------------------------------------------------------
+
+export class Sentry {
+  #config: SentryConfig;
+
+  constructor(config: SentryConfig) {
+    this.#config = config;
+  }
+
+  /**
+   * The agent's MCP request, on to Sentry's hosted server with Elysium's token as `Sentry-Bearer`: Sentry keeps
+   * `Bearer` for its own OAuth's tokens, and passes this one on to its API as it is. It doesn't run out.
+   */
+  async proxy(request: IncomingMessage, response: ServerResponse, body: Buffer): Promise<void> {
+    await relay(await fetch(this.#config.mcpUrl, mcpRequest(request, body, `Sentry-Bearer ${this.#config.token}`)), response);
+  }
+}
+
+/** The agent's MCP request as it's passed on: its MCP headers, but the bridge's Authorization in place of its own */
+function mcpRequest(request: IncomingMessage, body: Buffer, authorization: string): RequestInit {
+  const headers: Record<string, string> = { Authorization: authorization };
+  for (const name of MCP_REQUEST_HEADERS) {
+    const value = header(request, name);
+    if (value) headers[name] = value;
+  }
+  const method = request.method ?? "GET";
+  return { method, headers, body: ["GET", "HEAD", "DELETE"].includes(method) ? undefined : body };
+}
+
+/** The answer back to the agent as it comes, a stream of events too, with MCP's own headers only */
+async function relay(upstream: Response, response: ServerResponse): Promise<void> {
+  const out: Record<string, string> = {};
+  for (const name of MCP_RESPONSE_HEADERS) {
+    const value = upstream.headers.get(name);
+    if (value) out[name] = value;
+  }
+  response.writeHead(upstream.status, out);
+  if (upstream.body) for await (const chunk of upstream.body) response.write(chunk);
+  response.end();
 }
 
 // --- Canvas' API -----------------------------------------------------------------------------------------------------
@@ -1065,21 +1100,26 @@ export function server(
   config: Config,
   bridge: Bridge,
   metaos: MetaOS | null = config.metaos ? new MetaOS(config.metaos) : null,
+  sentry: Sentry | null = config.sentry ? new Sentry(config.sentry) : null,
 ): Server {
   return createServer(async (request: IncomingMessage, response: ServerResponse) => {
     const reply = (status: number, text: string) => response.writeHead(status, { "Content-Type": "text/plain" }).end(text);
     if (request.method === "GET" && request.url === "/healthz") return reply(200, "ok");
-    // MetaOS' MCP server, for the Canvases only: the tunnel doesn't route it, NetworkPolicy lets only them reach it, and
-    // anything that came through Cloudflare anyway is turned away
-    if (metaos && (request.url === "/mcp/metaos" || request.url?.startsWith("/mcp/metaos?"))) {
+    // MetaOS' and Sentry's MCP servers, for the Canvases only: the tunnel doesn't route them, NetworkPolicy lets only
+    // them reach them, and anything that came through Cloudflare anyway is turned away
+    const mcp = [
+      { path: "/mcp/metaos", name: "MetaOS", upstream: metaos },
+      { path: "/mcp/sentry", name: "Sentry", upstream: sentry },
+    ].find(({ path, upstream }) => upstream && (request.url === path || request.url?.startsWith(`${path}?`)));
+    if (mcp?.upstream) {
       if (header(request, "cf-connecting-ip") || header(request, "cf-ray")) return reply(404, "not found");
       const body = await readBody(request);
       if (!body) return reply(413, "too large");
       try {
-        await metaos.proxy(request, response, body);
+        await mcp.upstream.proxy(request, response, body);
       } catch (error) {
-        log("metaos proxy failed", { error: String(error) });
-        if (!response.headersSent) reply(502, "MetaOS isn't answering");
+        log(`${mcp.name} proxy failed`, { error: String(error) });
+        if (!response.headersSent) reply(502, `${mcp.name} isn't answering`);
         else response.end();
       }
       return;

@@ -40,7 +40,8 @@ abstract class ConnectionHealthIndicator(private val name: String, registry: Met
         } catch (e: Exception) {
             Check(Instant.now(), null, e.message ?: e.toString())
         }
-        last?.error?.let { logger.error("{}: {}", name, it) }
+        // The name in the message itself, which Sentry groups errors by, so each connection's failing is an issue of its own
+        last?.error?.let { logger.error("$name: {}", it) }
     }
 
     override fun health(): Health {

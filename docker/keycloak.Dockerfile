@@ -1,6 +1,6 @@
 # Keycloak for MetaOS: an optimized build with MetaOS's own provider (keycloak/remember-me). compose.yml runs its dev
 # stage, so both have the same Keycloak. Realm metaos is Terraform's (infra/keycloak), not imported from a file.
-ARG KEYCLOAK=quay.io/keycloak/keycloak:26.8.1
+ARG KEYCLOAK=quay.io/keycloak/keycloak:26.8.2
 
 # The provider, compiled against the Keycloak it goes in, as Keycloak's image has no JDK (its Java is 21). Jars run
 # anywhere, so it's built on the build's own platform. No manifest (which names the JDK's build) and a fixed date: the
@@ -22,7 +22,7 @@ FROM ${KEYCLOAK} AS builder
 ENV KC_DB=postgres
 ENV KC_HEALTH_ENABLED=true
 ENV KC_METRICS_ENABLED=true
-# Sign-ins, and why they failed, counted (keycloak_user_events_total), which Prometheus passes on to New Relic
+# Sign-ins, and why they failed, counted (keycloak_user_events_total), for Prometheus
 ENV KC_EVENT_METRICS_USER_ENABLED=true
 COPY --from=provider /metaos-remember-me.jar /opt/keycloak/providers/
 RUN /opt/keycloak/bin/kc.sh build

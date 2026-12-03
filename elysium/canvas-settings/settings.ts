@@ -8,7 +8,9 @@
 //   exported to every agent:        PREVIEWS_URL/PREVIEWS_TOKEN: the previews' manager, for MetaOS' preview/preview.sh
 //   MCP servers (Customize > MCP):  github, GitHub's hosted server as elysium-og; linear, Linear's as the app Elysium,
 //                                   with a new client-credentials token each run; metaos, MetaOS' (Ogrodje's) as
-//                                   Keycloak's service account elysium, through the bridge, which holds its token
+//                                   Keycloak's service account elysium, through the bridge, which holds its token;
+//                                   sentry, Sentry's (organization ogrodje) with the Sentry token Elysium Canvas
+//                                   MCP, through the bridge too
 //   Memory (user skills, on its     agent-memory, how its agents keep what they learned (agent-memory.md, written
 //   volume, in ~/.openhands):       again each run, in place of OpenHands' own skill by that name), and its index,
 //                                   agent-memory-index, made once and then the agents'; the memories in memory/
@@ -39,6 +41,8 @@ export interface Config {
   previews?: { url: string; token: string };
   /** The bridge's route to MetaOS' MCP server, which signs in as Elysium */
   metaosMcpUrl?: string;
+  /** The bridge's route to Sentry's MCP server, which holds Elysium's Sentry token */
+  sentryMcpUrl?: string;
   /** The memory skill's text (agent-memory.md), `~/` for the Canvas' home */
   memorySkill?: string;
 }
@@ -116,6 +120,7 @@ export function configFromEnv(env: NodeJS.ProcessEnv): Config {
     },
     previews: env.PREVIEWS_URL && env.PREVIEWS_TOKEN ? { url: env.PREVIEWS_URL, token: env.PREVIEWS_TOKEN } : undefined,
     metaosMcpUrl: env.METAOS_MCP_URL || undefined,
+    sentryMcpUrl: env.SENTRY_MCP_URL || undefined,
     memorySkill: existsSync(memorySkillFile) ? readFileSync(memorySkillFile, "utf8") : undefined,
   };
 }
@@ -262,6 +267,7 @@ export async function settle(canvas: Canvas, config: Config, linear: string): Pr
     ["linear", config.linear.mcpUrl, linear],
   ];
   if (config.metaosMcpUrl) servers.push(["metaos", config.metaosMcpUrl, null]);
+  if (config.sentryMcpUrl) servers.push(["sentry", config.sentryMcpUrl, null]);
   for (const [name, url, token] of servers) {
     const body = {
       url,

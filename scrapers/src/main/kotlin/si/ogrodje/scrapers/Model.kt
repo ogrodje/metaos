@@ -67,6 +67,9 @@ enum class Source {
 /** A URL's host without www., lowercased, e.g. tp-lj.si */
 val URI.site: String get() = (host ?: "").lowercase().removePrefix("www.")
 
+/** Whether the host is [site] or one of its subdomains, whatever the case; never a longer name that has it inside, e.g. eventbrite.com.example.org */
+fun URI.onSite(site: String): Boolean = (host ?: "").lowercase().let { it == site || it.endsWith(".$site") }
+
 /** The same site at another path, as Goo's parsers ask a site's own events page whatever page the URL is */
 fun URI.at(path: String): URI = URI(scheme, authority, path, null, null)
 

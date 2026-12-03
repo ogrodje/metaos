@@ -25,7 +25,7 @@ object RacunalniskiMuzejParser : Parser {
     private val postIdClass = Regex("""\bpostid-(\d+)\b""")
     private val calendarDate = Regex("""(\d{1,2})/(\d{1,2})/(\d{4})(?:\s+(\d{1,2}):(\d{2}))?""")
 
-    override fun accepts(field: SourceField, url: URI) = (url.host ?: "").lowercase().contains("racunalniski-muzej.si")
+    override fun accepts(field: SourceField, url: URI) = url.onSite("racunalniski-muzej.si")
 
     override fun parse(context: ScrapeContext, url: URI): List<ScrapedEvent> {
         val sourceUrl = url.at("/event/")
@@ -50,7 +50,7 @@ object RacunalniskiMuzejParser : Parser {
             } catch (e: WebException) {
                 if (page > 1 && e.status == 404) break else throw e
             }
-            val urls = document.select(".archive_event .event_title a[href]").map { it.attr("abs:href") }.distinct().map(::URI)
+            val urls = document.select(".archive_event .event_title a[href]").map { it.attr("abs:href") }.distinct().map(::URI).filter { it.onSite(url.site) }
             all += urls.filterNot { it in all }
             if (urls.isEmpty()) break
         }

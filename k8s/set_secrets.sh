@@ -3,6 +3,17 @@
 # shared CNPG cluster, the secrets the Deployments read and the registry pull secret. Idempotent - re-running it with
 # new passwords rotates them (then `kubectl -n metaos-prod rollout restart deployment` to pick them up).
 #
+# On ogrodje-one, or on Elysium, the Vultr cluster MetaOS moves to (its kubeconfig's context is vke-..., from
+# `just elysium-kubeconfig`; k8s/elysium), where the roles and databases are main-cluster's own (infra/elysium/platform,
+# whose set_secrets.sh gives them these same passwords) and the images are pulled from Vultr's registry.
+#
+#   k8s/set_secrets.sh [--bare]
+#
+# --bare: what the stack needs to start and no more. None of the integrations' secrets (Google's bot account, Koofr,
+# Dropbox, Soniox, Discord, Patreon) but Cloud Storage's, for the pictures: a copy of production that
+# changes nothing outside it, Elysium's rehearsal (infra/elysium/README.md). Never the whole set on Elysium while
+# ogrodje-one runs: two patreon-gateways with the same creator tokens refresh them from under each other.
+#
 # From the environment: secretspec.toml's secrets, from Secret Manager, which the devenv shell has (or run it as
 # `secretspec run -P default -- k8s/set_secrets.sh`). A new or rotated one: `secretspec set NAME`, then run this again.
 #   PROD_METAOS_DB_PASSWORD       the app's Postgres password
@@ -16,7 +27,8 @@
 #                                 the secret parts of the tokens the app and the front-end ask it with, for environment
 #                                 production; it makes them on its first start only, so after that they're its UI's
 #                                 (CLAUDE.md, "Feature flags")
-#   DOCKER_REGISTRY_USERNAME, DOCKER_REGISTRY_PASSWORD
+#   DOCKER_REGISTRY_USERNAME, DOCKER_REGISTRY_PASSWORD  the tailnet's registry, ogrodje-one only
+#   VULTR_API_KEY                 Elysium only, the first time: Vultr's registry's read-only login, vultr-registry
 #   GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_DRIVE_REFRESH_TOKEN  the Google bot account's, as locally
 #   GOOGLE_GMAIL_REFRESH_TOKEN    optional, Gmail stays off without it (google/refresh_token.sh)
 #   GOOGLE_YOUTUBE_REFRESH_TOKEN  optional, YouTube stays off without it (google/refresh_token.sh youtube)
@@ -35,8 +47,6 @@
 #   PROD_PATREON_TAILSCALE_AUTHKEY
 #                                 the Tailscale auth key its browser's exit node (low) is reached with: reusable,
 #                                 ephemeral, pre-approved, tagged tag:patreon-gateway
-#   PROD_NEW_RELIC_LICENSE_KEY    optional, an ingest license key of New Relic's account 8666724 (EU), which MetaOS's
-#                                 and patreon-gateway's Java agents report with; they don't start without it
 #   SONIOX_API_KEY                optional, Soniox's (project Ogrodje One, US region), as locally, unless
 #                                 PROD_SONIOX_API_KEY has production's own; Soniox stays off without it (Soniox.kt)
 # The DB passwords go into SQL literals, so keep them alphanumeric: `openssl rand -hex 24`.
@@ -45,20 +55,32 @@ set -euo pipefail
 NS=metaos-prod
 REGISTRY=registry.folk-decibel.ts.net
 
+bare=false
+case "${1:-}" in
+  --bare) bare=true ;;
+  "") ;;
+  *) echo "usage: $0 [--bare]" >&2; exit 2 ;;
+esac
+elysium=false
+[[ $(kubectl config current-context) == vke-* ]] && elysium=true
+
 : "${PROD_METAOS_DB_PASSWORD:?}" "${PROD_KEYCLOAK_DB_PASSWORD:?}" "${PROD_TEMPORAL_DB_PASSWORD:?}" "${PROD_UNLEASH_DB_PASSWORD:?}"
 : "${PROD_UNLEASH_ADMIN_PASSWORD:?}" "${PROD_UNLEASH_SESSION_SECRET:?}"
 : "${PROD_UNLEASH_BACKEND_TOKEN:?}" "${PROD_UNLEASH_FRONTEND_TOKEN:?}"
 : "${PROD_KEYCLOAK_ADMIN_PASSWORD:?}"
-: "${DOCKER_REGISTRY_USERNAME:?}" "${DOCKER_REGISTRY_PASSWORD:?}"
-: "${GOOGLE_CLIENT_ID:?}" "${GOOGLE_CLIENT_SECRET:?}" "${GOOGLE_DRIVE_REFRESH_TOKEN:?}"
+$elysium || : "${DOCKER_REGISTRY_USERNAME:?}" "${DOCKER_REGISTRY_PASSWORD:?}"
+$bare || : "${GOOGLE_CLIENT_ID:?}" "${GOOGLE_CLIENT_SECRET:?}" "${GOOGLE_DRIVE_REFRESH_TOKEN:?}"
 
-# No cd: KUBECONFIG may be relative to where this runs, as .envrc's is
-kubectl apply -f "$(dirname "$0")/base/namespace.yaml"
+# Made if it's missing, its labels the manifests' (base's, and Elysium's Pod Security): applying base's here again would
+# take Elysium's off. No cd: KUBECONFIG may be relative to where this runs, as .envrc's is
+kubectl get namespace "$NS" >/dev/null 2>&1 || kubectl apply -f "$(dirname "$0")/base/namespace.yaml"
 
 # Roles and databases - names as in base/deployment-*.yaml. Each role owns its database(s), so the app's
 # `CREATE EXTENSION citext` (V1__init.sql) and Temporal's `CREATE EXTENSION btree_gin` (its visibility schema) work:
 # both are trusted extensions. Temporal has two, its own and its visibility's, whose schemas it sets up itself; Unleash
 # one, which it migrates itself.
+# On Elysium they're main-cluster's managed roles and Database resources (infra/elysium/platform/postgres.tf)
+if ! $elysium; then
 PRIMARY=$(kubectl get pod -n pg -l cnpg.io/cluster=main-cluster,cnpg.io/instanceRole=primary -o name)
 kubectl exec -n pg -i "$PRIMARY" -- psql -U postgres -v ON_ERROR_STOP=1 -q postgres <<SQL
 \set metaos_password '$PROD_METAOS_DB_PASSWORD'
@@ -76,7 +98,14 @@ SELECT format('CREATE DATABASE %I OWNER %I', d, d) FROM unnest(ARRAY['metaos', '
 SELECT format('CREATE DATABASE %I OWNER metaos_temporal', d) FROM unnest(ARRAY['metaos_temporal', 'metaos_temporal_visibility']) d
   WHERE NOT EXISTS (SELECT 1 FROM pg_database WHERE datname = d) \gexec
 SQL
+fi
 
+if $bare; then
+  kubectl create secret generic metaos-secret -n "$NS" \
+    --from-literal=postgres_password="$PROD_METAOS_DB_PASSWORD" \
+    --from-literal=google_storage_key="${PROD_GOOGLE_STORAGE_KEY:-}" \
+    --dry-run=client -o yaml | kubectl apply -f -
+else
 kubectl create secret generic metaos-secret -n "$NS" \
   --from-literal=postgres_password="$PROD_METAOS_DB_PASSWORD" \
   --from-literal=google_client_id="$GOOGLE_CLIENT_ID" \
@@ -89,11 +118,11 @@ kubectl create secret generic metaos-secret -n "$NS" \
   --from-literal=dropbox_app_key="${DROPBOX_APP_KEY:-}" \
   --from-literal=dropbox_app_secret="${DROPBOX_APP_SECRET:-}" \
   --from-literal=dropbox_refresh_token="${DROPBOX_REFRESH_TOKEN:-}" \
-  --from-literal=new_relic_license_key="${PROD_NEW_RELIC_LICENSE_KEY:-}" \
   --from-literal=discord_events_test_webhook="${PROD_DISCORD_EVENTS_TEST_WEBHOOK:-}" \
   --from-literal=discord_events_webhook="${PROD_DISCORD_EVENTS_WEBHOOK:-}" \
   --from-literal=soniox_api_key="${PROD_SONIOX_API_KEY:-${SONIOX_API_KEY:-}}" \
   --dry-run=client -o yaml | kubectl apply -f -
+fi
 
 kubectl create secret generic temporal-secret -n "$NS" \
   --from-literal=postgres_password="$PROD_TEMPORAL_DB_PASSWORD" \
@@ -113,7 +142,7 @@ kubectl create secret generic keycloak-secret -n "$NS" \
   --from-literal=keycloak_admin_password="$PROD_KEYCLOAK_ADMIN_PASSWORD" \
   --dry-run=client -o yaml | kubectl apply -f -
 
-if [[ -n "${PROD_PATREON_GATEWAY_TOKEN:-}" ]]; then
+if ! $bare && [[ -n "${PROD_PATREON_GATEWAY_TOKEN:-}" ]]; then
   kubectl create secret generic patreon-gateway-secret -n "$NS" \
     --from-literal=patreon_client_id="${PATREON_CLIENT_ID:?}" \
     --from-literal=patreon_client_secret="${PATREON_CLIENT_SECRET:?}" \
@@ -125,9 +154,26 @@ if [[ -n "${PROD_PATREON_GATEWAY_TOKEN:-}" ]]; then
 fi
 
 # On the namespace's default ServiceAccount, as in boo-prod, so no Deployment has to name it
-kubectl create secret docker-registry regcred -n "$NS" \
-  --docker-server="$REGISTRY" \
-  --docker-username="$DOCKER_REGISTRY_USERNAME" \
-  --docker-password="$DOCKER_REGISTRY_PASSWORD" \
-  --dry-run=client -o yaml | kubectl apply -f -
-kubectl patch serviceaccount default -n "$NS" -p '{"imagePullSecrets":[{"name":"regcred"}]}'
+if $elysium; then
+  # Vultr's registry's (ams.vultrcr.com/ogrodje), read only, as the factory's (infra/elysium/factory/set_secrets.sh):
+  # once, as Vultr gives a new login each time it's asked and none of them runs out
+  if ! kubectl get secret vultr-registry -n "$NS" >/dev/null 2>&1; then
+    : "${VULTR_API_KEY:?VULTR_API_KEY: secretspec set VULTR_API_KEY}"
+    vultr="Authorization: Bearer $VULTR_API_KEY"
+    registry=$(curl -sSf -H "$vultr" https://api.vultr.com/v2/registries | jq -r '.registries[] | select(.name == "ogrodje") | .id')
+    login=$(mktemp)
+    trap 'rm -f "$login"' EXIT
+    curl -sSf -X OPTIONS -H "$vultr" \
+      "https://api.vultr.com/v2/registry/$registry/docker-credentials?expiry_seconds=0&read_write=false" >"$login"
+    kubectl create secret generic vultr-registry -n "$NS" --type=kubernetes.io/dockerconfigjson \
+      --from-file=.dockerconfigjson="$login"
+  fi
+  kubectl patch serviceaccount default -n "$NS" -p '{"imagePullSecrets":[{"name":"vultr-registry"}]}'
+else
+  kubectl create secret docker-registry regcred -n "$NS" \
+    --docker-server="$REGISTRY" \
+    --docker-username="$DOCKER_REGISTRY_USERNAME" \
+    --docker-password="$DOCKER_REGISTRY_PASSWORD" \
+    --dry-run=client -o yaml | kubectl apply -f -
+  kubectl patch serviceaccount default -n "$NS" -p '{"imagePullSecrets":[{"name":"regcred"}]}'
+fi

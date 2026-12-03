@@ -13,6 +13,8 @@
 #   ELYSIUM_LINEAR_CLIENT_SECRET   the Linear app Elysium's client secret: the bridge's tokens
 #   ELYSIUM_LINEAR_WEBHOOK_SECRET  its webhook's signing secret: what the bridge checks Linear's deliveries with
 #   ELYSIUM_GITHUB_TOKEN           elysium-og's token: the bridge's 👀 and answers on pull requests
+#   ELYSIUM_SENTRY_TOKEN           optional, the Sentry personal token Elysium Canvas MCP (organization ogrodje): Sentry's
+#                                  MCP server for the Canvases, through the bridge
 #   ELYSIUM_METAOS_CLIENT_SECRET   optional, Keycloak's client elysium's: MetaOS' MCP server for the Canvases, as it
 #   GOOGLE_STORAGE_KEY             optional, development's buckets' key (secretspec's dev): the previews' uploads
 #   VULTR_API_KEY                  the Vultr registry's read-only login, vultr-registry, which the Canvas' image is
@@ -38,6 +40,7 @@ kubectl create secret generic linear-bridge-linear -n "$NS" \
   --from-literal=LINEAR_WEBHOOK_SECRET="$ELYSIUM_LINEAR_WEBHOOK_SECRET" \
   --from-literal=GITHUB_TOKEN="$ELYSIUM_GITHUB_TOKEN" \
   --from-literal=METAOS_CLIENT_SECRET="${ELYSIUM_METAOS_CLIENT_SECRET:-}" \
+  --from-literal=SENTRY_MCP_TOKEN="${ELYSIUM_SENTRY_TOKEN:-}" \
   --dry-run=client -o yaml | kubectl apply -f -
 
 # The previews' (previews.tf): development's buckets, which are for this, and their key, so a preview takes uploads as

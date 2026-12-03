@@ -37,10 +37,11 @@ spec:
             # Playwright's browser server in the container beside it, in the pod only
             - name: SCRAPERS_BROWSER_URL
               value: ws://127.0.0.1:3000/
-            - name: NEW_RELIC_LICENSE_KEY
-              valueFrom: { secretKeyRef: { name: metaos-secret, key: new_relic_license_key, optional: true } }
-            - name: NEW_RELIC_LABELS
-              value: "environment:production"
+            # Sentry, MetaOS's project (metaos-config): the scrapers' errors and warnings
+            - name: SENTRY_DSN
+              valueFrom: { configMapKeyRef: { name: metaos-config, key: SENTRY_DSN } }
+            - name: SENTRY_ENVIRONMENT
+              valueFrom: { configMapKeyRef: { name: metaos-config, key: SENTRY_ENVIRONMENT } }
           readinessProbe:
             httpGet: { path: /actuator/health/readiness, port: http }
             periodSeconds: 10
@@ -99,3 +100,33 @@ spec:
   selector:
     matchLabels:
       app: scrapers
+---
+# What the scrapers may reach (OG-97), as an organisation's link is anyone's: DNS, Temporal, and the web's ports 80 and
+# 443 on public addresses, so a link can't make it ask the cluster's services, the node, the tailnet or the cloud's
+# metadata server (169.254.169.254). The browser beside it is in the pod, on localhost, which no policy touches; it and
+# the `npx` that starts it reach the web and npm over 443. Sites on other ports aren't read. IPv6 isn't allowed out.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: scrapers
+  namespace: metaos-prod
+spec:
+  podSelector:
+    matchLabels: { app: scrapers }
+  policyTypes: [ Egress ]
+  egress:
+    - ports:
+        - { port: 53, protocol: UDP }
+        - { port: 53, protocol: TCP }
+    - to:
+        - podSelector:
+            matchLabels: { app: temporal }
+      ports:
+        - { port: 7233 }
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except: [ 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10, 169.254.0.0/16 ]
+      ports:
+        - { port: 80 }
+        - { port: 443 }

@@ -27,7 +27,7 @@ object EventbriteParser : Parser {
     /** Eventbrite showed its bot check instead of the organizer's page */
     class Blocked(url: URI) : IOException("Eventbrite served a bot check instead of events for $url")
 
-    override fun accepts(field: SourceField, url: URI) = url.site.contains("eventbrite.com")
+    override fun accepts(field: SourceField, url: URI) = url.onSite("eventbrite.com")
 
     override fun parse(context: ScrapeContext, url: URI): List<ScrapedEvent> {
         val raw = try {

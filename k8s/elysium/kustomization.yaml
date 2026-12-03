@@ -1,0 +1,226 @@
+# MetaOS on Elysium, the Vultr cluster it moves to from ogrodje-one (infra/elysium/README.md): k8s/base, as production
+# runs it, with what's Elysium's own. `kubectl apply -k k8s/elysium` with Elysium's kubeconfig (just elysium-kubeconfig),
+# after k8s/set_secrets.sh there. Postgres is Elysium's main-cluster (infra/elysium/platform), at the same address as
+# ogrodje-one's, with the same roles, databases and passwords, so the Deployments don't change for it.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - ../base
+
+# Vultr's registry beside the cluster (infra/elysium/cluster/registry.tf), which CI pushes every image to as well
+# (deploy.yml), with the same tags and so the same digests: the nodes can't reach the tailnet's. Pulled with
+# vultr-registry, on the namespace's default ServiceAccount (k8s/set_secrets.sh). By digest, those production ran on
+# 2026-12-02, so Elysium runs the same build as ogrodje-one until CI deploys here and sets them, as it does base's
+images:
+  - name: registry.folk-decibel.ts.net/metaos/keycloak
+    newName: ams.vultrcr.com/ogrodje/keycloak
+    digest: sha256:af8d804581638737beb29571185dbf9a506406a5b2cb26f41b3db6dafcb59785
+  - name: registry.folk-decibel.ts.net/metaos/metaos
+    newName: ams.vultrcr.com/ogrodje/metaos
+    digest: sha256:6a605e2499c79fd06f804dc27fd22a43a5efcc20946a45ef28dbef420b3ba240
+  - name: registry.folk-decibel.ts.net/metaos/metaos-web
+    newName: ams.vultrcr.com/ogrodje/metaos-web
+    digest: sha256:507764c2cb84dadd7670256d2bb2391d9b8c32464d5f2667ae7cd7044600bc28
+  - name: registry.folk-decibel.ts.net/metaos/patreon-gateway
+    newName: ams.vultrcr.com/ogrodje/patreon-gateway
+    digest: sha256:ecf0887cc28d16b5f2153a92114bfd11010c4a0716a3afe4b70410a16dec3db2
+  - name: registry.folk-decibel.ts.net/metaos/scrapers
+    newName: ams.vultrcr.com/ogrodje/scrapers
+    digest: sha256:a0f4e8ad26e74619df17ebf08426692c25f72d01b574990c6eb2741d8e0bab03
+
+patches:
+  # Pod Security's restricted profile, as Elysium's other namespaces have it (pg, tunnel)
+  - target: { kind: Namespace, name: metaos-prod }
+    patch: |-
+      apiVersion: v1
+      kind: Namespace
+      metadata:
+        name: metaos-prod
+        labels:
+          pod-security.kubernetes.io/enforce: restricted
+
+  # Which restricted refuses without: Keycloak's image runs as its user 1000, which the pod never said
+  - target: { kind: Deployment, name: keycloak }
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: keycloak
+      spec:
+        template:
+          spec:
+            securityContext:
+              runAsNonRoot: true
+
+  # No Ingresses: Cloudflare's tunnel sends ogrodje.si and metaos-auth.ogrodje.si to the Services themselves
+  # (infra/elysium/tunnel), with no ingress controller. Temporal's and Unleash's UIs, which were the tailnet's through
+  # Tailscale's operator, are the factory's tunnel's, behind Cloudflare Access (infra/elysium/factory/metaos_uis.tf)
+  - target: { kind: Ingress }
+    patch: |-
+      $patch: delete
+      apiVersion: networking.k8s.io/v1
+      kind: Ingress
+      metadata:
+        name: any
+
+  # Unleash's own address, which its links and redirects are made from
+  - target: { kind: Deployment, name: unleash }
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: unleash
+      spec:
+        template:
+          spec:
+            containers:
+              - name: unleash
+                env:
+                  - { name: UNLEASH_URL, value: "https://metaos-unleash.ogrodje.dev" }
+
+  # No Prometheus yet, so no ServiceMonitors, which are its operator's kind: Sentry has what the SDKs send and its
+  # uptime check sees, not the cluster's metrics (CLAUDE.md, "Sentry")
+  - target: { kind: ServiceMonitor }
+    patch: |-
+      $patch: delete
+      apiVersion: monitoring.coreos.com/v1
+      kind: ServiceMonitor
+      metadata:
+        name: any
+
+  # Elysium's pods have an IPv6 address beside their IPv4 one, and Temporal, left to choose, listened on that alone
+  # (getent's first), so its probe, its namespace's Job and MetaOS, which ask over IPv4, were refused. On every address,
+  # as its Helm chart has it, and telling the others the pod's first, IPv4
+  - target: { kind: Deployment, name: temporal }
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: temporal
+      spec:
+        template:
+          spec:
+            containers:
+              - name: temporal
+                env:
+                  - { name: BIND_ON_IP, value: 0.0.0.0 }
+                  - name: TEMPORAL_BROADCAST_ADDRESS
+                    valueFrom: { fieldRef: { fieldPath: status.podIP } }
+
+  # The platform pool's nodes, beside Postgres; the factory's is tainted for its agents anyway
+  - target: { kind: Deployment }
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: any
+      spec:
+        template:
+          spec:
+            nodeSelector:
+              ogrodje.si/pool: platform
+  - target: { kind: Job }
+    patch: |-
+      apiVersion: batch/v1
+      kind: Job
+      metadata:
+        name: any
+      spec:
+        template:
+          spec:
+            nodeSelector:
+              ogrodje.si/pool: platform
+
+  # The two of each on both nodes, so either can go: a node's upgrade or failure leaves one serving. Counting only a
+  # rollout's own pods, as the tunnel's cloudflared does, else the old ones' places decide where the new ones go. As
+  # production uses them (kubectl top on ogrodje-one, 2026-12-01: 1.6 and 1.7 GiB), so the scheduler places them by
+  # what they take rather than base's 768Mi, which ogrodje-one's one node never needed
+  - target: { kind: Deployment, name: metaos }
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: metaos
+      spec:
+        template:
+          spec:
+            topologySpreadConstraints:
+              - maxSkew: 1
+                topologyKey: kubernetes.io/hostname
+                whenUnsatisfiable: ScheduleAnyway
+                matchLabelKeys: [ pod-template-hash ]
+                labelSelector: { matchLabels: { app: metaos } }
+            containers:
+              - name: metaos
+                resources:
+                  requests: { memory: 1536Mi }
+  - target: { kind: Deployment, name: metaos-web }
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: metaos-web
+      spec:
+        template:
+          spec:
+            topologySpreadConstraints:
+              - maxSkew: 1
+                topologyKey: kubernetes.io/hostname
+                whenUnsatisfiable: ScheduleAnyway
+                matchLabelKeys: [ pod-template-hash ]
+                labelSelector: { matchLabels: { app: metaos-web } }
+
+  # The others' requests too, as production uses them (735, 639 and 612 MiB)
+  - target: { kind: Deployment, name: keycloak }
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: keycloak
+      spec:
+        template:
+          spec:
+            containers:
+              - name: keycloak
+                resources:
+                  requests: { memory: 768Mi }
+  - target: { kind: Deployment, name: scrapers }
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: scrapers
+      spec:
+        template:
+          spec:
+            containers:
+              - name: scrapers
+                resources:
+                  requests: { memory: 640Mi }
+  - target: { kind: Deployment, name: patreon-gateway }
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: patreon-gateway
+      spec:
+        template:
+          spec:
+            containers:
+              - name: patreon-gateway
+                resources:
+                  requests: { memory: 640Mi }
+
+  # Vultr's block storage, 10 GB at least on VKE: kept when the claim goes (its session and creator tokens, which only
+  # Patreon's sign-in gives again), as Postgres's are
+  - target: { kind: PersistentVolumeClaim, name: patreon-gateway-state }
+    patch: |-
+      apiVersion: v1
+      kind: PersistentVolumeClaim
+      metadata:
+        name: patreon-gateway-state
+      spec:
+        storageClassName: vultr-block-storage-retain
+        resources:
+          requests: { storage: 10Gi }

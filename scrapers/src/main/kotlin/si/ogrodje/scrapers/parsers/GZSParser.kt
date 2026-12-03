@@ -21,7 +21,7 @@ object GZSParser : Parser {
     private val zone = ZoneId.of("Europe/Paris")
     private val format = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm")
 
-    override fun accepts(field: SourceField, url: URI) = url.site.contains("gzs.si")
+    override fun accepts(field: SourceField, url: URI) = url.onSite("gzs.si")
 
     override fun parse(context: ScrapeContext, url: URI): List<ScrapedEvent> {
         val start = url.at("/zdruzenje_za_informatiko_in_telekomunikacije/vsebina/Dogodki")

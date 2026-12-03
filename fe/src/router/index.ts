@@ -139,6 +139,13 @@ const pages: RouteRecordRaw[] = [
     meta: { title: 'pages.vision' },
     component: () => import('../views/VisionView.vue'),
   },
+  // Instructions and preparation for guests: its copy is Slovenian under /en too
+  {
+    path: '/navodila',
+    name: 'instructions',
+    meta: { title: 'pages.instructions' },
+    component: () => import('../views/NavodilaView.vue'),
+  },
   // Anything else: there's no such page, which says where to go instead
   {
     path: '/:path(.*)*',

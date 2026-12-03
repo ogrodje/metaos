@@ -182,9 +182,10 @@ function reload() {
     </div>
     <div class="wrapper">
       <span class="name">Ogrodje MetaOS</span>
-      <!-- Vision, how to connect to MetaOS over MCP or GraphQL, the privacy policy, then where Ogrodje is elsewhere -->
+      <!-- Vision, guest instructions, how to connect to MetaOS over MCP or GraphQL, the privacy policy, then where Ogrodje is elsewhere -->
       <div class="links">
         <RouterLink class="page-link" :to="path('/vizija')">{{ t('app.vision') }}</RouterLink>
+        <RouterLink class="page-link" :to="path('/navodila')">{{ t('app.instructions') }}</RouterLink>
         <RouterLink class="page-link" :to="path('/usage')">{{ t('app.usage') }}</RouterLink>
         <RouterLink class="page-link" :to="path('/zasebnost')">{{ t('app.privacy') }}</RouterLink>
         <LanguageSwitch/>
