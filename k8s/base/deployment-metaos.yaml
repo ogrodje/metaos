@@ -22,6 +22,10 @@ data:
   METAOS_YOUTUBE_CHANNEL_ID: "UCyWKvHqZ4UcW7vXUEYZJFUw"
   # The bot's Koofr account; its app password is in metaos-secret (Koofr.kt)
   KOOFR_EMAIL: "iva.ogrodje@gmail.com"
+  # The only folders shared with the bot that MetaOS works in (OG-25), as anyone can share one named like ours: Koofr's
+  # Ogrodje (a mount ID) and Dropbox's Artwork (a shared folder ID). One shared with it since counts once it's added here
+  KOOFR_PLACES: "5a024f49-beac-49cd-9bb2-9ce07e47d8b8"
+  DROPBOX_PLACES: "13710280113"
   # MetaOS's files (Storage.kt); the key of the service account that may use it is in metaos-secret (just storage-key)
   METAOS_STORAGE_BUCKET: "ogrodje-metaos-prod"
   # Its public bucket, for pictures everyone may see (Images.kt), as the same service account; Cloudflare serves it

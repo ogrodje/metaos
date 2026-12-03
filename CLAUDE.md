@@ -1086,6 +1086,8 @@ replaces anything unasked.
   `metaos-config` and the app password in `metaos-secret` (`k8s/set_secrets.sh`).
 - `KOOFR_PLACES`, mount IDs (`list_koofr_places`), comma-separated, are the only folders that count as places, as anyone
   can share one with the bot, named like ours; all of them while it's empty. A name that two places have is refused.
+  Production's are in `metaos-config` (OG-25): a folder shared with the bot since counts once its ID is added there,
+  which `list_koofr_places` of a MetaOS without them, e.g. development's, tells.
 - `KoofrFoldersMCP` links folders to episodes and recording sessions (`episode_koofr_folders`,
   `session_koofr_folders`). Koofr has no file IDs, so a link is a place (mount ID) and a path: moves through
   `move_koofr_file` take the links along, while a folder moved in the Koofr app leaves its links listed as missing.
@@ -1113,7 +1115,7 @@ folders and moves or renames, but never deletes or replaces anything unasked.
   refresh token. In production they're in `metaos-secret` (`k8s/set_secrets.sh`).
 - `DROPBOX_PLACES`, shared folder IDs (`list_dropbox_places`), comma-separated, are the only folders that count as
   places, as anyone can share one with the bot, named like ours; all of them while it's empty. A name that two places
-  have is refused.
+  have is refused. Production's are in `metaos-config`, as Koofr's.
 - A place is a shared folder, by its ID, which is also its namespace's (`ns:<id>/path`): that finds it wherever the bot
   has it in its Dropbox. Search only sees the folders that are in the bot's Dropbox ("Add to Dropbox"), and finds them
   by where they are there.
