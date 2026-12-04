@@ -4,6 +4,7 @@ import jakarta.annotation.PostConstruct
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
 import tools.jackson.databind.JsonNode
+import java.io.InputStream
 import java.net.Inet4Address
 import java.net.Inet6Address
 import java.net.InetAddress
@@ -103,17 +104,43 @@ class Media(private val properties: PatreonProperties) {
 
     // Up to five redirects, each to an address on the internet as the first: a link given to the gateway mustn't reach
     // what's beside it in the cluster, e.g. by a redirect from a site that allows any
-    private fun fetch(start: URI, file: Path): HttpResponse<Path> {
+    private fun fetch(start: URI, file: Path): HttpResponse<*> {
         var uri = start
         repeat(6) {
             onTheInternet(uri)
             val request = HttpRequest.newBuilder(uri).timeout(Duration.ofHours(1))
                 .header("User-Agent", "Ogrodje patreon-gateway (https://ogrodje.si)").GET().build()
-            val response = downloader.send(request, HttpResponse.BodyHandlers.ofFile(file))
-            if (response.statusCode() !in 300..399) return response
+            val response = downloader.send(request, HttpResponse.BodyHandlers.ofInputStream())
+            if (response.statusCode() !in 300..399) {
+                if (response.statusCode() in 200..299) {
+                    save(response.body(), response.headers().firstValueAsLong("Content-Length").let { if (it.isPresent) it.asLong else null }, uri.host, file)
+                } else response.body().close()
+                return response
+            }
+            response.body().close()
             uri = uri.resolve(response.headers().firstValue("Location").orElseThrow { IllegalArgumentException("${uri.host} redirected nowhere") })
         }
         throw IllegalArgumentException("${start.host} redirected too often")
+    }
+
+    // A host that sends more than it said, or never stops, mustn't fill the pod's scratch space
+    internal fun save(input: InputStream, declared: Long?, host: String, file: Path) {
+        val max = properties.maxDownloadBytes
+        val tooBig = "$host's file is more than ${max / 1024 / 1024 / 1024} GB, which the gateway doesn't download"
+        require(declared == null || declared <= max) { tooBig }
+        input.use {
+            Files.newOutputStream(file).use { output ->
+                val buffer = ByteArray(64 * 1024)
+                var total = 0L
+                while (true) {
+                    val read = it.read(buffer)
+                    if (read < 0) break
+                    total += read
+                    require(total <= max) { tooBig }
+                    output.write(buffer, 0, read)
+                }
+            }
+        }
     }
 
     /** Refuses a URL that isn't https, or whose host isn't on the internet: the cluster's, the node's, the tailnet's. */

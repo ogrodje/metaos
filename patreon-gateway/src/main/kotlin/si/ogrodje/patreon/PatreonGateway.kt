@@ -42,6 +42,8 @@ data class PatreonProperties(
     val browserProxy: String = "",
     // Where files are downloaded on their way to Patreon; the state directory's downloads when blank
     val downloadsDir: String = "",
+    // The most a download may write there, below the 20Gi of scratch space the pod's evicted at; an episode's video is gigabytes
+    val maxDownloadBytes: Long = 15L * 1024 * 1024 * 1024,
     // How long what failed changes' pages showed is kept (Browser.forgetFailures)
     val failuresKept: Duration = Duration.ofDays(14),
 )

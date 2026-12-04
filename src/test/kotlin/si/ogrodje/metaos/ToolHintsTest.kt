@@ -20,11 +20,12 @@ import kotlin.test.assertTrue
  * - idempotentHint: a second call changes nothing more. Only creating episodes, people, sessions, organisations, events and Patreon drafts,
  *   commenting, and starting an upload (a new place each time) isn't: the others find what's there (shows by name, folders and files by path, links) and fail or
  *   keep it.
- * - openWorldHint: reaches out to anyone. Only setting a picture is: it may fetch it from anywhere on the web and publishes it at
+ * - openWorldHint: reaches out to anyone, or changes what's public elsewhere. Setting a picture is: it may fetch it from anywhere on the web and publishes it at
  *   the public bucket; and logging where an episode went out, or setting its link, changing one or fetching its preview
  *   again, as MetaOS fetches its page, from anywhere on the web, and publishes its picture; and refreshing events, as the
- *   scrapers read the organisers' pages. Drive, Dropbox and Koofr aren't, as MetaOS works only in the folders shared with its bot, nor are
- *   Patreon's drafts, which a person publishes, in Patreon.
+ *   scrapers read the organisers' pages. So is every change in Patreon, which reaches published posts too, and one of a YouTube
+ *   video's title, description, tags or thumbnail, or of an event on the Events page, which anyone sees. Drive, Dropbox and Koofr aren't, as MetaOS works
+ *   only in the folders shared with its bot.
  */
 class ToolHintsTest {
 
@@ -64,6 +65,8 @@ class ToolHintsTest {
     private val openWorld = setOf(
         "set_episode_image", "set_person_avatar", "set_organisation_logo", "set_episode_link", "add_episode_distribution", "update_episode_distribution",
         "refresh_distribution_preview", "refresh_events",
+        "create_patreon_draft", "update_patreon_post", "set_patreon_post_media", "set_patreon_post_image", "delete_patreon_post",
+        "update_youtube_video", "set_youtube_video_thumbnail", "create_event", "update_event",
     )
 
     private fun List<Hints>.names() = map { it.name }.sorted()
@@ -95,7 +98,7 @@ class ToolHintsTest {
     }
 
     @Test
-    fun `only the tools that publish pictures are open world`() {
+    fun `only the tools that reach the open world or change what's public are open world`() {
         assertEquals(openWorld.sorted(), tools.filter { it.openWorld }.names())
     }
 }

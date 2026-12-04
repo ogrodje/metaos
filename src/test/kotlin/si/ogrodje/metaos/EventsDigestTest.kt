@@ -5,6 +5,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.OffsetDateTime
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 
 class EventsDigestTest {
@@ -68,5 +69,33 @@ class EventsDigestTest {
         assertEquals("Paket 2.", messages.last().content)
         assertEquals("Za obdobje od **2026-03-30** do **2026-04-05** nismo našli nobenega dogodka.",
             digestMessages(monday, emptyList()).single().content)
+    }
+
+    @Test fun `an organiser's place can't add links, headings or quotes to the post`() {
+        val events = listOf(event("2026-03-31T16:00:00Z").apply {
+            locationName = "[Klikni](https://evil.example)"
+            locationAddress = "# Naslov <https://evil.example>"
+        })
+        val line = previewMessages(monday, events).single().content.lines().single { "](<" in it }
+        assertFalse("[Klikni](" in line, line)
+        assertFalse("<https://evil" in line.replace("\\<", ""), line)
+        val field = digestMessages(monday, events).single().embeds.single().fields.last().value
+        assertEquals("\\[Klikni\\](https://evil.example), \\# Naslov \\<https://evil.example\\>", field)
+    }
+
+    @Test fun `what a scraper found is cut to what an event can say`() {
+        val found = FoundEvent(
+            "meetup", "1", null, "t".repeat(MAX_TITLE + 50), Instant.parse("2026-03-31T16:00:00Z"),
+            description = "d".repeat(MAX_DESCRIPTION + 1), locationName = "n".repeat(MAX_LOCATION_NAME * 2),
+            locationAddress = "a".repeat(MAX_LOCATION_ADDRESS + 1),
+        ).capped()
+        assertEquals(MAX_TITLE, found.title.length)
+        assertEquals(MAX_DESCRIPTION, found.description?.length)
+        assertEquals(MAX_LOCATION_NAME, found.locationName?.length)
+        assertEquals(MAX_LOCATION_ADDRESS, found.locationAddress?.length)
+        assertEquals("short", found.copy(title = "short").capped().title)
+        // Not in the middle of an emoji
+        val emoji = found.copy(title = "x".repeat(MAX_TITLE - 1) + "😀").capped().title
+        assertEquals(MAX_TITLE - 1, emoji.length)
     }
 }

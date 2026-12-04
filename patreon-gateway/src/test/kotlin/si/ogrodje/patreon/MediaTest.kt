@@ -34,6 +34,17 @@ class MediaTest {
     }
 
     @Test
+    fun `a download stops at the cap, whatever its host says about its size`() {
+        val capped = Media(PatreonProperties(stateDir = state, maxDownloadBytes = 1000))
+        val file = state.resolve("download")
+        capped.save(ByteArray(1000).inputStream(), 1000, "example.com", file)
+        assertEquals(1000, Files.size(file))
+        assertThrows<IllegalArgumentException> { capped.save(ByteArray(10).inputStream(), 1001, "example.com", file) }
+        assertThrows<IllegalArgumentException> { capped.save(ByteArray(1001).inputStream(), null, "example.com", file) }
+        assertTrue(Files.size(file) <= 1000)
+    }
+
+    @Test
     fun `a file from the cluster isn't downloaded at all`() {
         val e = assertThrows<IllegalArgumentException> {
             media.downloaded(MediaRequest("https://10.152.183.1/episode.mp3", MediaKind.AUDIO)) { _, _ -> error("downloaded") }

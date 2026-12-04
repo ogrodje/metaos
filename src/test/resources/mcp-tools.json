@@ -297,7 +297,7 @@
     "annotations" : {
       "destructiveHint" : false,
       "idempotentHint" : false,
-      "openWorldHint" : false,
+      "openWorldHint" : true,
       "readOnlyHint" : false,
       "title" : "Create event"
     },
@@ -437,7 +437,7 @@
     "annotations" : {
       "destructiveHint" : false,
       "idempotentHint" : false,
-      "openWorldHint" : false,
+      "openWorldHint" : true,
       "readOnlyHint" : false,
       "title" : "Create Patreon draft"
     },
@@ -634,7 +634,7 @@
     "annotations" : {
       "destructiveHint" : true,
       "idempotentHint" : true,
-      "openWorldHint" : false,
+      "openWorldHint" : true,
       "readOnlyHint" : false,
       "title" : "Delete Patreon post"
     },
@@ -3377,7 +3377,7 @@
     "annotations" : {
       "destructiveHint" : true,
       "idempotentHint" : true,
-      "openWorldHint" : false,
+      "openWorldHint" : true,
       "readOnlyHint" : false,
       "title" : "Set Patreon post image"
     },
@@ -3412,7 +3412,7 @@
     "annotations" : {
       "destructiveHint" : true,
       "idempotentHint" : true,
-      "openWorldHint" : false,
+      "openWorldHint" : true,
       "readOnlyHint" : false,
       "title" : "Set Patreon post media"
     },
@@ -3625,7 +3625,7 @@
     "annotations" : {
       "destructiveHint" : true,
       "idempotentHint" : true,
-      "openWorldHint" : false,
+      "openWorldHint" : true,
       "readOnlyHint" : false,
       "title" : "Set YouTube video thumbnail"
     },
@@ -4114,7 +4114,7 @@
     "annotations" : {
       "destructiveHint" : true,
       "idempotentHint" : true,
-      "openWorldHint" : false,
+      "openWorldHint" : true,
       "readOnlyHint" : false,
       "title" : "Update event"
     },
@@ -4314,7 +4314,7 @@
     "annotations" : {
       "destructiveHint" : true,
       "idempotentHint" : true,
-      "openWorldHint" : false,
+      "openWorldHint" : true,
       "readOnlyHint" : false,
       "title" : "Update Patreon post"
     },
@@ -4465,7 +4465,7 @@
     "annotations" : {
       "destructiveHint" : true,
       "idempotentHint" : true,
-      "openWorldHint" : false,
+      "openWorldHint" : true,
       "readOnlyHint" : false,
       "title" : "Update YouTube video"
     },

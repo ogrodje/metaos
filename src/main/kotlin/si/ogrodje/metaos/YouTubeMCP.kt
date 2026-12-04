@@ -212,7 +212,7 @@ class YouTubeMCP(
         name = "update_youtube_video",
         annotations = McpTool.McpAnnotations(
             title = "Update YouTube video",
-            readOnlyHint = false, destructiveHint = true, idempotentHint = true, openWorldHint = false
+            readOnlyHint = false, destructiveHint = true, idempotentHint = true, openWorldHint = true
         ),
         description = "Change what one of the channel's videos says about itself on YouTube: its title, description " +
             "(e.g. to add chapters, as lines of 0:00 Title) or tags, each replaced whole, those left out staying as they " +
@@ -236,7 +236,7 @@ class YouTubeMCP(
         name = "set_youtube_video_thumbnail",
         annotations = McpTool.McpAnnotations(
             title = "Set YouTube video thumbnail",
-            readOnlyHint = false, destructiveHint = true, idempotentHint = true, openWorldHint = false
+            readOnlyHint = false, destructiveHint = true, idempotentHint = true, openWorldHint = true
         ),
         description = "Give one of the channel's videos one of its episode's pictures in MetaOS as its thumbnail on " +
             "YouTube: its thumbnail, or thumbnail B or C, the ones its titles are A/B tested with (list_episode_images). " +

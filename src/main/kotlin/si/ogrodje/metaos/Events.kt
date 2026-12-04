@@ -208,6 +208,19 @@ data class FoundEvent(
     val descriptionConfirmedEmpty: Boolean = false,
 )
 
+const val MAX_TITLE = 300
+const val MAX_DESCRIPTION = 20_000
+const val MAX_LOCATION_NAME = 300
+const val MAX_LOCATION_ADDRESS = 500
+
+private fun String.capped(limit: Int) = if (length <= limit) this else take(limit).dropLastWhile { it.isHighSurrogate() }
+
+/** [this] with the text a scraped page controls cut to what an event can sensibly say, before it's kept or told its region */
+fun FoundEvent.capped() = copy(
+    title = title.capped(MAX_TITLE), description = description?.capped(MAX_DESCRIPTION),
+    locationName = locationName?.capped(MAX_LOCATION_NAME), locationAddress = locationAddress?.capped(MAX_LOCATION_ADDRESS),
+)
+
 /** How many of what a scraper found were new, and how many changed */
 data class FoundCounts(val added: Int, val changed: Int)
 
@@ -330,7 +343,7 @@ class Events(
     fun keep(organisationId: UUID, found: List<FoundEvent>, now: Instant = Instant.now()): FoundCounts {
         val organisation = organisations.find(organisationId)
         val since = now.minus(EVENTS_KEPT_FOR)
-        val wanted = found.filter { (it.end ?: it.start) >= since }.distinctBy { it.externalId }
+        val wanted = found.filter { (it.end ?: it.start) >= since }.distinctBy { it.externalId }.map(FoundEvent::capped)
         if (wanted.isEmpty()) return FoundCounts(0, 0)
         val known = events.findByOrganisationAndExternalIdIn(organisation, wanted.map { it.externalId }).associateBy { it.externalId }
         var added = 0
