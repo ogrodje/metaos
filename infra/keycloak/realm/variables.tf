@@ -22,9 +22,10 @@ variable "metaos_ui_other_urls" {
 variable "trusted_hosts" {
   description = "Hosts MCP clients may register themselves for (DCR), by their redirect URIs"
   type        = list(string)
-  # *.ogrodje.dev: Elysium's Canvases (infra/elysium), agent.ogrodje.dev and agent-<name>.ogrodje.dev, whose MCP
-  # sign-ins come back to themselves. Keycloak takes "*." as a domain and every name under it
-  default = ["localhost", "127.0.0.1", "claude.ai", "claude.com", "chatgpt.com", "*.ogrodje.dev"]
+  # agent.ogrodje.dev: Elysium's team Canvas (infra/elysium), whose MCP sign-ins come back to itself. By name, not
+  # *.ogrodje.dev, which takes the previews too (preview-N.ogrodje.dev), whose code any branch writes. A personal
+  # Canvas, agent-<name>.ogrodje.dev, is added here by its name once personal_canvases is on
+  default = ["localhost", "127.0.0.1", "claude.ai", "claude.com", "chatgpt.com", "agent.ogrodje.dev"]
 }
 
 variable "sso_session_idle_timeout" {

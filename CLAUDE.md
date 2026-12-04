@@ -511,7 +511,9 @@ just keycloak apply dev         # and after each change to infra/keycloak/realm;
 
 - MCP clients (Claude Code, MCP Inspector, ...) discover Keycloak via `/.well-known/oauth-protected-resource/mcp`,
   register themselves with Dynamic Client Registration and log the user in. The realm's Trusted Hosts policy takes
-  redirect URIs on `localhost`, `claude.ai`, `claude.com` and `chatgpt.com` only (`trusted_hosts`).
+  redirect URIs on `localhost`, `claude.ai`, `claude.com`, `chatgpt.com` and Elysium's `agent.ogrodje.dev` only
+  (`trusted_hosts`; never `*.ogrodje.dev`, whose previews run any branch's code), and they may add no mapper that
+  writes a claim from the user's own fields (`registration.tf`).
 - Members and staff: anyone who signs in with Discord or Google is a member (realm role `metaos-member`, one of the
   realm's default roles, so every user has it; `MEMBER_ROLE`), once Keycloak has verified their email: Google's it
   trusts, Discord users follow a link Keycloak mails them (`verify_email`, with SMTP: every Keycloak's, development's
