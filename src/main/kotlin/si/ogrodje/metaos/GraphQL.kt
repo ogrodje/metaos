@@ -2,6 +2,7 @@ package si.ogrodje.metaos
 
 import graphql.GraphQLError
 import graphql.GraphqlErrorBuilder
+import graphql.analysis.FieldComplexityCalculator
 import graphql.analysis.MaxQueryComplexityInstrumentation
 import graphql.analysis.MaxQueryDepthInstrumentation
 import graphql.schema.DataFetchingEnvironment
@@ -466,9 +467,18 @@ class BadRequestExceptionResolver : DataFetcherExceptionResolverAdapter() {
  * in, people, their episodes, who recommended those and their episodes again, as deep as it likes. The front-end's
  * deepest query is about 6 levels and its biggest about 130 fields; these limits leave it room to grow and refuse the
  * rest before running them. The standard introspection query needs depth 13.
+ *
+ * A field counts one, and a list that leads back to where it came from counts its fields that many times over, so
+ * nesting those runs out the budget in a few levels instead of running for ages: an event's moreFromOrganiser holds
+ * three, so it's three; the others hold any number, so theirs is as much as an organisation's page, which counts 240
+ * or so with these, still fits in.
  */
 const val MAX_QUERY_DEPTH = 15
 const val MAX_QUERY_FIELDS = 300
+
+private val CYCLIC_LISTS = mapOf(
+    "Event.moreFromOrganiser" to 3, "Organisation.events" to 2, "Organisation.episodes" to 2, "Episode.supportedBy" to 2,
+)
 
 @Configuration
 class GraphQLLimits {
@@ -477,5 +487,7 @@ class GraphQLLimits {
     fun maxQueryDepth() = MaxQueryDepthInstrumentation(MAX_QUERY_DEPTH)
 
     @Bean
-    fun maxQueryComplexity() = MaxQueryComplexityInstrumentation(MAX_QUERY_FIELDS)
+    fun maxQueryComplexity() = MaxQueryComplexityInstrumentation(MAX_QUERY_FIELDS, FieldComplexityCalculator { field, children ->
+        1 + (CYCLIC_LISTS["${field.parentType.name}.${field.fieldDefinition.name}"] ?: 1) * children
+    })
 }
