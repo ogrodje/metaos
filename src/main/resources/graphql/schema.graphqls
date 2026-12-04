@@ -553,6 +553,7 @@ type Organisation {
     "Where it announces its events, which the scrapers read, as its website"
     meetupUrl: String
     eventbriteUrl: String
+    "Its calendar, which can be a secret address. Null without a signed-in user."
     icalUrl: String
     lumaUrl: String
     discordUrl: String

@@ -128,7 +128,7 @@ class PatreonMCP(
         name = "create_patreon_draft",
         annotations = McpTool.McpAnnotations(
             title = "Create Patreon draft",
-            readOnlyHint = false, destructiveHint = false, idempotentHint = false, openWorldHint = false
+            readOnlyHint = false, destructiveHint = false, idempotentHint = false, openWorldHint = true
         ),
         description = "Make a draft post on Ogrodje's Patreon, which only the team sees until a person publishes it in " +
             "Patreon's editor; give it the episode's audio or video with set_patreon_post_media, its thumbnail with " +
@@ -145,7 +145,7 @@ class PatreonMCP(
         name = "update_patreon_post",
         annotations = McpTool.McpAnnotations(
             title = "Update Patreon post",
-            readOnlyHint = false, destructiveHint = true, idempotentHint = true, openWorldHint = false
+            readOnlyHint = false, destructiveHint = true, idempotentHint = true, openWorldHint = true
         ),
         description = "Change a Patreon post's title, text or who may see it, a draft's or a published one's; what's " +
             "omitted stays. $JOB"
@@ -162,7 +162,7 @@ class PatreonMCP(
         name = "set_patreon_post_media",
         annotations = McpTool.McpAnnotations(
             title = "Set Patreon post media",
-            readOnlyHint = false, destructiveHint = true, idempotentHint = true, openWorldHint = false
+            readOnlyHint = false, destructiveHint = true, idempotentHint = true, openWorldHint = true
         ),
         description = "Upload one of an episode's video and audio files in MetaOS (media, from list_episode_media) to a " +
             "Patreon draft: with AUDIO it becomes a podcast post, in the campaign's podcast feed, with VIDEO a video " +
@@ -208,7 +208,7 @@ class PatreonMCP(
         name = "set_patreon_post_image",
         annotations = McpTool.McpAnnotations(
             title = "Set Patreon post image",
-            readOnlyHint = false, destructiveHint = true, idempotentHint = true, openWorldHint = false
+            readOnlyHint = false, destructiveHint = true, idempotentHint = true, openWorldHint = true
         ),
         description = "Set the picture a Patreon post shows in the feed and at its top, its thumbnail, a draft's or a " +
             "published one's, replacing the one it had: one of an episode's pictures in MetaOS (list_episode_images), " +
@@ -250,7 +250,7 @@ class PatreonMCP(
         name = "delete_patreon_post",
         annotations = McpTool.McpAnnotations(
             title = "Delete Patreon post",
-            readOnlyHint = false, destructiveHint = true, idempotentHint = true, openWorldHint = false
+            readOnlyHint = false, destructiveHint = true, idempotentHint = true, openWorldHint = true
         ),
         description = "Delete a post from Ogrodje's Patreon, e.g. a draft that isn't needed; Patreon can't bring it back. $JOB"
     )

@@ -82,7 +82,7 @@ class EventsMCP(private val events: Events, private val organisations: Organisat
         name = "create_event",
         annotations = McpTool.McpAnnotations(
             title = "Create event",
-            readOnlyHint = false, destructiveHint = false, idempotentHint = false, openWorldHint = false
+            readOnlyHint = false, destructiveHint = false, idempotentHint = false, openWorldHint = true
         ),
         description = "Add an event the scrapers don't find, by an organisation, to the Events page: the team's own, " +
             "which update_event changes wholly"
@@ -107,7 +107,7 @@ class EventsMCP(private val events: Events, private val organisations: Organisat
         name = "update_event",
         annotations = McpTool.McpAnnotations(
             title = "Update event",
-            readOnlyHint = false, destructiveHint = true, idempotentHint = true, openWorldHint = false
+            readOnlyHint = false, destructiveHint = true, idempotentHint = true, openWorldHint = true
         ),
         description = "Change an event: hide it from the Events page or show it again, make it one of Ogrodje's " +
             "picks, or give it its region; and the team's own (source MANUAL) wholly, as a scraper keeps what it found as the site says. " +

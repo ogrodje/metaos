@@ -162,7 +162,7 @@ class OrganisationsTest @Autowired constructor(
     fun `shows supporters to anyone, and the rest only to the team`() {
         val organisation = organisationsMCP.create(name = "Public Test", tier = OrganisationTier.PARTNER)
         val id = checkNotNull(organisation.id)
-        organisationsMCP.update(id, vatId = "SI87654321", supportStartedAt = "2025-05-05")
+        organisationsMCP.update(id, vatId = "SI87654321", supportStartedAt = "2025-05-05", icalUrl = "https://calendar.example/secret.ics")
         val person = checkNotNull(peopleMCP.create(name = "Public Worker", email = null).id)
         organisationsMCP.addWork(person, id, title = "CEO")
         episodesMCP.create(code = "org-201", title = "Released and supported")
@@ -171,10 +171,11 @@ class OrganisationsTest @Autowired constructor(
         organisationsMCP.addSupporter("org-201", id)
         organisationsMCP.addSupporter("org-202", id)
 
-        graphql("""{ supporters { name tier supporting vatId supportStartedAt people { title } episodes { code } } }""")
+        graphql("""{ supporters { name tier supporting vatId icalUrl supportStartedAt people { title } episodes { code } } }""")
             .andExpect(jsonPath("$.errors").doesNotExist())
             .andExpect(jsonPath("$.data.supporters[?(@.name == 'Public Test')].tier", contains("PARTNER")))
             .andExpect(jsonPath("$.data.supporters[?(@.name == 'Public Test')].vatId", contains(null as Any?)))
+            .andExpect(jsonPath("$.data.supporters[?(@.name == 'Public Test')].icalUrl", contains(null as Any?)))
             .andExpect(jsonPath("$.data.supporters[?(@.name == 'Public Test')].supportStartedAt", contains(null as Any?)))
             .andExpect(jsonPath("$.data.supporters[?(@.name == 'Public Test')].episodes[*].code", contains("org-201")))
             .andExpect(jsonPath("$.data.supporters[?(@.name == 'Public Test')].people[*]").isEmpty)
@@ -183,8 +184,9 @@ class OrganisationsTest @Autowired constructor(
         graphql("""{ organisations { name } }""")
             .andExpect(jsonPath("$.errors[0].extensions.classification", anyOf(equalTo("UNAUTHORIZED"), equalTo("FORBIDDEN"))))
 
-        graphql("""{ organisation(id: "$id") { vatId supportStartedAt people { title person { name } } episodes { code } } }""", reader)
+        graphql("""{ organisation(id: "$id") { vatId icalUrl supportStartedAt people { title person { name } } episodes { code } } }""", reader)
             .andExpect(jsonPath("$.data.organisation.vatId").value("SI87654321"))
+            .andExpect(jsonPath("$.data.organisation.icalUrl").value("https://calendar.example/secret.ics"))
             .andExpect(jsonPath("$.data.organisation.supportStartedAt").value("2025-05-05"))
             .andExpect(jsonPath("$.data.organisation.people[0].person.name").value("Public Worker"))
             .andExpect(jsonPath("$.data.organisation.episodes[*].code", contains("org-202", "org-201")))

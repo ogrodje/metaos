@@ -28,6 +28,7 @@ import org.springframework.transaction.support.TransactionTemplate
 import tools.jackson.databind.json.JsonMapper
 import java.io.ByteArrayInputStream
 import java.io.IOException
+import java.io.InputStream
 import java.net.Inet4Address
 import java.net.Inet6Address
 import java.net.InetAddress
@@ -43,7 +44,10 @@ import java.time.ZoneOffset
 import java.time.format.DateTimeParseException
 import java.time.temporal.ChronoUnit
 import java.util.UUID
+import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** What a page says about itself, from its OpenGraph tags (or Twitter's, or its title), for a distribution's preview */
 data class LinkPreview(
@@ -97,7 +101,10 @@ fun isPublicAddress(address: InetAddress): Boolean {
  * `metaos.previews.allow-local`) lets it fetch from a stand-in server on this machine, over http too.
  */
 @Component
-class PublicWeb(@Value("\${metaos.previews.allow-local:false}") private val allowLocal: Boolean) {
+class PublicWeb(
+    @Value("\${metaos.previews.allow-local:false}") private val allowLocal: Boolean,
+    @Value("\${metaos.previews.body-seconds:30}") private val bodySeconds: Long,
+) {
 
     private val http = HttpClient.newBuilder()
         .connectTimeout(Duration.ofSeconds(10))
@@ -126,10 +133,25 @@ class PublicWeb(@Value("\${metaos.previews.allow-local:false}") private val allo
                 current = runCatching { current.resolve(location.trim()) }.getOrElse { throw PreviewUnavailable("${current.host} redirects to $location") }
                 return@repeat
             }
-            val body = response.body().use { it.readNBytes(maxBytes) }
+            val body = readWithin(response.body(), current.host, maxBytes)
             return WebPage(current, response.statusCode(), response.headers().firstValue("Content-Type").orElse(null), body)
         }
         throw PreviewUnavailable("${current.host} redirects more than $MAX_REDIRECTS times")
+    }
+
+    // The request's timeout ends with the headers: a server that stalls its body would hold its reader (e.g. Images'
+    // lock) for ever, so a watchdog closes the stream when the body takes too long
+    private fun readWithin(stream: InputStream, host: String, maxBytes: Int): ByteArray {
+        val tooSlow = AtomicBoolean()
+        val watchdog = watchdogs.schedule({ tooSlow.set(true); runCatching { stream.close() } }, bodySeconds, TimeUnit.SECONDS)
+        try {
+            return stream.use { it.readNBytes(maxBytes) }
+        } catch (e: IOException) {
+            if (tooSlow.get()) throw IOException("$host sends its answer too slowly", e)
+            throw e
+        } finally {
+            watchdog.cancel(false)
+        }
     }
 
     private fun check(uri: URI) {
@@ -148,6 +170,9 @@ class PublicWeb(@Value("\${metaos.previews.allow-local:false}") private val allo
 
     private companion object {
         const val MAX_REDIRECTS = 4
+        val watchdogs: ScheduledExecutorService = Executors.newSingleThreadScheduledExecutor { r ->
+            Thread(r, "public-web-watchdog").apply { isDaemon = true }
+        }
         const val USER_AGENT = "Mozilla/5.0 (compatible; MetaOS/1.0; +https://ogrodje.si)"
     }
 }

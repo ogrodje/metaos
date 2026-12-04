@@ -80,6 +80,9 @@ class OrganisationsGraphQL(
     fun supportEndedAt(organisation: Organisation): LocalDate? = organisation.supportEndedAt.takeIf { signedIn() }
 
     @SchemaMapping(typeName = "Organisation")
+    fun icalUrl(organisation: Organisation): String? = organisation.icalUrl.takeIf { signedIn() }
+
+    @SchemaMapping(typeName = "Organisation")
     fun vatId(organisation: Organisation): String? = organisation.vatId.takeIf { signedIn() }
 
     @SchemaMapping(typeName = "Organisation")
