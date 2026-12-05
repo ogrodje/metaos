@@ -79,17 +79,23 @@ class OrganisationsTest @Autowired constructor(
                 url = "https://example.org/event"
             }
 
-        val unspecified = event("Retro gaming")
+        val unspecified = event("Unspecified")
         val named = event("Museum tour", "Računalniški muzej")
+        val floor = event("Retro gaming", "Računalniški muzej - prvo nadstropje")
+        val otherFloor = event("Other floor", "Other venue - prvo nadstropje")
         val offsite = event("Guest event", "Other venue", "Predoslje 39, 4000 Kranj")
         val online = event("Online event", "Online")
         assertEquals(EventPlace("Računalniški muzej", museumAddress, true), unspecified.place())
         assertEquals(unspecified.place(), named.place())
+        assertEquals(EventPlace(floor.locationName, museumAddress, true), floor.place())
+        assertEquals(EventPlace(otherFloor.locationName, null, false), otherFloor.place())
         assertEquals(EventPlace("Other venue", "Predoslje 39, 4000 Kranj", false), offsite.place())
         assertEquals(EventPlace("Online", null, false), online.place())
-        val previews = previewMessages(LocalDate.parse("2026-11-30"), listOf(unspecified, named, offsite, online))
+        val previews = previewMessages(LocalDate.parse("2026-11-30"), listOf(unspecified, named, floor, otherFloor, offsite, online))
             .flatMap { it.content.lines() }
+        assertTrue(previews.any { it.startsWith("Ljubljana · 17:00") && "[Unspecified]" in it })
         assertTrue(previews.any { it.startsWith("Ljubljana · 17:00") && "[Retro gaming]" in it })
+        assertFalse(previews.any { it.startsWith("Ljubljana · 17:00") && "[Other floor]" in it })
         assertTrue(previews.any { it.startsWith("Ljubljana · 17:00") && "[Museum tour]" in it })
         assertTrue(previews.any { it.startsWith("Kranj · 17:00") && "[Guest event]" in it })
         assertTrue(previews.any { it.startsWith("Na spletu · 17:00") && "[Online event]" in it })
