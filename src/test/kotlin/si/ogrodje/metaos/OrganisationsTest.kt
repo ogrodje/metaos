@@ -22,6 +22,7 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPat
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import tools.jackson.databind.json.JsonMapper
 import java.time.LocalDate
+import java.time.OffsetDateTime
 import java.util.UUID
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -61,6 +62,37 @@ class OrganisationsTest @Autowired constructor(
         )
         assertTrue(supporters.take(4).all { it.tier == OrganisationTier.SUPPORTER })
         assertTrue(supporters.drop(4).all { it.tier == OrganisationTier.PARTNER && it.supporting })
+    }
+
+    @Test
+    fun `the seeded museum venue gives its on-site events their Ljubljana location`() {
+        val museum = organisations.find(UUID.fromString("6f0b7c1e-0a3d-4c55-9b35-0d1c6a2b0007"))
+        val museumAddress = "Celovška cesta 111, 1000 Ljubljana"
+        assertEquals(museumAddress, museum.venueAddress)
+        assertEquals(Region.OSREDNJESLOVENSKA, museum.region)
+
+        val starts = OffsetDateTime.parse("2026-12-03T17:00:00+01:00")
+        fun event(title: String, name: String? = null, address: String? = null) =
+            Event(museum, "RACUNALNISKI_MUZEJ", title, title, starts).apply {
+                locationName = name
+                locationAddress = address
+                url = "https://example.org/event"
+            }
+
+        val unspecified = event("Retro gaming")
+        val named = event("Museum tour", "Računalniški muzej")
+        val offsite = event("Guest event", "Other venue", "Predoslje 39, 4000 Kranj")
+        val online = event("Online event", "Online")
+        assertEquals(EventPlace("Računalniški muzej", museumAddress, true), unspecified.place())
+        assertEquals(unspecified.place(), named.place())
+        assertEquals(EventPlace("Other venue", "Predoslje 39, 4000 Kranj", false), offsite.place())
+        assertEquals(EventPlace("Online", null, false), online.place())
+        val previews = previewMessages(LocalDate.parse("2026-11-30"), listOf(unspecified, named, offsite, online))
+            .flatMap { it.content.lines() }
+        assertTrue(previews.any { it.startsWith("Ljubljana · 17:00") && "[Retro gaming]" in it })
+        assertTrue(previews.any { it.startsWith("Ljubljana · 17:00") && "[Museum tour]" in it })
+        assertTrue(previews.any { it.startsWith("Kranj · 17:00") && "[Guest event]" in it })
+        assertTrue(previews.any { it.startsWith("Na spletu · 17:00") && "[Online event]" in it })
     }
 
     @Test
