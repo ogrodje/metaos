@@ -79,8 +79,8 @@ class Event(
 
     /**
      * Where it is, as it says, else at its organisation's venue: one with no address of its own whose place is none, its
-     * organisation's name (as some sources give it) or the venue's name gets the venue's address, and its name where it
-     * has none. One elsewhere, e.g. online, keeps what it says.
+     * organisation's or venue's name gets the venue's address. A floor qualified by one of those names keeps the full
+     * name and inherits the address. One elsewhere, e.g. online, keeps what it says.
      */
     fun place(): EventPlace? {
         val name = locationName?.trim()?.ifEmpty { null }
@@ -88,8 +88,14 @@ class Event(
         if (address != null) return EventPlace(name, address, fromOrganisation = false)
         val venue = organisation.venueName?.trim()?.ifEmpty { null }
         val venueAddress = organisation.venueAddress?.trim()?.ifEmpty { null }
-        val atVenue = name == null || fold(name) == fold(organisation.name) || (venue != null && fold(name) == fold(venue))
+        val organiserKey = fold(organisation.name)
+        val venueKey = venue?.let(::fold)
+        val nameKey = name?.let(::fold)
+        val floorAt = nameKey?.let { key -> VENUE_FLOOR.find(key)?.let { key.substring(0, it.range.first).trim() } }
+        val atVenue = nameKey == null || nameKey == organiserKey || nameKey == venueKey
         return when {
+            venueAddress != null && floorAt != null && (floorAt == organiserKey || floorAt == venueKey) ->
+                EventPlace(name, venueAddress, fromOrganisation = true)
             atVenue && (venue != null || venueAddress != null) ->
                 EventPlace(venue ?: name?.takeIf { fold(it) != fold(organisation.name) }, venueAddress, fromOrganisation = true)
             name != null -> EventPlace(name, null, fromOrganisation = false)
@@ -101,6 +107,9 @@ class Event(
     override fun hashCode() = javaClass.hashCode()
     override fun toString() = "Event(id=$id, title=$title)"
 }
+
+// A floor qualifier following a venue, e.g. "Računalniški muzej - prvo nadstropje".
+private val VENUE_FLOOR = Regex("""(?:\s+[-–—]\s+|,\s*|\s*\()(?:(?:\d+\.?|\p{L}+)\s+nadstropje|pritlicje|klet)\)?$""")
 
 // A place that isn't one, e.g. Online, Na spletu or Zoom, as fe/src/events.ts's isOnline
 private val ONLINE = Regex("""\b(online|on-line|splet\w*|virtual\w*|virtualn\w*|zoom|teams|youtube|discord|webinar\w*)\b""", RegexOption.IGNORE_CASE)
