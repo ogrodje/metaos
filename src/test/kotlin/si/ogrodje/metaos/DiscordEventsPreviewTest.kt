@@ -1,7 +1,7 @@
 package si.ogrodje.metaos
 
 import org.junit.jupiter.api.Test
-import java.time.Instant
+import org.springframework.test.util.ReflectionTestUtils
 import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.util.UUID
@@ -13,12 +13,15 @@ class DiscordEventsPreviewTest {
     private val channel = "123456789012345678"
     private val thread = "123456789012345679"
     private val monday = LocalDate.parse("2026-11-30")
-    private val tplj = Organisation("TPLJ").apply { id = UUID.randomUUID() }
-    private val other = Organisation("Other").apply { id = UUID.randomUUID() }
+    private val tplj = organiser("TPLJ")
+    private val other = organiser("Other")
+
+    private fun organiser(name: String) = Organisation(name).apply {
+        ReflectionTestUtils.setField(this, "id", UUID.randomUUID())
+    }
 
     private fun event(org: Organisation, title: String, date: String = "2026-12-02") =
         Event(org, MANUAL_SOURCE, null, title, OffsetDateTime.parse("${date}T15:00:00Z")).apply {
-            id = UUID.randomUUID()
             url = "https://example.org/events/$title"
             locationName = "Shared venue"
         }
@@ -57,7 +60,7 @@ class DiscordEventsPreviewTest {
         val events = List(3) { event(tplj, "session-$it") } +
             event(tplj, "friday-session", "2026-12-04") +
             List(5) { event(other, "other-$it") } +
-            event(tplj, "hidden-session").apply { hiddenAt = Instant.parse("2026-12-02T12:00:00Z") }
+            event(tplj, "hidden-session").apply { hiddenAt = OffsetDateTime.parse("2026-12-02T12:00:00Z") }
         val discord = Discord(channel, thread)
         publishGroupedPreview(monday, events, channel, setOf(tplj.id!!), 4, "first", Store(), discord)
         val parent = discord.content(channel)
