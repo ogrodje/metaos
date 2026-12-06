@@ -346,3 +346,33 @@ To try a branch locally:
 3. For an immediate preview, open [local Temporal](http://localhost:8233) and start
    `EventsDigestWorkflow` on queue `metaos` with a fresh workflow ID. Supply the
    desired Monday as a quoted ISO date and `true` as the second argument.
+
+### Optional Discord bot preview in #dogodki-dev
+
+The bot replaces only the compact test preview (scheduled or manual sample). Leave
+the live weekly webhook and the separate Canvas automation as they are. Don't
+reuse the Discord login application or give the bot privileged gateway intents.
+Create a dedicated bot and grant it View Channel, Send Messages, Read Message
+History, Create Public Threads and Send Messages in Threads in the test text
+channel only. Do not grant Administrator or use the live channel ID.
+
+Set the following optional production secret settings, apply `k8s/set_secrets.sh`,
+and restart MetaOS. For an isolated local test use the names without `PROD_` in
+the Git-ignored `.env` and a separate test channel/database/Temporal namespace.
+
+- `PROD_DISCORD_EVENTS_PREVIEW_BOT_TOKEN`: the bot token. Leave it empty to retain the test webhook.
+- `PROD_DISCORD_EVENTS_PREVIEW_CHANNEL_ID`: the numeric ID of `#dogodki-dev`.
+- `PROD_DISCORD_EVENTS_PREVIEW_ORGANISER_IDS`: comma-separated organisation UUIDs. Start with TPLJ only.
+
+An opted-in organiser with four or more entries in the preview week gets one
+reusable thread in that channel. The parent digest keeps a linked count per day,
+and the thread lists every event by date. MetaOS skips reposting an unchanged
+thread programme, and uses the inline list when it can't confirm thread delivery.
+A failed main-channel bot post fails the sample; check Discord before starting a
+manual retry. Clearing the bot token restores the old preview after restart.
+
+For acceptance, preview a busy week from a fixture of public events, run it again
+with a new sample ID, and check that the same thread is used without re-posting
+the programme. In a separate test channel, deny thread posting and verify all
+entries remain inline. Check that the summary points to the thread in the mobile
+Discord app. Never point a verification run at the live channel.

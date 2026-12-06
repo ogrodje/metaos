@@ -88,6 +88,12 @@ spec:
           env:
             - name: DISCORD_EVENTS_TEST_WEBHOOK
               valueFrom: { secretKeyRef: { name: metaos-secret, key: discord_events_test_webhook, optional: true } }
+            - name: DISCORD_EVENTS_PREVIEW_BOT_TOKEN
+              valueFrom: { secretKeyRef: { name: metaos-secret, key: discord_events_preview_bot_token, optional: true } }
+            - name: DISCORD_EVENTS_PREVIEW_CHANNEL_ID
+              valueFrom: { secretKeyRef: { name: metaos-secret, key: discord_events_preview_channel_id, optional: true } }
+            - name: DISCORD_EVENTS_PREVIEW_ORGANISER_IDS
+              valueFrom: { secretKeyRef: { name: metaos-secret, key: discord_events_preview_organiser_ids, optional: true } }
             - name: DISCORD_EVENTS_WEBHOOK
               valueFrom: { secretKeyRef: { name: metaos-secret, key: discord_events_webhook, optional: true } }
             - name: POSTGRES_PASSWORD
