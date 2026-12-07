@@ -2,9 +2,10 @@
 // people, recording sessions, organisations and events (from a month back on). It's the team's, so only signed-in users
 // can search.
 
-import { EPISODE_FIELDS, type Episode } from '@/episodes'
+import { EPISODE_FIELDS, type Episode, LIST_PICTURE_FIELDS } from '@/episodes'
 import type { Translate } from '@/i18n'
 import type { ListedEvent } from '@/events'
+import { IMAGE_FIELDS, type Image } from '@/images'
 import { type Person, PERSON_FIELDS } from '@/people'
 
 /** Where a search matched */
@@ -64,6 +65,7 @@ export interface FoundOrganisation {
   archived: boolean
   venueName: string | null
   venueAddress: string | null
+  logo: Image | null
 }
 
 export interface OrganisationHit {
@@ -74,7 +76,7 @@ export interface OrganisationHit {
 /** An event as search results list it: when and where, who it's by, and whether the team hid it */
 export interface FoundEvent extends Pick<ListedEvent, 'id' | 'title' | 'url' | 'start' | 'end' | 'hasStartTime' | 'hasEndTime' | 'place'> {
   hidden: boolean
-  organisation: { id: string, name: string }
+  organisation: { id: string, name: string, logo: Image | null }
 }
 
 export interface EventHit {
@@ -100,14 +102,14 @@ export interface SearchResults {
 
 export const SEARCH_QUERY = `query ($text: String!, $limit: Int!) {
   search(text: $text, limit: $limit) {
-    episode { ${EPISODE_FIELDS} }
+    episode { ${EPISODE_FIELDS} ${LIST_PICTURE_FIELDS} }
     season
-    episodes { episode { ${EPISODE_FIELDS} } matchedIn snippet }
+    episodes { episode { ${EPISODE_FIELDS} ${LIST_PICTURE_FIELDS} } matchedIn snippet }
     people { person { ${PERSON_FIELDS} } matchedIn }
     sessions { session { id date name location address cancelledAt episodes { id code title } } matchedIn }
-    organisations { organisation { id name description tier archived venueName venueAddress } matchedIn }
+    organisations { organisation { id name description tier archived venueName venueAddress logo { ${IMAGE_FIELDS} } } matchedIn }
     events {
-      event { id title url start end hasStartTime hasEndTime hidden place { name address fromOrganisation } organisation { id name } }
+      event { id title url start end hasStartTime hasEndTime hidden place { name address fromOrganisation } organisation { id name logo { ${IMAGE_FIELDS} } } }
       matchedIn
     }
     episodeCount personCount sessionCount organisationCount eventCount

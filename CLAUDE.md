@@ -353,7 +353,8 @@ yarn test       # the tests in src/**/__tests__, with vitest (also ./gradlew feT
   gets the page of someone on a released episode, as the People page lists them, with only those episodes.
 - Search is the team's: signed in, the header has a Search button (`SearchPalette.vue`; also ⌘K, Ctrl+K and `/`),
   which opens a few of each kind over the page, and its See all the search page, `/search?q=`, with all of them by
-  kind; the address keeps what's searched. Both ask the `search` query, as does the `search` MCP tool:
+  kind; the address keeps what's searched. A palette row starts with a 32 px picture (OG-110): an episode's cover or
+  thumbnail, a person's avatar, an organisation's logo (an event's too, its organisation's), a calendar icon for a session. Both ask the `search` query, as does the `search` MCP tool:
   [`Search.kt`](src/main/kotlin/si/ogrodje/metaos/Search.kt) finds episodes, ideas too, people, recording sessions,
   organisations (archived ones too, by name, description and venue) and events (those still to come and those that
   ended in the last month, `EVENTS_SEARCHED_BACK`, hidden ones too, by title, organisation, place, date and
