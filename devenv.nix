@@ -76,13 +76,16 @@ in {
   # The secrets come from Google's Secret Manager as the shell starts, not through devenv.yaml's secretspec integration:
   # that one hands them to Nix's evaluation, and `env` would then put them in /nix/store, which every user of the
   # machine can read. A failed read is tried once more, a second later. Without them (offline, not signed in), the shell
-  # starts without them and says so: `direnv reload` tries again.
+  # starts without them and says so: `direnv reload` tries again. With no Google credentials at all, it doesn't ask:
+  # Google's libraries would wait for the metadata server of Google's own machines, which elsewhere, e.g. on a Mac,
+  # never answers, and the shell with them. A read that takes over 2 minutes gives up, and isn't tried again.
   #
   # On a machine whose shells read as the agents' service account (nuc8, a Canvas), METAOS_SECRETS_CREDENTIALS is its
   # key, which only this call gets, and METAOS_SECRETS_SCOPE=dev what it may read.
   #
   # A machine's shells share what one of them read for 12 hours, in a file of the user's own: in $XDG_RUNTIME_DIR on
-  # Linux (a tmpfs, gone at logout and reboot), else in $TMPDIR (macOS's per-user temp directory, 0700), by scope and
+  # Linux (a tmpfs, gone at logout and reboot), else in $TMPDIR (macOS's per-user temp directory, 0700; `devenv shell`
+  # unsets it, so there it's the same directory from getconf), by scope and
   # secretspec.toml, so a new secret there is read at once. A shell then starts at once, not after its 75 reads; shells
   # that start together wait for the first one's read, up to 30 s. A read that failed isn't kept. After
   # `secretspec set`, `METAOS_SECRETS_REFRESH=1 direnv reload` reads them again.
@@ -95,10 +98,15 @@ in {
       fi
     }
     _secretspec_export() {
-      secretspec export --profile default --format shell --reason "devenv shell" \
+      ${pkgs.coreutils}/bin/timeout 120 secretspec export --profile default --format shell --reason "devenv shell" \
         ''${METAOS_SECRETS_SCOPE:+--scope "$METAOS_SECRETS_SCOPE"} 2>/dev/null
     }
-    _secrets_dir=''${XDG_RUNTIME_DIR:-''${TMPDIR:-}}
+    _secrets_credentials=
+    if [ -n "''${METAOS_SECRETS_CREDENTIALS:-}''${GOOGLE_APPLICATION_CREDENTIALS:-}" ] ||
+      [ -f "''${CLOUDSDK_CONFIG:-$HOME/.config/gcloud}/application_default_credentials.json" ]; then
+      _secrets_credentials=1
+    fi
+    _secrets_dir=''${XDG_RUNTIME_DIR:-''${TMPDIR:-$(/usr/bin/getconf DARWIN_USER_TEMP_DIR 2>/dev/null)}}
     _secrets_cache=
     _secrets_locked=
     if [ -n "$_secrets_dir" ] && [ -d "$_secrets_dir" ] && [ -O "$_secrets_dir" ]; then
@@ -118,7 +126,9 @@ in {
     fi
     if [ -n "$_secrets_cache" ] && [ -s "$_secrets_cache.sh" ]; then
       . "$_secrets_cache.sh"
-    elif _secrets=$(_secretspec_load) || { sleep 1; _secrets=$(_secretspec_load); }; then
+    elif [ -z "$_secrets_credentials" ]; then
+      echo "secretspec: not signed in to Google Cloud, so no MetaOS secrets in this shell: just secrets-login, then direnv reload" >&2
+    elif _secrets=$(_secretspec_load) || { [ $? -ne 124 ] && sleep 1 && _secrets=$(_secretspec_load); }; then
       eval "$_secrets"
       if [ -n "$_secrets_cache" ]; then
         (umask 077 && printf '%s\n' "$_secrets" > "$_secrets_cache.$$" && mv -f "$_secrets_cache.$$" "$_secrets_cache.sh")
@@ -127,7 +137,7 @@ in {
       echo "secretspec: couldn't read MetaOS's secrets from Secret Manager (signed in? just secrets-login); see secretspec check" >&2
     fi
     if [ -n "$_secrets_locked" ]; then rmdir "$_secrets_cache.lock" 2>/dev/null; fi
-    unset _secrets _secrets_dir _secrets_cache _secrets_locked _i
+    unset _secrets _secrets_dir _secrets_cache _secrets_locked _secrets_credentials _i
     unset -f _secretspec_load _secretspec_export
   '';
 }
