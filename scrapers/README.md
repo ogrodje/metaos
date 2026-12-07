@@ -30,6 +30,13 @@ Kotlin and Spring Boot like MetaOS, with jsoup, ical4j and Playwright for Java; 
 - What fails as the site's fault (5xx, 429, a timeout) Temporal asks again; a 4xx or a link that isn't one, it doesn't
   (`ScraperActivitiesImpl`), and MetaOS says why on the organisation's page.
 
+## When an event only names its organiser
+
+Set the organiser's **public event venue** in MetaOS if it has a verified regular venue. MetaOS already uses that
+address for events with no place, or ones that name their organiser or its venue, optionally with a floor. An explicit
+event address, online location or different named venue keeps its own location. Leave the default unset if the organiser hosts at
+different venues; use the event's source to verify the location instead.
+
 ## Running it
 
 ```bash
