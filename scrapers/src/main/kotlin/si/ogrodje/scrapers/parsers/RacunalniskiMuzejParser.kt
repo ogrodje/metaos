@@ -1,6 +1,7 @@
 package si.ogrodje.scrapers.parsers
 
 import org.jsoup.nodes.Document
+import org.jsoup.nodes.Element
 import org.slf4j.LoggerFactory
 import si.ogrodje.scrapers.*
 import java.net.URI
@@ -81,11 +82,36 @@ object RacunalniskiMuzejParser : Parser {
             end = end?.atZone(LJUBLJANA)?.toInstant(),
             hasStartTime = startTime != null,
             hasEndTime = end != null,
-            description = page.selectFirst("meta[name=description]")?.attr("content")?.trim()?.takeIf { it.isNotEmpty() },
+            description = description(page),
             eventUrl = eventUrl.toString(),
             locationName = location.name,
             locationAddress = location.address,
         )
+    }
+
+    /** WordPress generates a short search snippet. Keep the actual event text and its program instead. */
+    private fun description(page: Document): String? {
+        val content = page.selectFirst(".single_event .event_intro > .content")?.clone()?.let { body ->
+            body.select("script, style, noscript, template, [hidden], [aria-hidden=true]").remove()
+            // The public event view renders plain-text paragraphs. Preserve the row boundaries and join
+            // the cells of each row rather than flattening the whole schedule into one sentence.
+            for (table in body.select("table").filter { it.parents().none { parent -> parent.normalName() == "table" } }) {
+                val rows = table.select("tr").filter { it.closest("table") === table }.mapNotNull { row ->
+                    row.children().filter { it.normalName() in setOf("th", "td") }
+                        .map { it.text().trim() }.filter { it.isNotEmpty() }
+                        .takeIf { it.isNotEmpty() }?.joinToString(" · ")
+                }
+                val paragraphs = Element("div")
+                rows.forEach { paragraphs.appendElement("p").text(it) }
+                table.replaceWith(paragraphs)
+            }
+            EventText.description(body)
+        }
+        val fallback = page.selectFirst("meta[name=description]")?.attr("content")?.trim()?.takeIf { it.isNotEmpty() }
+        // Only surface a known, explicit admission label, not arbitrary booking buttons or missing prices.
+        val free = page.selectFirst(".single_event .order_ticket .button_order")?.text()
+            ?.takeIf { it.equals("Prost vstop", ignoreCase = true) }
+        return listOfNotNull(free, content ?: fallback).distinct().joinToString("\n\n").ifEmpty { null }
     }
 
     /** The value by a label in the order box, e.g. "Lokacija:" */
