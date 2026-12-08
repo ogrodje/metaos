@@ -133,6 +133,20 @@ describe("Discord's REST API", () => {
     await assert.rejects(rest.request("GET", "/channels/1"), (e: unknown) => e instanceof DiscordError && e.status === 429);
   });
 
+  it("a request that hangs fails in time, and the route's next one goes", async () => {
+    let calls = 0;
+    const hanging = ((_url: string, init: RequestInit) => {
+      calls += 1;
+      if (calls > 1) return Promise.resolve(json(200, { id: "2" })());
+      return new Promise((_resolve, reject) => init.signal!.addEventListener("abort", () => reject(init.signal!.reason)));
+    }) as typeof fetch;
+    const rest = new DiscordRest("t", { fetch: hanging, sleep: async () => {}, timeoutMs: 20 });
+    const first = rest.request("GET", "/channels/1");
+    const second = rest.request("GET", "/channels/1");
+    await assert.rejects(first, (e: unknown) => e instanceof Error && e.name === "TimeoutError");
+    assert.deepEqual(await second, { id: "2" });
+  });
+
   it("an error says Discord's code and message", async () => {
     const { fetch } = fakeFetch([json(403, { code: 50001, message: "Missing Access" })]);
     const rest = new DiscordRest("t", { fetch, sleep: async () => {} });

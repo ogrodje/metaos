@@ -157,6 +157,8 @@ export interface RestOptions {
   now?: () => number;
   /** How often a rate-limited request is tried again before it fails */
   retries?: number;
+  /** How long a request may take, its answer read too, before it fails: one that hangs would hold its route's queue */
+  timeoutMs?: number;
 }
 
 /**
@@ -170,6 +172,7 @@ export class DiscordRest {
   #sleep: (ms: number) => Promise<void>;
   #now: () => number;
   #retries: number;
+  #timeoutMs: number;
   /** Route → Discord's bucket hash, once a response named it */
   #hashes = new Map<string, string>();
   /** Bucket hash (or route) and major parameter → its limit */
@@ -183,6 +186,7 @@ export class DiscordRest {
     this.#sleep = options.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
     this.#now = options.now ?? Date.now;
     this.#retries = options.retries ?? 3;
+    this.#timeoutMs = options.timeoutMs ?? 30_000;
   }
 
   request<T>(method: string, path: string, body?: unknown): Promise<T> {
@@ -221,6 +225,7 @@ export class DiscordRest {
           ...(body === undefined ? {} : { "Content-Type": "application/json" }),
         },
         body: body === undefined ? undefined : JSON.stringify(body),
+        signal: AbortSignal.timeout(this.#timeoutMs),
       });
       this.#remember(route, path, response.headers);
       if (response.status === 429) {

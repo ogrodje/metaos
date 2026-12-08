@@ -2079,12 +2079,9 @@ if (import.meta.main) {
       discord: !!config.discord,
     }),
   );
-  // Discord first, so a resumed conversation's thread is known, and a reply in it finds it
-  bridge
-    .startDiscord()
-    .catch((e) => log("discord failed", { error: String(e) }))
-    .then(() => bridge.resumeRunning())
-    .catch((e) => log("resume failed", { error: String(e) }));
+  // Each on its own: Linear's and GitHub's conversations don't wait for Discord, nor fail with it
+  bridge.startDiscord().catch((e) => log("discord failed", { error: String(e) }));
+  bridge.resumeRunning().catch((e) => log("resume failed", { error: String(e) }));
   process.on("SIGTERM", () => {
     bridge.stopDiscord();
     http.close(() => process.exit(0));
