@@ -1,17 +1,19 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { type RouteLocationRaw, useRoute, useRouter } from 'vue-router'
-import { faBuilding, faCalendar, faUser } from '@fortawesome/free-regular-svg-icons'
+import { faCalendar } from '@fortawesome/free-regular-svg-icons'
 import { faMagnifyingGlass } from '@fortawesome/free-solid-svg-icons'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import { I18nT } from 'vue-i18n'
 import MarkedText from '@/components/MarkedText.vue'
+import OrganisationLogo from '@/components/OrganisationLogo.vue'
+import PersonAvatar from '@/components/PersonAvatar.vue'
 import ShowBadge from '@/components/ShowBadge.vue'
 import StatusLabel from '@/components/StatusLabel.vue'
-import { episodePath, formatDate, guests, sessionName, sessionPath, sessionPlace } from '@/episodes'
+import { episodePath, formatDate, guests, listPicture, sessionName, sessionPath, sessionPlace } from '@/episodes'
 import { eventTime, placeLine } from '@/events'
 import { errorMessage, graphql } from '@/graphql'
-import { TIME_ZONE } from '@/i18n'
+import { src, srcset } from '@/images'
 import { organisationPath } from '@/organisations'
 import { personPath, rolesOf } from '@/people'
 import {
@@ -236,10 +238,6 @@ onBeforeUnmount(() => {
 // Going somewhere, also with the browser's Back, closes it
 watch(() => route.fullPath, close)
 
-// A session as lists name it: its place, or else its date
-const shortDate = (date: string) =>
-  new Date(date).toLocaleDateString(dateLocale.value, { day: 'numeric', month: 'short', timeZone: TIME_ZONE })
-
 // Under an episode's title: why it was found when the title doesn't say, or else its guests
 function episodeLine(hit: EpisodeHit) {
   const match = episodeMatch(hit, words.value, t)
@@ -308,9 +306,11 @@ defineExpose({ open })
                 @mousemove="selected = indexOf(item)" @click="onItemClick($event, item)"
                 @auxclick="$event.button === 1 && onItemClick($event, item)">
               <template v-if="item.kind === 'episode'">
-                <span class="lead code">{{ item.hit.episode.code ?? '—' }}</span>
+                <span class="picture" aria-hidden="true">
+                  <img v-if="listPicture(item.hit.episode)" :src="src(listPicture(item.hit.episode)!, 64)" :srcset="srcset(listPicture(item.hit.episode)!)" sizes="32px" alt="" loading="lazy">
+                </span>
                 <span class="main">
-                  <span class="title" lang="sl"><MarkedText :text="item.hit.episode.title" :words="words"/><ShowBadge v-if="item.hit.episode.show" :name="item.hit.episode.show" :color="item.hit.episode.showColor"/></span>
+                  <span class="title" lang="sl"><span class="code">{{ item.hit.episode.code ?? '—' }}</span><MarkedText :text="item.hit.episode.title" :words="words"/><ShowBadge v-if="item.hit.episode.show" :name="item.hit.episode.show" :color="item.hit.episode.showColor"/></span>
                   <span v-if="episodeLine(item.hit).text" class="line">
                     <span v-if="episodeLine(item.hit).label" class="label">{{ `${episodeLine(item.hit).label} ` }}</span><MarkedText :text="episodeLine(item.hit).text ?? ''" :words="words"/>
                   </span>
@@ -322,7 +322,7 @@ defineExpose({ open })
               </template>
 
               <template v-else-if="item.kind === 'person'">
-                <span class="lead"><FontAwesomeIcon :icon="faUser"/></span>
+                <PersonAvatar :image="item.hit.person.avatar" :name="item.hit.person.name" :size="32"/>
                 <span class="main">
                   <span class="title"><MarkedText :text="item.hit.person.name" :words="words"/></span>
                   <span class="line"><MarkedText :text="personLine(item.hit)" :words="item.hit.matchedIn[0] === 'BIO' ? words : []"/></span>
@@ -331,7 +331,7 @@ defineExpose({ open })
               </template>
 
               <template v-else-if="item.kind === 'organisation'">
-                <span class="lead"><FontAwesomeIcon :icon="faBuilding"/></span>
+                <OrganisationLogo :image="item.hit.organisation.logo" :name="item.hit.organisation.name" :size="32"/>
                 <span class="main">
                   <span class="title"><MarkedText :text="item.hit.organisation.name" :words="words"/></span>
                   <span v-if="organisationLine(item.hit)" class="line"><MarkedText :text="organisationLine(item.hit)!" :words="words"/></span>
@@ -340,7 +340,7 @@ defineExpose({ open })
               </template>
 
               <template v-else-if="item.kind === 'event'">
-                <span class="lead"><FontAwesomeIcon :icon="faCalendar"/></span>
+                <OrganisationLogo :image="item.hit.event.organisation.logo" :name="item.hit.event.organisation.name" :size="32"/>
                 <span class="main">
                   <span class="title"><MarkedText :text="item.hit.event.title" :words="words"/></span>
                   <span class="line">
@@ -351,7 +351,7 @@ defineExpose({ open })
               </template>
 
               <template v-else>
-                <span class="lead"><time :datetime="item.hit.session.date">{{ shortDate(item.hit.session.date) }}</time></span>
+                <span class="picture icon" aria-hidden="true"><FontAwesomeIcon :icon="faCalendar"/></span>
                 <span class="main">
                   <span class="title"><MarkedText :text="sessionName(item.hit.session) ?? formatDate(item.hit.session.date, dateLocale)" :words="words"/></span>
                   <span class="line">
@@ -380,6 +380,7 @@ defineExpose({ open })
 </template>
 
 <style scoped lang="scss">
+@use '../assets/pictures';
 
 kbd {
   display: inline-block;
@@ -516,10 +517,10 @@ kbd {
   }
 }
 
-// An episode's code, a person or a session's date; what it is; then its status or when it aired
+// Its picture (an episode's cover, a person's avatar, an organisation's logo, else a place for one); what it is; then its status or when it aired
 .item {
   display: grid;
-  grid-template-columns: 60px minmax(0, 1fr) auto 16px;
+  grid-template-columns: 32px minmax(0, 1fr) auto 16px;
   column-gap: 12px;
   align-items: center;
   margin: 0 6px;
@@ -544,14 +545,23 @@ kbd {
   }
 }
 
-.lead {
-  font-size: var(--text-small);
-  line-height: 20px;
-  color: var(--muted);
-  white-space: nowrap;
+.picture {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  @include pictures.picture($small: true);
 
-  &.code {
-    font-family: var(--font-mono);
+  img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  &.icon {
+    color: var(--muted);
   }
 }
 
@@ -569,6 +579,15 @@ kbd {
 
 .title {
   font-weight: 500;
+
+  // An episode's code, before its title
+  .code {
+    margin-right: 8px;
+    font-family: var(--font-mono);
+    font-size: var(--text-small);
+    font-weight: 400;
+    color: var(--muted);
+  }
 
   .show {
     margin-left: 8px;
@@ -660,7 +679,7 @@ kbd {
   }
 
   .item {
-    grid-template-columns: 52px minmax(0, 1fr);
+    grid-template-columns: 32px minmax(0, 1fr);
   }
 
   .side, .enter, .keys {
