@@ -83,8 +83,8 @@ yarn test       # the tests in src/**/__tests__, with vitest (also ./gradlew feT
 ```
 
 - The devenv shell runs `yarn install` in `fe/` when `yarn.lock` has changed, and `devenv up` runs `yarn dev`.
-  [`fe/server/middleware/api.ts`](fe/server/middleware/api.ts) passes `/graphql`, `/events`, `/koofr` and `/dropbox`
-  on to MetaOS (`NUXT_METAOS_URL`, by default `:8080`), so in development too the browser sees one origin; in the
+  [`fe/server/middleware/api.ts`](fe/server/middleware/api.ts) passes `/graphql`, `/events`, `/koofr`, `/dropbox`
+  and `/discord` on to MetaOS (`NUXT_METAOS_URL`, by default `:8080`), so in development too the browser sees one origin; in the
   cluster the Ingress sends them to MetaOS before they get there.
 - **The UI is in Slovenian, and in English (UK) to switch to** (OG-58, [`@nuxtjs/i18n`](https://i18n.nuxtjs.org)).
   Routes, the API, MCP and code stay in English; content (titles, summaries, names) stays as it is, until it has fields
@@ -1276,6 +1276,72 @@ audio, is to build on this: a clip is one more of the episode's video files, whi
 - `YouTubeClientTest` runs the client against a stand-in API; `YouTubeTest` the rules and both workflows in Temporal's
   test server against a channel and a bucket in memory (`FakeYouTube`). Nothing runs against YouTube itself.
 
+### Discord
+
+Ogrodje's Discord server (guild `1012293225878392833`) has two bots, each a Discord application of its own: **Iva**,
+which is MetaOS, both ways, and **Elysium**, the factory's ([`infra/elysium/README.md`](infra/elysium/README.md),
+Elysium in Discord: tasks in a forum, a thread each, Stop, and notices of deploys and Sentry's issues, through the
+bridge, `elysium/linear-bridge/discord.ts`). This is Iva ([`Discord.kt`](src/main/kotlin/si/ogrodje/metaos/Discord.kt),
+[`V47__discord.sql`](src/main/resources/db/migration/V47__discord.sql)); the weekly events post (OG-65) is a webhook's,
+not Iva's.
+
+- **Who's asking.** Iva acts as whoever used a command, never as itself: it finds the Keycloak user their Discord
+  account is linked to (the `discord` identity provider's user ID; they signed in with Discord, or linked it from their
+  menu) and their realm roles, through Keycloak's admin API as the client `metaos-discord`, which may only view users
+  ([`infra/keycloak/realm/discord.tf`](infra/keycloak/realm/discord.tf), [`DiscordUsers.kt`](src/main/kotlin/si/ogrodje/metaos/DiscordUsers.kt),
+  a minute's answers kept). It makes them a token in MetaOS (`DiscordUser.token`, never signed nor sent anywhere,
+  azp `discord`, `DISCORD_CLIENT`) and calls MetaOS's own MCP tools in MetaOS, as them
+  ([`LocalTools.kt`](src/main/kotlin/si/ogrodje/metaos/LocalTools.kt)): the tools' rules, `approvedFor`, the audit log
+  and `signedInPerson` work as for anyone, and the history says "Discord · create_episode" where it would say MCP
+  (`channelOf` in `fe/src/comments.ts`; GraphQL's `Comment.client`). Staff get the team's; members and anyone else
+  only the events; someone it doesn't know is told to sign in with Discord.
+- **Interactions** ([`DiscordInteractions.kt`](src/main/kotlin/si/ogrodje/metaos/DiscordInteractions.kt),
+  [`DiscordCommands.kt`](src/main/kotlin/si/ogrodje/metaos/DiscordCommands.kt)): Discord sends slash commands, buttons,
+  modals and autocomplete to `POST /discord/interactions` (public, `SecurityConfig`; the tunnel's `metaos_paths`), signed
+  with Ed25519, which Iva checks (with the timestamp, five minutes either way) before anything. Either pod answers:
+  what takes longer than Discord's 3 s is deferred and the reply edited on a virtual thread (an interaction's token
+  lasts 15 minutes). Only in Ogrodje's server. Commands, in Slovenian, by English names, declared to the server as
+  MetaOS starts (`DiscordCommandsRegistration`, all at once): `/search`, `/episode` (autocomplete), `/idea`, `/ideas`
+  (the most wanted), `/sessions`, `/events` (anyone's), `/attention` (Home's rules, [`Attention.kt`](src/main/kotlin/si/ogrodje/metaos/Attention.kt),
+  ported from `fe/src/attention.ts`, which has to follow it), `/ask` (below), `/tool` (any MCP tool by name, its
+  arguments as JSON; one that changes or deletes what's there only with `confirm`), `/whoami`; and on a message, Save
+  as idea and Log a post (a distribution). The team's answers are for the asker only (ephemeral), but in the team's
+  channels (`DISCORD_TEAM_CHANNELS`). Cards are Components V2 (`DiscordCards`): an episode's with its thumbnail,
+  people, votes (Up and Down buttons, a second press takes it back), what needs attention, where to listen, Comment and
+  its thread; names and titles escaped (`DiscordUi.escaped`), mentions never parsed.
+- **Ask Iva** (`DiscordAsk`): a question answered by OpenRouter's model (Agents', `METAOS_AGENTS_MODEL`), with
+  MetaOS's tools that only read, called as whoever asked, so it sees what they may and changes nothing; off without
+  `OPENROUTER_API_KEY`.
+- **The forum** (`DISCORD_FORUM_CHANNEL`, [`DiscordFeed.kt`](src/main/kotlin/si/ogrodje/metaos/DiscordFeed.kt),
+  `DiscordThreads`): a post a episode, kept in `discord_threads`: every new idea's, and any episode's the team opens
+  from its card; its card the post's first message, kept up to date as the episode, its people and votes change. A
+  comment in MetaOS is told in the thread, and edited and deleted with it; a message in the thread by someone on the
+  team is their comment (`comment_on_episode` as them), and its edit and delete follow it (`discord_messages`, which
+  keeps either way, so neither is told twice). A post someone on the team makes in the forum is an idea, by its title,
+  its first message its tiny summary, with its card replied in it. Someone not on the team gets 🔒.
+- **The feed** (`DiscordFeed`): what the histories tell (`AuditLog.toldAfter`, `History.told`), every 20 s, as one pod
+  (an advisory lock), from where it stopped (`discord_cursors`; the latest change the first time, never the past),
+  rows 15 s old or more, as a transaction that began earlier may still commit a lower ID: the forum's posts and
+  comments, and what the team did in `DISCORD_ACTIVITY_CHANNEL`, a line a change, in History's words. A row Discord
+  refuses (4xx) is skipped; one it can't take now is tried again. Each weekday at 8:00, what needs attention in
+  `DISCORD_PRODUCTION_CHANNEL`, once (`morning`).
+- **The Gateway** (`DiscordGateway`): only for what it alone says, messages in the forum's threads (and new posts).
+  One pod holds it, by a session advisory lock on a connection of its own, as `Changes` listens; the other takes over
+  once that's gone. It heartbeats, resumes and reconnects by itself; a token or intent Discord won't take (4004,
+  4014) stops it until it's fixed. Intents: Guilds, Guild Messages and Message Content (privileged, on in the Developer
+  Portal). `metaos.discord.gateway=false` keeps a MetaOS off it.
+- **The team's role** (`DiscordRoles`, `DISCORD_TEAM_ROLE`): every ten minutes, as one pod, staff in Keycloak
+  (`metaos-user`) with a linked Discord account get it, the rest lose it; never everyone at once. Needs Manage Roles,
+  Iva's role above it, and the Server Members intent.
+- `DiscordApi` keeps Discord's rate limits by route (its `X-RateLimit-*` headers, the global one too), waits out a 429
+  of up to 5 s, retries 5xx, and never logs an interaction's token. Without `DISCORD_BOT_TOKEN` Iva is off; without
+  `DISCORD_PUBLIC_KEY` its interactions; without `METAOS_DISCORD_CLIENT_SECRET` it knows nobody; each channel's part
+  without its ID (`metaos-config`). Development has an app of its own (Iva (dev)) in a test server, never production's,
+  as two MetaOSes on one bot would both hold its Gateway. DEPLOY.md, Discord, has the setup.
+- `DiscordTest` runs interactions signed by a key of its own, the forum, the feed and the Gateway's messages against a
+  stand-in Discord, as people Keycloak knows (a `DiscordUsers` of its own); `DiscordSignatureTest` the signatures,
+  routes, escaping and limits.
+
 ### Feature flags (Unleash)
 
 A change to MetaOS can ship turned off, behind a feature flag, and be turned on once it's ready, for everyone, the team,
@@ -1465,7 +1531,7 @@ as `metaos-deployer`, which may change only MetaOS's objects there (`just elysiu
   doesn't bypass, so it waits for an approval, an admin's own pull request's too.
 
 - The pages are the front-end's own Deployment, `metaos-web`, also two pods: the tunnel sends MetaOS's paths
-  (`/graphql`, `/events`, `/mcp`, `/.well-known`, `/koofr`, `/dropbox`, the probes) to MetaOS and everything else to
+  (`/graphql`, `/events`, `/mcp`, `/.well-known`, `/koofr`, `/dropbox`, `/discord`, the probes) to MetaOS and everything else to
   it (`metaos_paths` in `infra/elysium/tunnel/tunnel.tf`); its server asks MetaOS's GraphQL inside the cluster (`http://metaos`). Cloudflare caches the pages anyone may
   see as their `Cache-Control` says, which a Cache Rule has to allow, as it doesn't cache HTML by default (`metaos:
   pages`, `infra/cloudflare/caching.tf`, which keeps MetaOS's own paths out); the team's pages say `no-store`.

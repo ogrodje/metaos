@@ -43,6 +43,13 @@ class CommentsGraphQL(
         return of.mapNotNull { comment -> tools[comment.id]?.let { comment to it } }.toMap()
     }
 
+    // The client it was written through, e.g. discord for Iva's (DiscordThreads); null on MetaOS's pages
+    @BatchMapping(typeName = "Comment", field = "client")
+    fun clients(of: List<Comment>): Map<Comment, String> {
+        val clients = auditLog.creatingClients("comments", of.mapNotNull { it.id })
+        return of.mapNotNull { comment -> clients[comment.id]?.let { comment to it } }.toMap()
+    }
+
     @SchemaMapping(typeName = "Comment")
     fun mine(comment: Comment): Boolean = comment.authorId == currentJwt()?.subject
 

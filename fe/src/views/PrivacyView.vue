@@ -31,7 +31,7 @@ onMounted(() => {
       <header>
         <h1 id="policy">Politika zasebnosti</h1>
         <p class="meta">
-          Velja od 2. decembra 2026.
+          Velja od 8. decembra 2026.
           <RouterLink class="link" :to="switchLocalePath('en')" hreflang="en" lang="en" @click="rememberLocale('en')">
             In English
           </RouterLink>
@@ -120,12 +120,35 @@ onMounted(() => {
         prek Google API-jev, skladna z zahtevami Limited Use.
       </p>
 
+      <h2>Discord</h2>
+      <p>
+        V Ogrodjevem strežniku na Discordu delujeta naša bota: Iva, ki je MetaOS, in Elysium, ki ekipi pomaga pri
+        razvoju. Iva vas prepozna po Discord računu, s katerim se prijavljate, in ukaze izvede kot vi, z dostopom, ki
+        ga imate v MetaOS; kdor ni član ekipe, dobi le, kar je javno, na primer dogodke. Elysium sprejema naloge le od
+        članov ekipe, ki jih pozna po identifikatorju njihovega Discord računa.
+      </p>
+      <p>
+        <strong>Kaj obdelujemo.</strong> Ukaze, ki jih uporabite, in kar vpišete vanje; sporočila članov ekipe v
+        nitih epizod v forumu ekipe, ki jih Iva shrani kot njihove komentarje v MetaOS (in komentarje iz MetaOS objavi
+        v nitih); ter sporočila v forumu nalog za Elysium. Članom ekipe Iva v strežniku dodeli vlogo ekipe.
+      </p>
+      <p>
+        <strong>Zakaj.</strong> Da ekipa dela z MetaOS tudi v Discordu. Vprašanja Ivi (ukaz /ask) in naloge za
+        Elysium obdela jezikovni model, ki ga ponuja OpenRouter oziroma ponudnik modela; vprašanju Iva doda podatke iz
+        MetaOS, do katerih imate dostop.
+      </p>
+      <p>
+        <strong>Kje.</strong> Sporočila in niti hrani Discord, kot vsa sporočila v strežniku; komentarji, ki jih Iva
+        shrani v MetaOS, so kot vsi drugi komentarji, z zabeleženim, da so bili napisani na Discordu.
+      </p>
+
       <h2>Komu posredujemo podatke</h2>
       <p>
         Osebnih podatkov ne prodajamo in jih ne uporabljamo za oglaševanje. MetaOS in strežnik za prijavo tečeta na
         strežnikih, ki jih upravlja Ogrodje. Pri prijavi sodelujeta Google oziroma Discord, ki ju izberete sami;
         e-pošto Ogrodja in naše datoteke hrani Google, zahteve na stran gredo prek Cloudflara, podatke o delovanju
-        strani pa hrani Sentry v ZDA.
+        strani pa hrani Sentry v ZDA. Kar napišete v Ogrodjevem strežniku na Discordu, hrani Discord, vprašanja Ivi (prek
+        OpenRouterja) in naloge za Elysium pa obdela ponudnik jezikovnega modela.
       </p>
 
       <h2>Hramba in vaše pravice</h2>
@@ -148,7 +171,7 @@ onMounted(() => {
       <header>
         <h1 id="policy">Privacy policy</h1>
         <p class="meta">
-          Effective 2 December 2026.
+          Effective 8 December 2026.
           <RouterLink class="link" :to="switchLocalePath('sl')" hreflang="sl" lang="sl" @click="rememberLocale('sl')">
             V slovenščini
           </RouterLink>
@@ -236,12 +259,36 @@ onMounted(() => {
         adheres to the Limited Use requirements for them too.
       </p>
 
+      <h2>Discord</h2>
+      <p>
+        Our two bots work in Ogrodje’s Discord server: Iva, which is MetaOS, and Elysium, which helps the team develop
+        it. Iva knows you by the Discord account you sign in with, and carries out your commands as you, with the
+        access you have in MetaOS; anyone not on the team gets only what’s public, such as the events. Elysium takes
+        tasks only from the team’s members, whom it knows by their Discord account’s ID.
+      </p>
+      <p>
+        <strong>What we process.</strong> The commands you use and what you type into them; the team’s messages in the
+        episodes’ threads in the team’s forum, which Iva saves as their comments in MetaOS (and posts MetaOS’s comments
+        in the threads); and the messages in Elysium’s tasks forum. Iva gives the team’s members the team’s role in the
+        server.
+      </p>
+      <p>
+        <strong>Why.</strong> So that the team can work with MetaOS in Discord too. Questions to Iva (the /ask command)
+        and tasks for Elysium are processed by a language model, through OpenRouter or the model’s provider; Iva adds
+        to a question the data in MetaOS you have access to.
+      </p>
+      <p>
+        <strong>Where.</strong> Discord stores the messages and threads, as it does every message in the server; the
+        comments Iva saves in MetaOS are like any other comment, recorded as written in Discord.
+      </p>
+
       <h2>Who we share data with</h2>
       <p>
         We don’t sell personal data or use it for advertising. MetaOS and the sign-in server run on servers managed by
         Ogrodje. Google or Discord, whichever you choose, take part in signing in; Google stores Ogrodje’s email and our
         files, requests to the site go through Cloudflare, and Sentry stores the data on how the site works, in the
-        United States.
+        United States. What you write in Ogrodje’s Discord server Discord stores, and a language model’s provider
+        processes questions to Iva (through OpenRouter) and tasks for Elysium.
       </p>
 
       <h2>Retention and your rights</h2>

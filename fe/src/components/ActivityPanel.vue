@@ -7,7 +7,8 @@ import CommentCard from '@/components/CommentCard.vue'
 import CommentEditor from '@/components/CommentEditor.vue'
 import PersonAvatar from '@/components/PersonAvatar.vue'
 import {
-  type Comment, commentAnchor, commentOn, fullDateTime, linkedComment, nothingWritten, toolLabel, withWritten, type Written,
+  channelOf, type Comment, commentAnchor, commentOn, fullDateTime, linkedComment, nothingWritten, toolLabel, withWritten,
+  type Written,
 } from '@/comments'
 import type { Change } from '@/episodes'
 import { errorMessage, graphql } from '@/graphql'
@@ -186,7 +187,7 @@ function onDeleted(id: string) {
             <p class="who">
               <b>{{ entry.comment.author.name }}</b>
               <time class="when" :datetime="entry.at" :title="fullWhen(entry.at)">{{ when(entry.at) }}</time>
-              <span v-if="entry.comment.tool" class="when" :title="toolLabel(entry.comment) ?? undefined"> · MCP</span>
+              <span v-if="entry.comment.tool" class="when" :title="toolLabel(entry.comment) ?? undefined"> · {{ channelOf(entry.comment.client) }}</span>
               <span v-if="fresh.has(entry.key)" class="new">{{ t('activity.new') }}</span>
             </p>
             <button type="button" class="said" :aria-expanded="false" @click="toggle(entry.key)">

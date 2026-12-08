@@ -100,3 +100,9 @@ output "agents_client_secret" {
   value     = module.realm.agents_client_secret
   sensitive = true
 }
+
+# For Iva in development: `terraform -chdir=infra/keycloak/dev output -raw discord_client_secret`
+output "discord_client_secret" {
+  value     = module.realm.discord_client_secret
+  sensitive = true
+}

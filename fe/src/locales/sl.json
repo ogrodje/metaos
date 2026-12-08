@@ -244,6 +244,7 @@
     "submit": "Komentiraj",
     "tooMany": "{count} znak preveč | {count} znaka preveč | {count} znaki preveč | {count} znakov preveč",
     "via": "Napisano prek MCP z orodjem {tool}",
+    "viaDiscord": "Napisano v Discordu prek Ive, bota MetaOS, z orodjem {tool}",
     "write": "Napišite komentar …",
     "writeTab": "Piši"
   },

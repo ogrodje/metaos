@@ -4,7 +4,7 @@
 locals {
   # MetaOS's own paths, which the Ingress sends to it rather than to the pages (k8s/base): never cached, whatever
   # they'd say, so that an answer for one signed-in user can't reach another
-  metaos_paths = ["/graphql", "/events", "/mcp", "/.well-known", "/koofr", "/dropbox"]
+  metaos_paths = ["/graphql", "/events", "/mcp", "/.well-known", "/koofr", "/dropbox", "/discord"]
 }
 
 resource "cloudflare_ruleset" "cache" {

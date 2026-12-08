@@ -5,7 +5,9 @@ import { RouterLink, useRoute } from 'vue-router'
 import CommentEditor from '@/components/CommentEditor.vue'
 import MarkdownText from '@/components/MarkdownText.vue'
 import PersonAvatar from '@/components/PersonAvatar.vue'
-import { type Comment, commentAnchor, commentText, DELETE_COMMENT, EDIT_COMMENT, fullDateTime, toolLabel } from '@/comments'
+import {
+  type Comment, commentAnchor, commentText, DELETE_COMMENT, DISCORD_CLIENT, EDIT_COMMENT, fullDateTime, toolLabel,
+} from '@/comments'
 import { formatDate } from '@/episodes'
 import { errorMessage, graphql } from '@/graphql'
 import { personPath } from '@/people'
@@ -122,7 +124,7 @@ async function remove() {
           <RouterLink v-if="comment.author.person" class="author" :to="path(personPath(comment.author.person))">{{ comment.author.name }}</RouterLink>
           <b v-else class="author">{{ comment.author.name }}</b>
           <RouterLink class="permalink" :to="{ hash: `#${anchor}` }" :aria-current="linked ? 'location' : undefined"><I18nT keypath="comments.commented" scope="global"><template #date><time :datetime="comment.createdAt" :title="fullDateTime(comment.createdAt, dateLocale)">{{ formatDate(comment.createdAt, dateLocale) }}</time></template></I18nT></RouterLink>
-          <span v-if="via" class="via" :title="t('comments.via', { tool: comment.tool })">{{ via }}</span>
+          <span v-if="via" class="via" :title="t(comment.client === DISCORD_CLIENT ? 'comments.viaDiscord' : 'comments.via', { tool: comment.tool })">{{ via }}</span>
           <time v-if="comment.editedAt" class="edited" :datetime="comment.editedAt"
                 :title="t('comments.editedAt', { when: fullDateTime(comment.editedAt, dateLocale) })">{{ t('comments.edited') }}</time>
           <span v-if="(comment.mine || foldable) && !confirming" class="actions">
