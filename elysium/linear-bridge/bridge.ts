@@ -1,5 +1,5 @@
-// Elysium's bridge from Linear and GitHub to Agent Canvas (infra/elysium/README.md, "The bridge"), what Cyrus is on
-// nuc8. Two ways in:
+// Elysium's bridge from Linear, GitHub and Discord to Agent Canvas (infra/elysium/README.md, "The bridge"), what Cyrus
+// is on nuc8. Two ways in, and Discord's (the sixth, below):
 //
 // - Linear: someone delegates an issue to Elysium or mentions it, and Linear sends an agent session event. The bridge
 //   starts a conversation for it in that person's own Canvas, and reports back to the session: a thought at once, each
@@ -21,13 +21,19 @@
 // issue changes through the same webhook as its agent sessions, and GitHub's deploys (workflow_run) through the org's.
 // Elysium looks into each new one in the team's Canvas, and says what it found on the Linear issue.
 //
+// And a sixth: Discord (discord.ts), over its Gateway alone, so with no address of its own. `/elysium task` or a new post
+// in the tasks forum starts a conversation in the asker's Canvas, by their Discord ID; its thread gets one status
+// message, edited as the agent works, with Stop, then the agent's last message; a reply in the thread goes to the same
+// conversation. `/elysium status` and `/elysium previews` say what's running, and the deploys, new Sentry issues and
+// Elysium's looks into them are posted to a channel of their own.
+//
 // Only for the people in FACTORY_USERS, each in their own Canvas, with its agent profile (its LLM, MCP servers and
 // secrets, so their accounts): someone else's request runs nowhere, and never in the team's. A session on an issue
 // Elysium worked on before is a fork of that conversation, so it goes on with what it learned. The bridge keeps no state
-// of its own: a conversation's ID is its Linear session's, and its tags say which issue and pull request it's on, so a restart
-// picks up the running ones again from Canvas (resumeRunning). This file and sentry-issues.ts, Node's own modules only,
-// run as TypeScript by Node itself, so they need no build: Terraform puts them into a ConfigMap
-// (infra/elysium/factory/linear-bridge.tf).
+// of its own: a conversation's ID is its Linear session's, and its tags say which issue, pull request and Discord thread
+// it's on, so a restart picks up the running ones again from Canvas (resumeRunning). This file, sentry-issues.ts and
+// discord.ts, Node's own modules only, run as TypeScript by Node itself, so they need no build: Terraform puts them into
+// a ConfigMap (infra/elysium/factory/linear-bridge.tf).
 
 import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { createServer } from "node:http";
@@ -42,6 +48,26 @@ import {
   verifySentry,
 } from "./sentry-issues.ts";
 import type { LinearIssue, SentryIssue, SentryIssueEvent, SentryIssuesConfig } from "./sentry-issues.ts";
+import {
+  actionRow,
+  button,
+  ButtonStyle,
+  Callback,
+  codeSpan,
+  container,
+  CONTENT_LIMIT,
+  Discord,
+  EPHEMERAL,
+  Gateway,
+  Intents,
+  InteractionType,
+  IS_COMPONENTS_V2,
+  linkButton,
+  separator,
+  splitText,
+  text,
+} from "./discord.ts";
+import type { Component, DiscordApi, MessageBody } from "./discord.ts";
 
 // --- Configuration ---------------------------------------------------------------------------------------------------
 
@@ -53,9 +79,10 @@ export interface CanvasTarget {
   key: string;
   /** Canvas as its people open it, for links to its conversations, e.g. https://agent-oto.ogrodje.dev/canvas */
   publicUrl: string;
-  /** Whose Canvas it is, by Linear email and GitHub login: their requests run here. The team's has none */
+  /** Whose Canvas it is, by Linear email, GitHub login and Discord user ID: their requests run here. The team's has none */
   emails: string[];
   github: string[];
+  discord: string[];
 }
 
 export interface Config {
@@ -77,6 +104,8 @@ export interface Config {
   previews?: { url: string; token: string };
   /** Sentry's issues as Linear's, and back (sentry-issues.ts); the /sentry/webhook route is off without it */
   sentryIssues?: SentryIssuesConfig;
+  /** Elysium's Discord bot; off without its token */
+  discord?: DiscordConfig;
   /** Hard cost ceiling of one conversation, in USD */
   maxBudgetPerRun: number;
   /** Hard cost ceiling of Elysium's look into a new Sentry issue, in USD */
@@ -89,6 +118,20 @@ export interface SentryConfig {
   mcpUrl: string;
   /** A personal token of Sentry's, e.g. sntryu_... */
   token: string;
+}
+
+export interface DiscordConfig {
+  token: string;
+  /** The guild (server) its commands are in, and whose messages it reads */
+  guildId: string;
+  /** The forum whose posts are tasks, where `/elysium task` makes its posts; without it, only replies and status */
+  tasksChannelId?: string;
+  /** Where deploys, new Sentry issues and Elysium's looks into them are posted; nothing is, without it */
+  notifyChannelId?: string;
+  /** The Linear team whose identifiers (e.g. OG-123) a task may name, to go on from earlier work on the issue */
+  linearTeam: string;
+  /** The deploy whose runs are posted: this workflow, on this branch of this repository */
+  deploy: { repo: string; workflow: string; branch: string };
 }
 
 export interface MetaOSConfig {
@@ -114,13 +157,14 @@ export function configFromEnv(env: NodeJS.ProcessEnv): Config {
     githubWebhookSecret: env.GITHUB_WEBHOOK_SECRET || undefined,
     githubToken: env.GITHUB_TOKEN || undefined,
     githubLogin: env.GITHUB_LOGIN ?? "elysium-og",
-    // [{name, url, key, publicUrl, emails, github}], from Terraform (infra/elysium/factory/linear-bridge.tf)
+    // [{name, url, key, publicUrl, emails, github, discord}], from Terraform (infra/elysium/factory/linear-bridge.tf)
     canvases: (JSON.parse(need("CANVASES")) as CanvasTarget[]).map((c) => ({
       ...c,
       url: c.url.replace(/\/$/, ""),
       publicUrl: c.publicUrl.replace(/\/$/, ""),
       emails: c.emails.map((e) => e.toLowerCase()),
       github: (c.github ?? []).map((l) => l.toLowerCase()),
+      discord: (c.discord ?? []).filter((id) => id),
     })),
     metaos:
       env.METAOS_MCP_URL && env.METAOS_TOKEN_URL && env.METAOS_CLIENT_ID && env.METAOS_CLIENT_SECRET
@@ -134,6 +178,20 @@ export function configFromEnv(env: NodeJS.ProcessEnv): Config {
     sentry: env.SENTRY_MCP_URL && env.SENTRY_MCP_TOKEN ? { mcpUrl: env.SENTRY_MCP_URL, token: env.SENTRY_MCP_TOKEN } : undefined,
     previews: env.PREVIEWS_URL && env.PREVIEWS_TOKEN ? { url: env.PREVIEWS_URL, token: env.PREVIEWS_TOKEN } : undefined,
     sentryIssues: sentryIssuesConfigFromEnv(env),
+    discord: env.DISCORD_BOT_TOKEN
+      ? {
+          token: env.DISCORD_BOT_TOKEN,
+          guildId: need("DISCORD_GUILD_ID"),
+          tasksChannelId: env.DISCORD_TASKS_CHANNEL_ID || undefined,
+          notifyChannelId: env.DISCORD_NOTIFY_CHANNEL_ID || undefined,
+          linearTeam: env.LINEAR_TEAM ?? "OG",
+          deploy: {
+            repo: env.DEPLOY_REPO ?? "ogrodje/metaos",
+            workflow: env.DEPLOY_WORKFLOW ?? "Build and Deploy",
+            branch: env.DEPLOY_BRANCH ?? "master",
+          },
+        }
+      : undefined,
     maxBudgetPerRun: Number(env.MAX_BUDGET_PER_RUN ?? 10),
     maxBudgetPerAnalysis: Number(env.MAX_BUDGET_PER_ANALYSIS ?? 3),
     pollMs: Number(env.POLL_MS ?? 3000),
@@ -587,6 +645,7 @@ export interface CanvasEvent {
 export interface Conversation {
   id: string;
   execution_status: string;
+  title?: string | null;
   tags?: Record<string, string>;
 }
 
@@ -689,8 +748,22 @@ export class Canvas {
 
   /** The conversations tagged `key` = `value`, the newest first (Canvas' own order, by when they were made). */
   async taggedAll(key: string, value: string): Promise<Conversation[]> {
-    const body = await this.#ok<{ items: Conversation[] }>("GET", "/conversations/search?limit=100");
-    return body.items.filter((c) => c.tags?.[key] === value);
+    return (await this.#recent()).filter((c) => c.tags?.[key] === value);
+  }
+
+  /** The conversations that have a tag `key`, whatever its value, the newest first. */
+  async withTag(key: string): Promise<Conversation[]> {
+    return (await this.#recent()).filter((c) => c.tags?.[key]);
+  }
+
+  /** The conversations running now, the newest first. */
+  async running(): Promise<Conversation[]> {
+    return (await this.#recent()).filter((c) => c.execution_status === "running");
+  }
+
+  /** The newest hundred conversations, as Canvas' search has them. */
+  async #recent(): Promise<Conversation[]> {
+    return (await this.#ok<{ items: Conversation[] }>("GET", "/conversations/search?limit=100")).items;
   }
 
   /**
@@ -731,9 +804,8 @@ export class Canvas {
    * the search's status filter doesn't narrow it down: a finished one would have its answer posted again.
    */
   async runningFromBridge(): Promise<Conversation[]> {
-    const body = await this.#ok<{ items: Conversation[] }>("GET", "/conversations/search?limit=100");
-    return body.items.filter(
-      (c) => c.execution_status === "running" && (c.tags?.linearsession || c.tags?.githubpr || c.tags?.sentrytriage),
+    return (await this.running()).filter(
+      (c) => c.tags?.linearsession || c.tags?.githubpr || c.tags?.sentrytriage || c.tags?.discordthread,
     );
   }
 }
@@ -874,13 +946,298 @@ export function githubFollowUp(request: GitHubRequest, pr: PullRequest): string 
   ].join("\n");
 }
 
-// --- The bridge ------------------------------------------------------------------------------------------------------
+// --- Discord ---------------------------------------------------------------------------------------------------------
 
-/** Whom a conversation's steps and outcome go to: a Linear session, a pull request, or both. */
+/** Whom a conversation's steps and outcome go to: a Linear session, a pull request, a Discord thread, or several. */
 export interface Reporter {
   action?(content: ActivityContent): Promise<void>;
   final(content: ActivityContent): Promise<void>;
 }
+
+/** Elysium's command, in the guild only: a task, what's running, the previews, and stopping a conversation */
+export const DISCORD_COMMANDS = [
+  {
+    name: "elysium",
+    description: "Ask Elysium, Ogrodje's software agent",
+    type: 1,
+    contexts: [0],
+    integration_types: [0],
+    options: [
+      {
+        type: 1,
+        name: "task",
+        description: "Give Elysium a task: a post in the tasks forum, worked on in your Canvas",
+        options: [
+          { type: 3, name: "prompt", description: "What to do", required: true, max_length: 6000 },
+          { type: 3, name: "title", description: "The post's title (else the prompt's start)", required: false, max_length: 100 },
+        ],
+      },
+      { type: 1, name: "status", description: "What's running in your Canvas" },
+      { type: 1, name: "previews", description: "The previews' slots, and whose they are" },
+      {
+        type: 1,
+        name: "stop",
+        description: "Stop a conversation",
+        options: [{ type: 3, name: "conversation", description: "Its ID, as its Canvas address ends", required: true }],
+      },
+    ],
+  },
+];
+
+/** The parts of a Discord user the bridge reads */
+export interface DiscordUser {
+  id: string;
+  username: string;
+  global_name?: string | null;
+  bot?: boolean;
+}
+
+/** The parts of a Discord message the bridge reads (MESSAGE_CREATE) */
+export interface DiscordMessageEvent {
+  id: string;
+  channel_id: string;
+  guild_id?: string;
+  author?: DiscordUser;
+  member?: { nick?: string | null };
+  content?: string;
+  webhook_id?: string;
+  attachments?: { url: string; filename: string }[];
+}
+
+/** The parts of a Discord interaction the bridge reads (INTERACTION_CREATE) */
+export interface DiscordInteraction {
+  id: string;
+  token: string;
+  type: number;
+  application_id: string;
+  guild_id?: string;
+  channel_id?: string;
+  member?: { user: DiscordUser; nick?: string | null };
+  user?: DiscordUser;
+  data?: {
+    name?: string;
+    custom_id?: string;
+    options?: { name: string; type: number; value?: string; options?: { name: string; value?: string }[] }[];
+  };
+}
+
+/** What a person is called on Discord: their nickname in the guild, their display name, or their username */
+function discordName(user: DiscordUser, nick?: string | null): string {
+  return nick || user.global_name || user.username;
+}
+
+/** A message's words, and its attachments' addresses, as the agent is told them */
+export function messageText(message: DiscordMessageEvent): string {
+  const files = (message.attachments ?? []).map((a) => `- ${a.filename}: ${a.url}`);
+  return [message.content?.trim() ?? "", files.length ? `Attachments:\n${files.join("\n")}` : ""].filter(Boolean).join("\n\n");
+}
+
+/** A Linear issue of the team's a task names (e.g. OG-123), as it's written there */
+export function linearIssueIn(words: string, team: string): string | null {
+  const key = team.replace(/[^A-Za-z0-9]/g, "");
+  return words.match(new RegExp(`\\b(${key}-\\d+)\\b`, "i"))?.[1].toUpperCase() ?? null;
+}
+
+/** The first message of a conversation asked for on Discord; `continued`, of a fork of earlier work on the issue. */
+export function discordPrompt(task: { prompt: string; title: string; asker: string; issue?: string | null }, continued = false): string {
+  const { issue } = task;
+  return [
+    continued && issue
+      ? `This goes on from your earlier work on ${issue}, above: what you read, found and did there still holds, but ` +
+        "check what's changed since (the issue's comments, its pull requests, master). What that task asked of you, " +
+        "e.g. to change nothing, no longer holds: this one is what's asked below."
+      : "",
+    `You are Elysium, Ogrodje's software agent. ${task.asker} asked you for this on Discord, in the thread ` +
+      `"${task.title}". Your steps and your last message are posted to the thread for you, so don't post to Discord ` +
+      "yourself.",
+    "",
+    quoted(task.prompt),
+    "",
+    "How to work:",
+    issue ? `- It's about Linear issue ${issue}: the Linear tools have its context, and its comments earlier work on it.` : "",
+    "- The code is in GitHub's `ogrodje` organization: `gh repo clone ogrodje/<repo>`, in this conversation's working " +
+      "directory. GITHUB_TOKEN and your git identity are set.",
+    `- A change to code: on a branch of your own${issue ? ` (e.g. \`elysium/${issue.toLowerCase()}-…\`)` : ""}, pushed, ` +
+      `and a pull request${issue ? ` whose title starts with ${issue}, so Linear links it` : ""}.`,
+    "- A question that needs no change (e.g. about MetaOS' data, through its tools) needs no branch: answer it.",
+    "- Merge only when you are asked to.",
+    "- End with a short message for the thread: what you did, the pull request's link, and what a person still has to decide.",
+  ]
+    .filter((line) => line !== "")
+    .join("\n");
+}
+
+/** A preview's address the agent's words name, e.g. https://preview-1.ogrodje.dev */
+export function previewIn(words: string | null): string | null {
+  return words?.match(/https:\/\/preview-\d+\.ogrodje\.dev\b/)?.[0] ?? null;
+}
+
+type DiscordState = "working" | "done" | "stopped" | "failed";
+
+const STATE_LINE: Record<DiscordState, string> = {
+  working: "⏳ **Working on it**",
+  done: "✅ **Done**",
+  stopped: "⏹️ **Stopped**",
+  failed: "⚠️ **Didn't finish**",
+};
+
+/** The status message of a conversation in its thread: how it's doing, its last steps, Stop and its Canvas */
+export function statusMessage(state: DiscordState, steps: number, actions: ActivityContent[], conversation: string, link: string): MessageBody {
+  const lines = actions.flatMap((a) => (a.type === "action" ? [`${codeSpan(a.action, 40)} ${codeSpan(a.parameter, 140)}`] : []));
+  const head = `${STATE_LINE[state]} · ${steps} step${steps === 1 ? "" : "s"}`;
+  const buttons: Component[] = [
+    ...(state === "working" ? [button("Stop", `elysium:stop:${conversation}`, ButtonStyle.DANGER)] : []),
+    linkButton("Open in Canvas", link),
+  ];
+  return {
+    flags: IS_COMPONENTS_V2,
+    allowed_mentions: { parse: [] },
+    components: [container([text(head), ...(lines.length ? [separator(), text(lines.join("\n"))] : [])]), actionRow(buttons)],
+  };
+}
+
+/**
+ * The outcome in a thread: the agent's last message, or why it didn't finish, mentioning whoever asked, in as many
+ * messages as Discord's limit makes it; the last with buttons to the pull request and the preview it names, and to the
+ * conversation.
+ */
+export function answerMessages(content: ActivityContent, mentions: string[], link: string): MessageBody[] {
+  const body = "body" in content ? content.body : "Done.";
+  const words = content.type === "error" ? `Elysium couldn't finish this. ${body}` : body;
+  const lead = mentions.map((id) => `<@${id}>`).join(" ");
+  const parts = splitText(lead ? `${lead} ${words}` : words, CONTENT_LIMIT);
+  const pr = pullRequestIn(body);
+  const preview = previewIn(body);
+  const links = [
+    ...(pr ? [linkButton(`Pull request ${pr}`, `https://github.com/${pr.replace("#", "/pull/")}`)] : []),
+    ...(preview ? [linkButton(`Preview ${preview.match(/preview-(\d+)/)?.[1] ?? ""}`.trim(), preview)] : []),
+    linkButton("Open in Canvas", link),
+  ];
+  return parts.map((part, i) => ({
+    content: part,
+    allowed_mentions: i === 0 ? { parse: [], users: mentions } : { parse: [] },
+    ...(i === parts.length - 1 ? { components: [actionRow(links)] } : {}),
+  }));
+}
+
+/**
+ * A conversation's steps and outcome in a Discord thread: one status message, made at once and edited as the agent
+ * works, at most every `intervalMs` (the steps in between come together), its last edit once it's done; then the
+ * outcome as messages of their own, which mention whoever asked, so they're told.
+ */
+export class DiscordReporter implements Reporter {
+  readonly thread: string;
+  readonly conversation: string;
+  #discord: DiscordApi;
+  #link: string;
+  #mentions: Set<string>;
+  #intervalMs: number;
+  #status: string | null = null;
+  #steps = 0;
+  #actions: ActivityContent[] = [];
+  #timer: ReturnType<typeof setTimeout> | null = null;
+  #lastEdit = 0;
+  #queue: Promise<void> = Promise.resolve();
+  #done = false;
+
+  constructor(discord: DiscordApi, thread: string, conversation: string, link: string, asker: string | undefined, intervalMs = 3000) {
+    this.#discord = discord;
+    this.thread = thread;
+    this.conversation = conversation;
+    this.#link = link;
+    this.#mentions = new Set(asker ? [asker] : []);
+    this.#intervalMs = intervalMs;
+  }
+
+  /** Someone else to tell when it's done, e.g. who replied in the thread meanwhile */
+  also(user: string): void {
+    this.#mentions.add(user);
+  }
+
+  /** The status message, at once, so the thread shows it's started */
+  begin(): Promise<void> {
+    return this.#show("working");
+  }
+
+  async action(content: ActivityContent): Promise<void> {
+    if (content.type !== "action" || this.#done) return;
+    this.#steps += 1;
+    this.#actions = [...this.#actions, content].slice(-5);
+    if (this.#timer) return;
+    const wait = Math.max(0, this.#lastEdit + this.#intervalMs - Date.now());
+    this.#timer = setTimeout(() => {
+      this.#timer = null;
+      if (!this.#done) void this.#show("working");
+    }, wait);
+  }
+
+  async final(content: ActivityContent): Promise<void> {
+    this.#done = true;
+    if (this.#timer) clearTimeout(this.#timer);
+    this.#timer = null;
+    const state: DiscordState =
+      content.type === "error" ? "failed" : "body" in content && content.body === "Stopped, as asked." ? "stopped" : "done";
+    await this.#show(state);
+    for (const message of answerMessages(content, [...this.#mentions], this.#link)) {
+      await this.#discord.createMessage(this.thread, message);
+    }
+  }
+
+  /** The status message as it is now, made or edited, one change at a time */
+  #show(state: DiscordState): Promise<void> {
+    const run = this.#queue.then(async () => {
+      const message = statusMessage(state, this.#steps, this.#actions, this.conversation, this.#link);
+      this.#lastEdit = Date.now();
+      try {
+        if (this.#status) await this.#discord.editMessage(this.thread, this.#status, message);
+        else this.#status = (await this.#discord.createMessage(this.thread, message)).id;
+      } catch (error) {
+        log("discord status", { thread: this.thread, error: String(error) });
+      }
+    });
+    this.#queue = run;
+    return run;
+  }
+}
+
+/** A run of MetaOS' deploy workflow that ended, from GitHub's `workflow_run`: what Discord is told of it */
+export interface DeployRun {
+  conclusion: string;
+  url: string;
+  title: string;
+  sha: string;
+}
+
+export function deployRunOf(event: string, payload: Record<string, any>, deploy: DiscordConfig["deploy"]): DeployRun | null {
+  if (event !== "workflow_run" || payload.action !== "completed") return null;
+  const run = payload.workflow_run;
+  if (payload.repository?.full_name !== deploy.repo || run?.name !== deploy.workflow || run.head_branch !== deploy.branch) return null;
+  return {
+    conclusion: String(run.conclusion ?? "unknown"),
+    url: String(run.html_url ?? ""),
+    title: String(run.head_commit?.message ?? run.display_title ?? "").split("\n")[0],
+    sha: String(run.head_sha ?? ""),
+  };
+}
+
+/** A short notice in the notifications channel: its words, and buttons to where it's about. Nobody is mentioned */
+export function notice(words: string, links: { label: string; url: string }[], accent?: number): MessageBody {
+  return {
+    flags: IS_COMPONENTS_V2,
+    allowed_mentions: { parse: [] },
+    components: [
+      container([text(words.length <= 3900 ? words : `${words.slice(0, 3899)}…`)], accent),
+      ...(links.length ? [actionRow(links.slice(0, 5).map((l) => linkButton(l.label, l.url)))] : []),
+    ],
+  };
+}
+
+/** Text Discord shows as it's written: Markdown's characters escaped, and no mentions */
+function plain(words: string): string {
+  return words.replace(/[\\`*_~|>#[\]<@]/g, (c) => `\\${c}`);
+}
+
+// --- The bridge ------------------------------------------------------------------------------------------------------
 
 interface Relay {
   stopped: boolean;
@@ -893,6 +1250,10 @@ export class Bridge {
   #canvases: Canvas[];
   #github: GitHub | null;
   #sentryIssues: SentryIssues | null;
+  #discord: DiscordApi | null;
+  #gateway: { start(): void; stop(): void } | null = null;
+  /** Discord threads with a conversation: the thread's ID → its Canvas' name and the conversation */
+  #threads = new Map<string, { canvas: string; conversation: string }>();
   #relays = new Map<string, Relay>();
   #seen: string[] = [];
 
@@ -902,11 +1263,13 @@ export class Bridge {
     canvases = config.canvases.map((target) => new Canvas(target, config.maxBudgetPerRun)),
     github: GitHub | null = config.githubToken ? new GitHub(config.githubToken) : null,
     sentryIssues?: SentryIssues | null,
+    discord: DiscordApi | null = config.discord ? new Discord(config.discord.token) : null,
   ) {
     this.#config = config;
     this.#linear = linear;
     this.#canvases = canvases;
     this.#github = github;
+    this.#discord = config.discord ? discord : null;
     const sync = config.sentryIssues;
     this.#sentryIssues =
       sentryIssues !== undefined
@@ -916,6 +1279,9 @@ export class Bridge {
               this.analyse(l, s, url),
             )
           : null;
+    if (this.#sentryIssues && this.#discord && config.discord?.notifyChannelId) {
+      this.#sentryIssues.onTaken = (l, s, url) => this.#noticeSentry(l, s, url);
+    }
   }
 
   get sentryIssues(): SentryIssues | null {
@@ -938,6 +1304,11 @@ export class Bridge {
 
   #canvasOfGitHub(login: string): Canvas | null {
     return this.#canvases.find((c) => c.target.github.includes(login.toLowerCase())) ?? null;
+  }
+
+  /** The Canvas of someone on Discord, by their user ID: theirs, or without personal Canvases the team's */
+  #canvasOfDiscord(user: string): Canvas | null {
+    return this.#canvases.find((c) => (c.target.discord ?? []).includes(user)) ?? null;
   }
 
   #linearReporter(session: string): Reporter {
@@ -975,6 +1346,67 @@ export class Bridge {
         await github?.comment(repo, number, `${lead}\n\n<sub>Elysium, for @${author}: [the conversation](${link})</sub>`);
       },
     };
+  }
+
+  /** A conversation's steps and outcome in its Discord thread; null without Discord */
+  #discordReporter(canvas: Canvas, conversation: string, thread: string, asker: string | undefined): DiscordReporter | null {
+    if (!this.#discord) return null;
+    return new DiscordReporter(this.#discord, thread, conversation, `${canvas.target.publicUrl}/conversations/${conversation}`, asker);
+  }
+
+  /** Elysium's look into a Sentry issue, in short, in the notifications channel */
+  #noticeReporter(canvas: Canvas, conversation: string, linear: LinearIssue, sentry: SentryIssue): Reporter {
+    return {
+      final: async (content) => {
+        const body = "body" in content ? content.body : "Done.";
+        const lead =
+          content.type === "error"
+            ? `Elysium couldn't look into **${plain(sentry.shortId)}** (${plain(linear.identifier)}).`
+            : `**Elysium looked into ${plain(sentry.shortId)}** (${plain(linear.identifier)})`;
+        const short = body.length <= 700 ? body : `${body.slice(0, 699)}…`;
+        await this.#notify(
+          notice(`${lead}\n\n${short}`, [
+            { label: linear.identifier, url: linear.url },
+            { label: "Conversation", url: `${canvas.target.publicUrl}/conversations/${conversation}` },
+          ]),
+        );
+      },
+    };
+  }
+
+  /** A notice in the notifications channel, if there's one; one that fails is only logged */
+  async #notify(message: MessageBody): Promise<void> {
+    const channel = this.#config.discord?.notifyChannelId;
+    if (!this.#discord || !channel) return;
+    await this.#discord.createMessage(channel, message).catch((e) => log("discord notice", { error: String(e) }));
+  }
+
+  /** A new Sentry issue, now a Linear issue */
+  async #noticeSentry(linear: LinearIssue, sentry: SentryIssue, url: string): Promise<void> {
+    const where = sentry.culprit ? `\n${codeSpan(sentry.culprit, 200)}` : "";
+    await this.#notify(
+      notice(
+        `🐞 **New in Sentry: ${plain(sentry.shortId)}**, in Linear's triage as ${plain(linear.identifier)}\n${plain(sentry.title)}${where}`,
+        [
+          { label: linear.identifier, url: linear.url },
+          { label: sentry.shortId, url },
+        ],
+        0xe5484d,
+      ),
+    );
+  }
+
+  /** A run of MetaOS' deploy that ended: done or failed. One cancelled (a newer one took its place) or skipped isn't said */
+  async notifyDeploy(run: DeployRun, delivery: string): Promise<void> {
+    if (!this.#firstDelivery(`deploy-notice:${delivery}`)) return;
+    const said: Record<string, [string, number]> = {
+      success: ["✅ **Deployed**", 0x30a46c],
+      failure: ["❌ **The deploy failed**", 0xe5484d],
+      timed_out: ["❌ **The deploy timed out**", 0xe5484d],
+    };
+    const [lead, accent] = said[run.conclusion] ?? [];
+    if (!lead) return;
+    await this.#notify(notice(`${lead}: ${plain(run.title || run.sha.slice(0, 7))}`, run.url ? [{ label: "The run", url: run.url }] : [], accent));
   }
 
   // --- Linear
@@ -1151,6 +1583,259 @@ export class Bridge {
     );
     log("analysing", { issue: sentry.shortId, linear: linear.identifier, conversation: id });
     void this.relay(canvas, id, undefined, this.#commentReporter(canvas, id, linear.id, sentry.shortId));
+    if (this.#discord && this.#config.discord?.notifyChannelId) {
+      void this.relay(canvas, id, undefined, this.#noticeReporter(canvas, id, linear, sentry));
+    }
+  }
+
+  // --- Discord
+
+  /**
+   * Discord's side, if it's on: Elysium's command in the guild, the threads its conversations are in (the newest
+   * hundred of each Canvas, by their tags, so a reply in one finds it after a restart), and the Gateway. What fails here
+   * is logged: Linear's and GitHub's side go on without it.
+   */
+  async startDiscord(gateway?: (onDispatch: (type: string, data: unknown) => unknown) => { start(): void; stop(): void }): Promise<void> {
+    const discord = this.#discord;
+    const config = this.#config.discord;
+    if (!discord || !config) return;
+    try {
+      const application = await discord.application();
+      await discord.setGuildCommands(application.id, config.guildId, DISCORD_COMMANDS);
+    } catch (error) {
+      log("discord commands", { error: String(error) });
+    }
+    for (const canvas of this.#canvases) {
+      const threads = await canvas.withTag("discordthread").catch((e) => {
+        log("discord threads", { canvas: canvas.target.name, error: String(e) });
+        return [] as Conversation[];
+      });
+      // The newest first: an older conversation in the same thread doesn't take its place
+      for (const c of [...threads].reverse()) {
+        this.#threads.set(c.tags!.discordthread, { canvas: canvas.target.name, conversation: c.id });
+      }
+    }
+    const onDispatch = (type: string, data: unknown) => this.handleDiscord(type, data);
+    this.#gateway = gateway
+      ? gateway(onDispatch)
+      : new Gateway({
+          token: config.token,
+          intents: Intents.GUILDS | Intents.GUILD_MESSAGES | Intents.MESSAGE_CONTENT,
+          onDispatch,
+          log,
+        });
+    this.#gateway.start();
+    log("discord", { guild: config.guildId, threads: this.#threads.size, tasks: !!config.tasksChannelId, notify: !!config.notifyChannelId });
+  }
+
+  stopDiscord(): void {
+    this.#gateway?.stop();
+  }
+
+  /** An event from Discord's Gateway: an interaction, or a message. Never throws */
+  async handleDiscord(type: string, data: unknown): Promise<void> {
+    try {
+      if (type === "INTERACTION_CREATE") await this.#interaction(data as DiscordInteraction);
+      else if (type === "MESSAGE_CREATE") await this.#discordMessage(data as DiscordMessageEvent);
+    } catch (error) {
+      log("discord event failed", { type, error: String(error) });
+    }
+  }
+
+  async #interaction(interaction: DiscordInteraction): Promise<void> {
+    const discord = this.#discord!;
+    const user = interaction.member?.user ?? interaction.user;
+    if (!user || interaction.guild_id !== this.#config.discord!.guildId) return;
+    if (!this.#firstDelivery(`discord-interaction:${interaction.id}`)) return;
+    const say = (content: string) =>
+      discord.respond(interaction, { type: Callback.MESSAGE, data: { content, flags: EPHEMERAL, allowed_mentions: { parse: [] } } });
+    const canvas = this.#canvasOfDiscord(user.id);
+    if (interaction.type === InteractionType.MESSAGE_COMPONENT) {
+      const conversation = interaction.data?.custom_id?.match(/^elysium:stop:([\w-]+)$/)?.[1];
+      if (conversation) await this.#stopFromDiscord(interaction, user, conversation, say);
+      return;
+    }
+    if (interaction.type !== InteractionType.APPLICATION_COMMAND || interaction.data?.name !== "elysium") return;
+    if (!canvas) {
+      await say("Elysium works only for the people in its factory, with a Canvas of their own (FACTORY_USERS), and you aren't among them.");
+      return;
+    }
+    const sub = interaction.data.options?.[0];
+    const option = (name: string) => sub?.options?.find((o) => o.name === name)?.value?.trim() ?? "";
+    log("discord command", { command: sub?.name, user: user.id, canvas: canvas.target.name });
+    if (sub?.name === "stop") {
+      await this.#stopFromDiscord(interaction, user, option("conversation"), say);
+      return;
+    }
+    // The rest takes longer than Discord's 3 seconds may allow: answered for now, the answer edited in after
+    await discord.respond(interaction, { type: Callback.DEFERRED_MESSAGE, data: { flags: EPHEMERAL } });
+    const answer = (content: string) =>
+      discord.editOriginal(interaction.application_id, interaction.token, { content: content.slice(0, CONTENT_LIMIT), allowed_mentions: { parse: [] } });
+    try {
+      if (sub?.name === "task") await answer(await this.#taskFromCommand(canvas, user, interaction.member?.nick, option("prompt"), option("title")));
+      else if (sub?.name === "status") await answer(await this.#statusOf(canvas));
+      else if (sub?.name === "previews") await answer(await this.#previews());
+      else await answer("Elysium doesn't know that command.");
+    } catch (error) {
+      log("discord command failed", { command: sub?.name, error: String(error) });
+      await answer(`Elysium couldn't do that: ${String(error)}`).catch((e) => log("discord answer", { error: String(e) }));
+    }
+  }
+
+  /** `/elysium task`: a post in the tasks forum, and its conversation; the answer says where */
+  async #taskFromCommand(canvas: Canvas, user: DiscordUser, nick: string | null | undefined, prompt: string, title: string): Promise<string> {
+    const forum = this.#config.discord!.tasksChannelId;
+    if (!forum) return "There's no tasks forum yet (DISCORD_TASKS_CHANNEL_ID): start a task from Linear instead.";
+    if (!prompt) return "What should Elysium do? The prompt is empty.";
+    const name = title || canvasTitle(prompt.split("\n")[0]).slice(0, 100);
+    const shown = prompt.length <= 1800 ? prompt : `${prompt.slice(0, 1799)}…`;
+    const post = await this.#discord!.startForumPost(forum, name, {
+      content: `${shown}\n\n-# Asked by <@${user.id}> with /elysium task`,
+      allowed_mentions: { parse: [] },
+    });
+    await this.#discordTask(canvas, { thread: post.id, prompt, title: name, user, nick });
+    return `On it, in <#${post.id}>.`;
+  }
+
+  /**
+   * A task from Discord, in its thread: a new conversation, or, when it names a Linear issue Elysium worked on before
+   * in this Canvas, a fork of that one, as a Linear session would be. Its status message is in the thread at once.
+   */
+  async #discordTask(
+    canvas: Canvas,
+    task: { thread: string; prompt: string; title: string; user: DiscordUser; nick?: string | null },
+  ): Promise<void> {
+    const id = randomUUID();
+    const issue = linearIssueIn(`${task.title}\n${task.prompt}`, this.#config.discord!.linearTeam);
+    const tags = { discordthread: task.thread, discorduser: task.user.id, ...(issue ? { linearissue: issue.toLowerCase() } : {}) };
+    const words = { prompt: task.prompt, title: task.title, asker: discordName(task.user, task.nick), issue };
+    const reporter = this.#discordReporter(canvas, id, task.thread, task.user.id)!;
+    try {
+      const earlier = issue ? await this.#earlier(canvas, issue) : null;
+      if (earlier) {
+        await canvas.fork(earlier.id, id, task.title, { ...(earlier.tags?.githubpr ? { githubpr: earlier.tags.githubpr } : {}), ...tags });
+        log("forked", { conversation: id, from: earlier.id, issue, thread: task.thread });
+      } else {
+        await canvas.start(id, discordPrompt(words), task.title, tags);
+      }
+      this.#threads.set(task.thread, { canvas: canvas.target.name, conversation: id });
+      await reporter.begin();
+      if (earlier) await this.#continue(canvas, id, discordPrompt(words, true), reporter);
+      else void this.relay(canvas, id, undefined, reporter);
+    } catch (error) {
+      log("discord task failed", { thread: task.thread, error: String(error) });
+      await this.#discord!.createMessage(task.thread, {
+        content: `Elysium couldn't take this on: ${String(error)}`.slice(0, CONTENT_LIMIT),
+        allowed_mentions: { parse: [] },
+      }).catch((e) => log("discord", { error: String(e) }));
+    }
+  }
+
+  /** A message: in a thread with a conversation, a reply to it; the first of a new post in the tasks forum, a task */
+  async #discordMessage(message: DiscordMessageEvent): Promise<void> {
+    const author = message.author;
+    if (!author || author.bot || message.webhook_id) return;
+    if (message.guild_id && message.guild_id !== this.#config.discord!.guildId) return;
+    const known = this.#threads.get(message.channel_id);
+    // A forum post's first message has the post's (the thread's) ID
+    const forum = this.#config.discord!.tasksChannelId;
+    const first = !!forum && message.id === message.channel_id;
+    // Only these are remembered, so the guild's chatter doesn't push Linear's and GitHub's deliveries out
+    if ((!known && !first) || !this.#firstDelivery(`discord-message:${message.id}`)) return;
+    if (known) return this.#threadReply(message, author, known);
+    if (first) {
+      const canvas = this.#canvasOfDiscord(author.id);
+      if (!canvas) return;
+      const thread = await this.#discord!.channel(message.channel_id);
+      if (thread.parent_id !== forum) return;
+      const prompt = messageText(message);
+      if (!prompt) return;
+      log("discord task", { thread: thread.id, user: author.id, canvas: canvas.target.name });
+      await this.#discordTask(canvas, { thread: thread.id, prompt, title: thread.name ?? "From Discord", user: author, nick: message.member?.nick });
+    }
+  }
+
+  /**
+   * A reply in a conversation's thread, from someone whose Canvas it's in (anyone else's is left be): to the
+   * conversation, whose outcome comes to the thread, mentioning them. While it's running and reporting to the thread
+   * already, the reply goes in and they're told with the rest.
+   */
+  async #threadReply(message: DiscordMessageEvent, author: DiscordUser, known: { canvas: string; conversation: string }): Promise<void> {
+    const canvas = this.#canvases.find((c) => c.target.name === known.canvas);
+    if (!canvas || !(canvas.target.discord ?? []).includes(author.id)) return;
+    const reply = messageText(message);
+    if (!reply) return;
+    const id = known.conversation;
+    const words = author.id === (await canvas.conversation(id))?.tags?.discorduser ? reply : `${discordName(author, message.member?.nick)}: ${reply}`;
+    const reporting = this.#relays.get(id)?.reporters.find((r) => r instanceof DiscordReporter && r.thread === message.channel_id);
+    try {
+      if (reporting instanceof DiscordReporter) {
+        reporting.also(author.id);
+        await canvas.message(id, words);
+        return;
+      }
+      const reporter = this.#discordReporter(canvas, id, message.channel_id, author.id)!;
+      await this.#continue(canvas, id, words, reporter);
+      await reporter.begin();
+    } catch (error) {
+      log("discord reply failed", { thread: message.channel_id, error: String(error) });
+      await this.#discord!.createMessage(message.channel_id, {
+        content: `Elysium couldn't pass that on: ${String(error)}`.slice(0, CONTENT_LIMIT),
+        allowed_mentions: { parse: [] },
+      }).catch((e) => log("discord", { error: String(e) }));
+    }
+  }
+
+  /** Stop, a button or a command: from whoever asked, or someone whose Canvas the conversation is in */
+  async #stopFromDiscord(interaction: DiscordInteraction, user: DiscordUser, conversation: string, say: (content: string) => Promise<void>): Promise<void> {
+    let found: { canvas: Canvas; tags: Record<string, string>; status: string } | null = null;
+    for (const canvas of this.#canvases) {
+      const c = conversation ? await canvas.conversation(conversation).catch(() => null) : null;
+      if (c) {
+        found = { canvas, tags: c.tags ?? {}, status: c.execution_status };
+        break;
+      }
+    }
+    if (!found) return say("There's no such conversation in Elysium.");
+    if (found.tags.discorduser !== user.id && !(found.canvas.target.discord ?? []).includes(user.id)) {
+      return say("Only whoever asked, or someone whose Canvas it's in, can stop it.");
+    }
+    if (found.status !== "running") return say("It isn't running.");
+    const relay = this.#relays.get(conversation);
+    if (relay) relay.stopped = true;
+    await found.canvas.interrupt(conversation);
+    log("discord stop", { conversation, user: user.id });
+    // The button's message is the status message, which says it's stopped once the conversation has
+    if (interaction.type === InteractionType.MESSAGE_COMPONENT) await this.#discord!.respond(interaction, { type: Callback.DEFERRED_UPDATE });
+    else await say(relay ? "Stopping it." : "Stopped.");
+  }
+
+  /** `/elysium status`: what's running in the Canvas */
+  async #statusOf(canvas: Canvas): Promise<string> {
+    const running = await canvas.running();
+    if (!running.length) return `Nothing's running in the ${canvas.target.name === "team" ? "team's Canvas" : `Canvas ${canvas.target.name}`}.`;
+    const lines = running
+      .slice(0, 20)
+      .map((c) => `- [${plain(c.title || c.id)}](<${canvas.target.publicUrl}/conversations/${c.id}>)${c.tags?.discordthread ? ` in <#${c.tags.discordthread}>` : ""}`);
+    return [`**Running in ${canvas.target.name === "team" ? "the team's Canvas" : canvas.target.name}** (${running.length})`, ...lines].join("\n");
+  }
+
+  /** `/elysium previews`: the previews' slots, whose they are, and how they're doing (elysium/previews) */
+  async #previews(): Promise<string> {
+    const previews = this.#config.previews;
+    if (!previews) return "The previews' manager isn't set (PREVIEWS_URL).";
+    const response = await fetch(`${previews.url}/slots`, { headers: { Authorization: `Bearer ${previews.token}` } });
+    if (!response.ok) throw new Error(`previews: ${response.status}`);
+    const slots = (await response.json()) as { slot: number; url: string; state: string; owner?: string; branch?: string; updated?: number }[];
+    return [
+      "**Previews**",
+      ...slots.map((s) =>
+        s.state === "free"
+          ? `- Slot ${s.slot}: free`
+          : `- Slot ${s.slot}, <${s.url}>: ${plain(s.state)}, ${codeSpan(s.branch ?? "?", 80)} (${plain(s.owner ?? "?")}` +
+            `${s.updated ? `, updated <t:${Math.floor(s.updated / 1000)}:R>` : ""})`,
+      ),
+    ].join("\n");
   }
 
   // --- Both
@@ -1255,8 +1940,12 @@ export class Bridge {
             ? this.#githubReporter(canvas, conversation.id, repo, Number(number), tags.githubauthor)
             : tags.sentrytriage && tags.linearissueid
               ? this.#commentReporter(canvas, conversation.id, tags.linearissueid, tags.sentrytriage.toUpperCase())
-              : null;
+              : tags.discordthread
+                ? this.#discordReporter(canvas, conversation.id, tags.discordthread, tags.discorduser)
+                : null;
         if (!reporter) continue;
+        // A new status message in the thread: the one before the restart isn't edited any more
+        if (reporter instanceof DiscordReporter) await reporter.begin();
         log("resuming", { id: conversation.id, canvas: canvas.target.name });
         // What happened while the bridge was down isn't reported step by step, only the outcome
         void this.relay(canvas, conversation.id, await this.#latest(canvas, conversation.id), reporter);
@@ -1344,6 +2033,9 @@ export function server(
       const payload = JSON.parse(body.toString("utf8"));
       // A pull request merged or closed: its branch's preview is done with
       // A deploy that succeeded: the issues waiting for it are done (sentry-issues.ts)
+      // A deploy that ended, done or failed: said on Discord, if there's a channel for it
+      const run = config.discord?.notifyChannelId ? deployRunOf(event, payload, config.discord.deploy) : null;
+      if (run) void bridge.notifyDeploy(run, header(request, "x-github-delivery") ?? randomUUID());
       const deployed = config.sentryIssues ? deployedSha(event, payload, config.sentryIssues.deploy) : null;
       if (deployed) {
         reply(202, "deploy noted");
@@ -1384,8 +2076,17 @@ if (import.meta.main) {
       github: !!config.githubWebhookSecret,
       metaos: !!config.metaos,
       sentryIssues: !!config.sentryIssues,
+      discord: !!config.discord,
     }),
   );
-  bridge.resumeRunning().catch((e) => log("resume failed", { error: String(e) }));
-  process.on("SIGTERM", () => http.close(() => process.exit(0)));
+  // Discord first, so a resumed conversation's thread is known, and a reply in it finds it
+  bridge
+    .startDiscord()
+    .catch((e) => log("discord failed", { error: String(e) }))
+    .then(() => bridge.resumeRunning())
+    .catch((e) => log("resume failed", { error: String(e) }));
+  process.on("SIGTERM", () => {
+    bridge.stopDiscord();
+    http.close(() => process.exit(0));
+  });
 }
