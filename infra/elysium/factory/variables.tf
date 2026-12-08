@@ -67,11 +67,11 @@ variable "discord_guild_id" {
 variable "discord_tasks_channel_id" {
   description = "The forum whose new posts are tasks for Elysium, and where /elysium task makes its posts. Empty: none, so only replies in earlier threads, /elysium status and previews"
   type        = string
-  default     = ""
+  default     = "1579995909390082152" # #elysium, a forum in ⚡ Staff
 }
 
 variable "discord_notify_channel_id" {
   description = "Where the deploys, new Sentry issues and Elysium's looks into them are posted. Empty: they aren't"
   type        = string
-  default     = ""
+  default     = "1579995154406703154" # #elysium-log, in ⚡ Staff
 }
