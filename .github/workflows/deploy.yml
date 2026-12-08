@@ -55,6 +55,9 @@ jobs:
           ffmpeg: true
           testcontainers: true
       - uses: gradle/actions/setup-gradle@v5
+        with:
+          # Without a key setup-gradle doesn't keep Gradle's configuration cache between runs
+          cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
       # With Gradle's build cache, which setup-gradle keeps between runs, what didn't change since isn't tested again,
       # e.g. after a change to fe/ only. Three test JVMs on the runner's four CPUs
       - name: Test the app
@@ -151,6 +154,9 @@ jobs:
           node: ${{ matrix.node || false }}
       - if: matrix.java
         uses: gradle/actions/setup-gradle@v5
+        with:
+          # Without a key setup-gradle doesn't keep Gradle's configuration cache between runs
+          cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
       - if: matrix.build && steps.sources.outputs.found != 'true'
         name: Build
         run: ${{ matrix.build }}

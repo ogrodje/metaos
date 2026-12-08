@@ -26,6 +26,9 @@ jobs:
           ffmpeg: true
           testcontainers: true
       - uses: gradle/actions/setup-gradle@v5
+        with:
+          # Without a key setup-gradle doesn't keep Gradle's configuration cache between runs
+          cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
 
       # The front-end's tests, type-check and build beside the app's tests, which take the longest; Testcontainers runs
       # their Postgres on the runner's Docker. Then patreon-gateway's and the scrapers', builds of their own, which need
