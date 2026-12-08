@@ -154,24 +154,46 @@ class AuditLog(
      * histories tell, without sign-ins kept up to date at sign-in, which change no link (AccountsFilter)
      */
     fun recentTold(limit: Int): List<AuditRow> =
+        jdbcTemplate.query("select * from audit_log where $TOLD order by id desc limit ?", toRow, limit)
+
+    /**
+     * What the histories tell after [after], oldest first, up to [limit], as [recentTold] has them: those that
+     * started [settled] ago, as a transaction that started earlier may still commit a lower ID (DiscordFeed)
+     */
+    fun toldAfter(after: Long, limit: Int, settled: java.time.Duration): List<AuditRow> =
         jdbcTemplate.query(
-            """
-            select * from audit_log
-            where table_name in ('episodes', 'sessions', 'people', 'episode_people', 'episode_documents', 'session_documents',
+            "select * from audit_log where id > ? and changed_at < now() - make_interval(secs => ?) and ($TOLD) order by id limit ?",
+            toRow, after, settled.toSeconds().toDouble(), limit,
+        )
+
+    /** The latest change's ID, where a feed starts */
+    fun latestId(): Long = jdbcTemplate.queryForObject("select coalesce(max(id), 0) from audit_log", Long::class.java) ?: 0
+
+    private companion object {
+        // The changes the histories tell, without sign-ins kept up to date at sign-in, which change no link (AccountsFilter)
+        val TOLD = """
+            (table_name in ('episodes', 'sessions', 'people', 'episode_people', 'episode_documents', 'session_documents',
                                  'episode_koofr_folders', 'session_koofr_folders', 'episode_dropbox_folders',
                                  'session_dropbox_folders', 'comments', 'episode_media', 'transcripts', 'organisations',
                                  'person_organisations', 'episode_organisations', 'idea_votes')
                or (table_name = 'accounts' and old_row ->> 'person_id' is distinct from new_row ->> 'person_id')
                or ($TOLD_DISTRIBUTIONS)
                or (table_name = 'events' and coalesce(client, '') <> '$WORKFLOWS_CLIENT')
-               or ($TOLD_YOUTUBE)
-            order by id desc
-            limit ?
-            """.trimIndent(),
-            toRow, limit,
-        )
+               or ($TOLD_YOUTUBE))
+            """.trimIndent()
+    }
 
     fun find(id: Long): AuditRow? = jdbcTemplate.query("select * from audit_log where id = ?", toRow, id).singleOrNull()
+
+    /** The clients some rows of a table were inserted through, by row, but MetaOS's own pages (metaos-ui) */
+    fun creatingClients(table: String, rowIds: Collection<UUID>): Map<UUID, String> =
+        if (rowIds.isEmpty()) emptyMap()
+        else jdbcTemplate.query(
+            "select row_id, client from audit_log where table_name = ? and operation = 'INSERT' and client is not null " +
+                "and client not in ('', 'metaos-ui') and row_id in (${rowIds.joinToString { "?" }})",
+            { rs, _ -> rs.getObject("row_id", UUID::class.java) to rs.getString("client") },
+            table, *rowIds.toTypedArray(),
+        ).toMap()
 
     /** The MCP tools some rows of a table were inserted with, by row; those inserted another way are left out */
     fun creatingTools(table: String, rowIds: Collection<UUID>): Map<UUID, String> =

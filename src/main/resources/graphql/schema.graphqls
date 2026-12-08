@@ -1246,6 +1246,8 @@ type Comment {
     editedAt: String
     "The MCP tool it was written with, e.g. comment_on_episode; null for MetaOS's own pages"
     tool: String
+    "The client it was written through, e.g. discord for Iva, MetaOS's bot in Discord, or an MCP client; null for MetaOS's own pages"
+    client: String
     "Whether the signed-in user wrote it, and so may edit and delete it"
     mine: Boolean!
 }

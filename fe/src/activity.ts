@@ -1,7 +1,7 @@
 // An episode's or a recording session's activity: its discussion and its history in one feed, oldest first, as on
 // GitHub. One person's changes made close together read as one entry, e.g. creating an episode and adding its people.
 
-import type { Comment } from '@/comments'
+import { type Comment, DISCORD_CLIENT } from '@/comments'
 import { type Change, type ChangeSubject, type EpisodeStatus, type FieldChange, statusName } from '@/episodes'
 import { type DateLocale, TIME_ZONE, type Translate } from '@/i18n'
 
@@ -97,13 +97,18 @@ function entry(changes: Change[], t: Translate, dateLocale: DateLocale): ChangeE
   }
 }
 
-// How they were made: on MetaOS's pages, through MCP with its tools, or through an MCP client without a tool's name
+// How they were made: on MetaOS's pages, through Iva in Discord or MCP with their tools, or through an MCP client
+// without a tool's name
 function how(changes: Change[]): string | null {
-  const tools = [...new Set(changes.flatMap((change) => (change.tool ? [change.tool] : [])))]
+  const toolsOf = (of: Change[]) => [...new Set(of.flatMap((change) => (change.tool ? [change.tool] : [])))]
+  const discord = changes.filter((change) => change.client === DISCORD_CLIENT)
+  const others = changes.filter((change) => change.client !== DISCORD_CLIENT)
+  const tools = toolsOf(others)
   const parts = [
-    ...(changes.some((change) => !change.tool && change.client === 'metaos-ui') ? ['MetaOS'] : []),
+    ...(others.some((change) => !change.tool && change.client === 'metaos-ui') ? ['MetaOS'] : []),
+    ...(discord.length ? [['Discord', ...toolsOf(discord)].join(' · ')] : []),
     ...(tools.length ? [`MCP · ${tools.join(', ')}`]
-      : changes.some((change) => change.client && change.client !== 'metaos-ui') ? ['MCP'] : []),
+      : others.some((change) => change.client && change.client !== 'metaos-ui') ? ['MCP'] : []),
   ]
   return parts.length ? parts.join(', ') : null
 }

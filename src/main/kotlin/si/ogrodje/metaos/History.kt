@@ -155,8 +155,10 @@ class History(private val auditLog: AuditLog, private val jdbcTemplate: JdbcTemp
      * The latest [limit] changes to episodes, sessions and people, and to what's linked to them, oldest first, each
      * with what it's a change to, as no page says it, e.g. on the home page
      */
-    fun recent(limit: Int): List<HistoryEntryDto> {
-        val rows = auditLog.recentTold(limit).reversed()
+    fun recent(limit: Int): List<HistoryEntryDto> = told(auditLog.recentTold(limit).reversed())
+
+    /** What [rows] tell, as [recent] does, each with what it's a change to; those that tell nothing left out */
+    fun told(rows: List<AuditRow>): List<HistoryEntryDto> {
         val subjects = rows.mapNotNull { it.subject() }
         fun ids(kind: ChangeKind) = subjects.filter { it.first == kind }.map { it.second }.toSet()
         val names = namesOf(

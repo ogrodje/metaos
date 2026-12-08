@@ -22,6 +22,8 @@ export interface Comment {
   editedAt: string | null
   // The MCP tool it was written with, e.g. comment_on_episode; null for MetaOS's own pages
   tool: string | null
+  // The client it was written through, e.g. discord for Iva, MetaOS's bot in Discord; null for MetaOS's own pages
+  client?: string | null
   // Whether the signed-in user wrote it, and so may edit and delete it
   mine: boolean
 }
@@ -30,7 +32,7 @@ export interface Comment {
 export const MAX_COMMENT_LENGTH = 20_000
 
 // A comment's own fields, as the discussion has them and as the mutations answer with them
-const FIELDS = `id body createdAt editedAt tool mine author { name username person { id name avatar { ${IMAGE_FIELDS} } } }`
+const FIELDS = `id body createdAt editedAt tool client mine author { name username person { id name avatar { ${IMAGE_FIELDS} } } }`
 
 /** An episode's or a session's discussion, for a query */
 export const COMMENT_FIELDS = `comments { ${FIELDS} }`
@@ -121,9 +123,17 @@ export function linkedComment<T extends Pick<Comment, 'id'>>(hash: string, comme
 }
 
 /** How a comment was written when it wasn't on MetaOS's pages, as the activity says it (activity.ts) */
-export function toolLabel(comment: Pick<Comment, 'tool'>) {
-  return comment.tool ? `MCP · ${comment.tool}` : null
+export function toolLabel(comment: Pick<Comment, 'tool' | 'client'>) {
+  return comment.tool ? `${channelOf(comment.client)} · ${comment.tool}` : null
 }
+
+/** Where a change or a comment came from, by its client: Discord for Iva's (DiscordThreads.kt), else MCP */
+export function channelOf(client: string | null | undefined) {
+  return client === DISCORD_CLIENT ? 'Discord' : 'MCP'
+}
+
+/** The client Iva, MetaOS's bot in Discord, acts as (DISCORD_CLIENT in DiscordUsers.kt) */
+export const DISCORD_CLIENT = 'discord'
 
 /** When, in full, for a title, e.g. Thursday, 22 October 2026 at 18:40, in Ogrodje's time zone */
 export function fullDateTime(at: string, dateLocale: DateLocale) {

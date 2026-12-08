@@ -346,3 +346,48 @@ To try a branch locally:
 3. For an immediate preview, open [local Temporal](http://localhost:8233) and start
    `EventsDigestWorkflow` on queue `metaos` with a fresh workflow ID. Supply the
    desired Monday as a quoted ISO date and `true` as the second argument.
+
+## Discord: Iva (MetaOS's bot)
+
+Iva is MetaOS in Ogrodje's Discord (CLAUDE.md, Discord). Nothing of it runs until its token is set; each part waits
+for its own ID. Elysium, the factory's bot, is set up apart (infra/elysium/README.md, Elysium in Discord).
+
+1. **The app.** In the [Developer Portal](https://discord.com/developers/applications), the application "Iva" (its
+   icon Ogrodje's), apart from "Ogrodje MetaOS", the Discord sign-in's: a Discord user's ID is the same in every app,
+   so Iva knows whoever signed in through that one. Installation: Guild Install only, Install Link None (before Public
+   Bot off, which Discord refuses while it has its own link). Bot: Public Bot off; Privileged Gateway Intents: Server
+   Members and Message Content on; Reset Token, straight into `secretspec set` (below). Its Application ID
+   (`1579986580926500977`) and Public Key, as public as its invite link, are in `metaos-config`
+   (`DISCORD_APPLICATION_ID`, `DISCORD_PUBLIC_KEY`): a new app is a change to them.
+2. **Its secrets.**
+   ```bash
+   just keycloak apply prod                     # makes metaos-discord (infra/keycloak/realm/discord.tf)
+   just infra gcp apply                         # makes the secrets below in Secret Manager
+   secretspec set PROD_DISCORD_BOT_TOKEN
+   just keycloak output prod -raw discord_client_secret | secretspec set PROD_METAOS_DISCORD_CLIENT_SECRET --from-file -
+   k8s/set_secrets.sh                           # into metaos-secret
+   ```
+3. **Into the server.** Invite it (OAuth2 → URL Generator: scopes `bot` and `applications.commands`; permissions View
+   Channels, Send Messages, Send Messages in Threads, Create Public Threads, Manage Threads, Read Message History,
+   Embed Links, Add Reactions, Manage Roles) to guild `1012293225878392833`. Its role goes above the team's role.
+4. **The channels**, made in Discord, their IDs (Developer Mode, Copy
+   Channel ID) in `metaos-config` (`k8s/base/deployment-metaos.yaml`). The forum, the activity, the production and
+   the team's channels show the team's data to whoever sees them: private, the team's role only (and Iva's):
+   - `DISCORD_FORUM_CHANNEL`: a forum, the team's, for the episodes' posts (ideas).
+   - `DISCORD_ACTIVITY_CHANNEL`: what the team did.
+   - `DISCORD_PRODUCTION_CHANNEL`: what needs attention, each weekday at 8:00.
+   - `DISCORD_TEAM_CHANNELS`: where Iva answers the team's commands for all to see, comma-separated.
+   - `DISCORD_TEAM_ROLE`: the role Iva keeps in step with `metaos-user`; one Iva owns, as it takes it from whoever isn't
+     staff, below Iva's. Production has none: its channels (`#ideje`, `#aktivnost`, `#produkcija`) are in `⚡ Staff`,
+     which the role `Ogrodje` sees, a moderators' role above Iva's, given by hand.
+5. **Deploy**, then point Discord at it: General Information → Interactions Endpoint URL
+   `https://ogrodje.si/discord/interactions`. Discord checks it as it's saved (a ping, and one badly signed, which has
+   to be refused), so MetaOS has to have the public key by then. As it starts, MetaOS declares the commands to the
+   server; `/whoami` says whom Iva takes you for.
+
+Development: an app of its own, "Iva (dev)", in a test server, its token and Keycloak client's secret in secretspec's
+dev scope (`DISCORD_BOT_TOKEN`, and `METAOS_DISCORD_CLIENT_SECRET` from
+`terraform -chdir=infra/keycloak/dev output -raw discord_client_secret`) and the rest in `.envrc`
+(`DISCORD_APPLICATION_ID`, `DISCORD_PUBLIC_KEY`, `DISCORD_GUILD_ID`, the channels). Its Gateway and feed work from a laptop; its commands need a public address for the
+Interactions Endpoint URL, e.g. a quick tunnel (`cloudflared tunnel --url http://localhost:8080`, then
+`https://<its name>.trycloudflare.com/discord/interactions`); not a preview, which is behind Cloudflare Access. Never production's token outside production: two MetaOSes on one bot would both answer.

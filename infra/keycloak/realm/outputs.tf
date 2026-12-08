@@ -28,3 +28,10 @@ output "elysium_client_secret" {
   value       = keycloak_openid_client.elysium.client_secret
   sensitive   = true
 }
+
+# Iva's client secret, which Keycloak made (discord.tf): METAOS_DISCORD_CLIENT_SECRET, for MetaOS
+output "discord_client_secret" {
+  description = "metaos-discord's client secret"
+  value       = keycloak_openid_client.metaos_discord.client_secret
+  sensitive   = true
+}

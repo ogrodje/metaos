@@ -120,6 +120,8 @@ kubectl create secret generic metaos-secret -n "$NS" \
   --from-literal=dropbox_refresh_token="${DROPBOX_REFRESH_TOKEN:-}" \
   --from-literal=discord_events_test_webhook="${PROD_DISCORD_EVENTS_TEST_WEBHOOK:-}" \
   --from-literal=discord_events_webhook="${PROD_DISCORD_EVENTS_WEBHOOK:-}" \
+  --from-literal=discord_bot_token="${PROD_DISCORD_BOT_TOKEN:-}" \
+  --from-literal=discord_client_secret="${PROD_METAOS_DISCORD_CLIENT_SECRET:-}" \
   --from-literal=soniox_api_key="${PROD_SONIOX_API_KEY:-${SONIOX_API_KEY:-}}" \
   --dry-run=client -o yaml | kubectl apply -f -
 fi
