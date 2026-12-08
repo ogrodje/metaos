@@ -18,6 +18,8 @@
 #   ELYSIUM_SENTRY_WEBHOOK_SECRET  optional, with the next: Sentry's internal integration Elysium Canvas MCP's client
 #   ELYSIUM_SENTRY_API_TOKEN       secret and token: Sentry's issues as Linear's, and back, in the bridge
 #   ELYSIUM_METAOS_CLIENT_SECRET   optional, Keycloak's client elysium's: MetaOS' MCP server for the Canvases, as it
+#   ELYSIUM_DISCORD_BOT_TOKEN      optional, the Discord application Elysium's bot token: the bridge on Ogrodje's Discord
+#                                  (../README.md, Elysium in Discord); without it, Discord is off
 #   GOOGLE_STORAGE_KEY             optional, development's buckets' key (secretspec's dev): the previews' uploads
 #   DISCORD_EVENTS_TEST_WEBHOOK    optional, the Discord test channel's webhook: the team Canvas' automation "Daily
 #                                  event summary" posts there (canvas-secrets); without it, it stops posting
@@ -47,6 +49,7 @@ kubectl create secret generic linear-bridge-linear -n "$NS" \
   --from-literal=SENTRY_MCP_TOKEN="${ELYSIUM_SENTRY_TOKEN:-}" \
   --from-literal=SENTRY_WEBHOOK_SECRET="${ELYSIUM_SENTRY_WEBHOOK_SECRET:-}" \
   --from-literal=SENTRY_API_TOKEN="${ELYSIUM_SENTRY_API_TOKEN:-}" \
+  --from-literal=DISCORD_BOT_TOKEN="${ELYSIUM_DISCORD_BOT_TOKEN:-}" \
   --dry-run=client -o yaml | kubectl apply -f -
 
 # What canvas-settings gives the Canvases as their secrets, and nothing else reads (canvas_settings.tf): the Discord

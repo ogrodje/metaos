@@ -295,7 +295,7 @@ GitHub's requests too: one Canvas leaves the factory node to the agents' builds 
   emptied when the pod restarts, after which the next build fills them again.
 
 With `personal_canvases` on (`-var personal_canvases=true`, or its default changed), each person also gets their own,
-as follows, and the team's becomes nobody's for Linear and GitHub, whose requests then run in the asker's.
+as follows, and the team's becomes nobody's for Linear, GitHub and Discord, whose requests then run in the asker's.
 
 | | The team's, **https://agent.ogrodje.dev** | A person's, **https://agent-&lt;name&gt;.ogrodje.dev** |
 |---|---|---|
@@ -458,9 +458,72 @@ Delegating a Linear issue to Elysium, or mentioning it in a comment, starts an a
   reacts 👀, goes on in the conversation the pull request came from if it's in their Canvas (a conversation is tagged
   with the pull request its answer names), or starts one there with the pull request and what was asked, and posts
   the agent's last message on the pull request, for them, with a link to the conversation.
-- Two files, `bridge.ts` and `sentry-issues.ts` (below), Node's own modules only, which Node runs as TypeScript as they
-  are: a ConfigMap of them on Node's own image, so nothing to build. `node --test elysium/linear-bridge/` tests them. It
-  keeps no state: after a restart it reports the outcome of the conversations still running.
+- Three files, `bridge.ts`, `sentry-issues.ts` and `discord.ts` (below), Node's own modules only, which Node runs as
+  TypeScript as they are: a ConfigMap of them on Node's own image, so nothing to build. `node --test
+  elysium/linear-bridge/` tests them. It keeps no state: after a restart it reports the outcome of the conversations
+  still running.
+
+### Elysium in Discord
+
+Elysium is a bot on Ogrodje's Discord too: the Discord application **Elysium**, its own (MetaOS' Iva is another), which
+the bridge runs (`elysium/linear-bridge/discord.ts`, Node's own WebSocket and `fetch`, nothing to install). Over
+Discord's Gateway, a WebSocket the bridge opens, so with no address of its own: its commands and buttons come that way
+too, not to an Interactions Endpoint URL. Only for the people in `FACTORY_USERS` with their Discord user ID
+(`discord`), as on GitHub: anyone else's command gets an answer only they see, and their messages are left be.
+
+- **A task**: `/elysium task prompt:… title:…` (the title optional) makes a post in the tasks forum
+  (`discord_tasks_channel_id`) and tells the asker, only them, where it is; or a new post there, its title and first
+  message (and its attachments' links) the task. It runs in the asker's Canvas (the team's, while there are no personal
+  ones): a new conversation, tagged with its thread (`discordthread`) and asker (`discorduser`), told who asked and how
+  Elysium works, as from Linear. One that names an OG issue (`OG-123`) Elysium worked on before in that Canvas is a
+  fork of that conversation, as a Linear session's is.
+- **Its thread** gets a status message at once, edited as the agent works, at most every 3 seconds (the steps in
+  between come together): how it's going, how many steps, the last five, **Stop** and Open in Canvas. Then the agent's
+  last message, as messages of their own (Discord takes 2,000 characters a message), which mention whoever asked and
+  whoever replied meanwhile, with buttons to the pull request and the preview it names. Stop is for whoever asked and
+  whoever's Canvas it's in.
+- **A reply in the thread**, from someone whose Canvas it's in, goes to the same conversation, with their name when
+  they didn't ask; its outcome comes to the thread again. Anyone else's is left be. The bridge knows the threads by
+  their conversations' tags (the newest hundred of each Canvas), so they're known after a restart too, when a
+  conversation still running gets a new status message and its outcome as before.
+- `/elysium status`: what's running in your Canvas, and in which threads. `/elysium previews`: the previews' slots and
+  whose they are (the previews' manager's). `/elysium stop conversation:<ID>`: Stop, for one without a button.
+- **Notices** in the notifications channel (`discord_notify_channel_id`), which mention nobody: MetaOS' Build and
+  Deploy on master done or failed (`workflow_run`, through the org webhook), each new Sentry issue once it's in Linear
+  (below), and what Elysium found when it looked into it, in short, with buttons to the Linear issue and the
+  conversation.
+- What fails on Discord's side is logged, and Linear's and GitHub's go on; without its token (`DISCORD_BOT_TOKEN`)
+  it's off. Its calls keep to Discord's rate limits (each route's bucket, and a 429's `retry_after`), and a dropped
+  Gateway connection resumes where it was, so nothing in between is missed.
+
+Setting it up, once:
+
+1. Discord's Developer Portal (https://discord.com/developers/applications): New Application, **Elysium**, its icon.
+   Bot: Reset Token, copied once (below); **Message Content Intent** on, as it reads what's asked in the forum and the
+   threads; Public Bot off. General Information's Interactions Endpoint URL stays empty: with one, Discord would send
+   the commands there rather than over the Gateway.
+2. OAuth2 → URL Generator: scopes `bot` and `applications.commands`, and bot permissions View Channels, Send Messages,
+   Send Messages in Threads, Create Public Threads, Manage Threads, Read Message History, Embed Links and Attach Files.
+   The URL it gives adds it to Ogrodje's server.
+3. In the server, a forum for the tasks (e.g. `#elysium`, with no required tags, as `/elysium task` posts without) and a
+   channel for the notices (e.g. `#elysium-log`), both where Elysium's role can see and write. With Developer Mode on
+   (User Settings → Advanced), each one's Copy Channel ID is the default of `discord_tasks_channel_id` and
+   `discord_notify_channel_id` in `factory/variables.tf`: CI applies the defaults, and the IDs aren't secret.
+   `discord_guild_id` is Ogrodje's server's already.
+4. Each person's Copy User ID, as `discord` in their entry of `FACTORY_USERS`:
+   `{"oto": {"email": "…", "github": "…", "discord": "…"}, …}`.
+5. Then:
+
+   ```sh
+   just infra gcp apply                      # makes the token's secret, the first time
+   secretspec set ELYSIUM_DISCORD_BOT_TOKEN  # the bot's token
+   secretspec set FACTORY_USERS              # with everyone's discord
+   just infra elysium/factory apply          # or CI's, once merged: the channels, and whose Canvas is whose
+   infra/elysium/factory/set_secrets.sh      # the bridge gets the token, and restarts
+   ```
+
+   Its log then says `discord`, with the guild and how many threads it knows, and `/elysium` is in the server at once
+   (a guild's commands are, unlike a global one's).
 
 ### Sentry's issues in Linear
 

@@ -335,7 +335,8 @@ resource "kubernetes_network_policy_v1" "cloudflared" {
 }
 
 # The bridge: Linear's and GitHub's deliveries from cloudflared, and the Canvases' calls to MetaOS' MCP server; the
-# Canvases' API, and Linear's, GitHub's, MetaOS' and its Keycloak's over HTTPS
+# Canvases' API, and Linear's, GitHub's, MetaOS' and its Keycloak's over HTTPS, and Discord's, its API and its
+# Gateway (a WebSocket, which the bridge opens, so nothing comes in)
 resource "kubernetes_network_policy_v1" "linear_bridge" {
   metadata {
     name      = "linear-bridge"

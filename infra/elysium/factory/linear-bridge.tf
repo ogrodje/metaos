@@ -4,21 +4,29 @@
 # hooks.ogrodje.dev/github/webhook (access.tf, github.tf); it runs each in the personal Canvas of whoever asked, and
 # reports back to where they asked. And Sentry's issues as Linear's, and back (sentry-issues.ts, ../README.md
 # "Sentry's issues in Linear"): Sentry's webhooks at hooks.ogrodje.dev/sentry/webhook, Linear's issue changes and
-# GitHub's deploys through the two above. Two TypeScript files, Node's own modules only, which Node runs as they are:
-# so a ConfigMap of them and Node's own image, nothing to build.
+# GitHub's deploys through the two above. And Discord (discord.ts, ../README.md "Elysium in Discord"), as the bot
+# Elysium, over Discord's Gateway, which the bridge connects to, so with no address of its own: tasks in the tasks forum
+# and /elysium, in its asker's Canvas by their Discord ID, and notices of deploys and Sentry's issues. Three TypeScript
+# files, Node's own modules only, which Node runs as they are: so a ConfigMap of them and Node's own image, nothing to
+# build.
 #
 # Its secrets: the Canvases' session keys and whose each is (Terraform's, below), and Linear's app's client secret and
-# webhook signing secret, and Sentry's integration's (set_secrets.sh, from secretspec.toml's secrets).
+# webhook signing secret, Sentry's integration's and the Discord bot's token (set_secrets.sh, from secretspec.toml's
+# secrets).
 
 locals {
   linear_bridge_labels = { "app.kubernetes.io/name" = "linear-bridge" }
   linear_bridge_files = {
     "bridge.ts"        = file("${path.module}/../../../elysium/linear-bridge/bridge.ts")
     "sentry-issues.ts" = file("${path.module}/../../../elysium/linear-bridge/sentry-issues.ts")
+    "discord.ts"       = file("${path.module}/../../../elysium/linear-bridge/discord.ts")
   }
 
-  # Whose Canvas is whose: a request runs in its asker's, by Linear email or GitHub login. With personal Canvases, the
-  # team's is nobody's, so none runs there; without, it's everyone's
+  # Each person's Discord user ID, where FACTORY_USERS has one (it's optional): "" without
+  linear_bridge_discord = { for n in local.names : n => try(local.users[n].discord, "") }
+
+  # Whose Canvas is whose: a request runs in its asker's, by Linear email, GitHub login or Discord user ID. With personal
+  # Canvases, the team's is nobody's, so none runs there; without, it's everyone's
   linear_bridge_canvases = jsonencode([
     for name in local.canvas_names : {
       name      = name
@@ -27,6 +35,7 @@ locals {
       publicUrl = module.canvas[name].public_url
       emails    = name != "team" ? [lower(local.users[name].email)] : var.personal_canvases ? [] : [for n in local.names : lower(local.users[n].email)]
       github    = name != "team" ? [lower(local.users[name].github)] : var.personal_canvases ? [] : [for n in local.names : lower(local.users[n].github)]
+      discord   = name != "team" ? compact([local.linear_bridge_discord[name]]) : var.personal_canvases ? [] : compact([for n in local.names : local.linear_bridge_discord[n]])
     }
   ])
 }
@@ -167,6 +176,21 @@ resource "kubernetes_deployment_v1" "linear_bridge" {
             name  = "MAX_BUDGET_PER_ANALYSIS"
             value = "3"
           }
+          # Discord, as the bot Elysium (../README.md, "Elysium in Discord"), with set_secrets.sh's DISCORD_BOT_TOKEN: off
+          # without it. Ogrodje's guild, where its command is; the forum whose posts are tasks; the channel its notices go
+          # to. Without the forum, only replies, status and previews; without the channel, no notices
+          env {
+            name  = "DISCORD_GUILD_ID"
+            value = var.discord_guild_id
+          }
+          env {
+            name  = "DISCORD_TASKS_CHANNEL_ID"
+            value = var.discord_tasks_channel_id
+          }
+          env {
+            name  = "DISCORD_NOTIFY_CHANNEL_ID"
+            value = var.discord_notify_channel_id
+          }
           # The previews' manager (previews.tf), told when a pull request of MetaOS' closes; PREVIEWS_TOKEN is below
           env {
             name  = "PREVIEWS_URL"
@@ -180,8 +204,8 @@ resource "kubernetes_deployment_v1" "linear_bridge" {
           }
 
           # set_secrets.sh's: LINEAR_CLIENT_SECRET, LINEAR_WEBHOOK_SECRET, GITHUB_TOKEN, Elysium's (elysium-og's), to
-          # answer on GitHub with, METAOS_CLIENT_SECRET, SENTRY_MCP_TOKEN, SENTRY_WEBHOOK_SECRET and SENTRY_API_TOKEN.
-          # The bridge doesn't start without the first two
+          # answer on GitHub with, METAOS_CLIENT_SECRET, SENTRY_MCP_TOKEN, SENTRY_WEBHOOK_SECRET, SENTRY_API_TOKEN and
+          # DISCORD_BOT_TOKEN. The bridge doesn't start without the first two
           env_from {
             secret_ref {
               name     = "linear-bridge-linear"
