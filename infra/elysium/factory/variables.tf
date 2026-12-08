@@ -1,14 +1,16 @@
 variable "factory_users" {
-  description = "Who has a Canvas, and gets into the team's: {\"<name>\": {\"email\": \"<email>\", \"github\": \"<login>\"}, ...}. FACTORY_USERS, a secret (secretspec.toml), never in this public repository"
+  description = "Who has a Canvas, and gets into the team's: {\"<name>\": {\"email\": \"<email>\", \"github\": \"<login>\", \"discord\": \"<user ID>\"}, ...}, discord optional (Discord, ../README.md). FACTORY_USERS, a secret (secretspec.toml), never in this public repository"
   type        = string
   sensitive   = true
 
   validation {
     condition = alltrue([
       for name, user in jsondecode(var.factory_users) :
-      can(regex("^[a-z][a-z0-9]{0,19}$", name)) && can(regex("@", user.email)) && can(regex("^[A-Za-z0-9-]+$", user.github))
+      can(regex("^[a-z][a-z0-9]{0,19}$", name)) && can(regex("@", user.email)) && can(regex("^[A-Za-z0-9-]+$", user.github)) &&
+      # A Discord user ID, a snowflake, as its Copy User ID gives it; or none
+      can(regex("^(?:[0-9]{17,20})?$", try(user.discord, "")))
     ]) && length(jsondecode(var.factory_users)) > 0
-    error_message = "FACTORY_USERS: a JSON object of names (lowercase letters and digits, from a letter) to {email, github}, at least one."
+    error_message = "FACTORY_USERS: a JSON object of names (lowercase letters and digits, from a letter) to {email, github, discord}, discord optional (a Discord user ID, digits), at least one."
   }
 }
 
@@ -52,4 +54,24 @@ variable "kubernetes" {
   })
   default   = null
   sensitive = true
+}
+
+# Discord (linear-bridge.tf, ../README.md "Elysium in Discord"): IDs as Discord's Copy ID gives them, with Developer Mode
+# on. Not secret, as anyone in the guild sees them; the bot's token is (set_secrets.sh)
+variable "discord_guild_id" {
+  description = "Ogrodje's Discord server (guild), where /elysium is and whose messages the bridge reads"
+  type        = string
+  default     = "1012293225878392833"
+}
+
+variable "discord_tasks_channel_id" {
+  description = "The forum whose new posts are tasks for Elysium, and where /elysium task makes its posts. Empty: none, so only replies in earlier threads, /elysium status and previews"
+  type        = string
+  default     = ""
+}
+
+variable "discord_notify_channel_id" {
+  description = "Where the deploys, new Sentry issues and Elysium's looks into them are posted. Empty: they aren't"
+  type        = string
+  default     = ""
 }
