@@ -94,7 +94,15 @@ between again:
 A job picks `production` on `master` and `review` elsewhere (`${{ github.ref == 'refs/heads/master' && 'production' ||
 'review' }}`). A secret CI
 needs is in its scope in `secretspec.toml`, which `just infra gcp apply` then grants it. Each job loads its own: Secret
-Manager's quota is 90,000 reads a minute. GitHub holds no secret of CI's.
+Manager's quota is 90,000 reads a minute.
+
+GitHub holds one secret of CI's, the repository's `GRADLE_ENCRYPTION_KEY`: setup-gradle's key for Gradle's configuration
+cache, which it keeps between runs in GitHub's cache, encrypted, as it holds what the build's tasks were given, their
+environment too. Any pull request's run may fetch what master's runs keep there, so the key is secret; and the jobs that
+gain the most, the tests (`test.yml`, `deploy.yml`'s test), are in no environment, so Secret Manager can't give it to
+them. Forks' pull requests don't get it. Gradle's builds get no other secret: the image jobs unset the registry's login
+and Sentry's token before building. A new key: `openssl rand -base64 16 | gh secret set GRADLE_ENCRYPTION_KEY`, after
+which the caches kept with the old one are made again.
 
 `gcp` is applied by hand, so a new scope, service account or secret of CI's is applied **before** the workflow that uses
 it is merged: `deploy.yml`'s deploy on `master` signed in as `metaos-ci-deploy` before it was there (#192), and loaded
