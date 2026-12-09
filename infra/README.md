@@ -96,6 +96,12 @@ A job picks `production` on `master` and `review` elsewhere (`${{ github.ref == 
 needs is in its scope in `secretspec.toml`, which `just infra gcp apply` then grants it. Each job loads its own: Secret
 Manager's quota is 90,000 reads a minute. GitHub holds no secret of CI's.
 
+`gcp` is applied by hand, so a new scope, service account or secret of CI's is applied **before** the workflow that uses
+it is merged: `deploy.yml`'s deploy on `master` signed in as `metaos-ci-deploy` before it was there (#192), and loaded
+nothing. CI's secrets are optional in `secretspec.toml`, and its export passes over what it can't read, so each job
+names those it can't do without (the action's `needs`), and its secrets step fails naming them, rather than a later
+step failing without them.
+
 ## The first time
 
 The states' bucket is made by a stack, so the first applies go in this order:
