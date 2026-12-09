@@ -7,17 +7,19 @@ name: Build and Deploy
 # pulls from; the tailnet's registry went with ogrodje-one, MetaOS's cluster until then, shut down on 2026-12-02.
 # Started by hand on another branch, it builds and pushes that branch's images (not as latest) and deploys nothing.
 #
-# Secrets: from Google's Secret Manager, which each job reads as metaos-ci-secrets, through Workload Identity Federation
-# with no key, in environment production (master only) or review (any branch, without approval), whose jobs alone
-# may (.github/actions/secrets, secretspec.toml's scope `registry`, infra/gcp/secrets.tf):
+# Secrets: from Google's Secret Manager, through Workload Identity Federation with no key (.github/actions/secrets,
+# infra/gcp/secrets.tf). The images read secretspec.toml's scope `registry` as metaos-ci-secrets, in environment
+# production (master only) or review (any branch, without approval):
 #   VULTR_REGISTRY_USERNAME / VULTR_REGISTRY_PASSWORD    Vultr's registry: a push login that doesn't run out
+#   SENTRY_AUTH_TOKEN                                    optional, Sentry's organization token, which the
+#                                                        front-end's build uploads its source maps to project
+#                                                        metaos with (fe/nuxt.config.ts); without it, it doesn't
+# The deploy reads scope `deploy` as metaos-ci-deploy, in environment production only, so no other branch gets it:
+#   VULTR_REGISTRY_USERNAME / VULTR_REGISTRY_PASSWORD    as above, to look up the images' digests
 #   ELYSIUM_KUBE_API / ELYSIUM_KUBE_CA                   Elysium's API server and its CA
 #   ELYSIUM_DEPLOY_TOKEN                                 its service account metaos-deployer's token, which may
 #                                                        change only MetaOS's objects in metaos-prod
 #                                                        (just elysium-deploy-credentials)
-#   SENTRY_AUTH_TOKEN                                    optional, Sentry's organization token, which the
-#                                                        front-end's build uploads its source maps to project
-#                                                        metaos with (fe/nuxt.config.ts); without it, it doesn't
 
 on:
   push:
@@ -215,8 +217,8 @@ jobs:
 
       - uses: ./.github/actions/secrets
         with:
-          scope: registry
-          service_account: metaos-ci-secrets@ogrodje-metaos.iam.gserviceaccount.com
+          scope: deploy
+          service_account: metaos-ci-deploy@ogrodje-metaos.iam.gserviceaccount.com
 
       # Vultr's registry, beside Elysium, to look up what the tag is
       - uses: docker/login-action@v4

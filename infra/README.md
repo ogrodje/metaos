@@ -86,8 +86,9 @@ between again:
 
 | Environment | As | Reads | Who may use it |
 |---|---|---|---|
-| `production` | `metaos-ci-secrets` | scopes `registry`, `terraform` | jobs on `master` only (its branch policy): the deploy, the images, `terraform.yml`'s applies |
-| `review` | the same | the same | any branch, without approval: pull requests' plans, a branch's images |
+| `production` | `metaos-ci-secrets` | scopes `registry`, `terraform` | jobs on `master` only (its branch policy): the images, `terraform.yml`'s applies |
+| `production` | `metaos-ci-deploy` | scope `deploy` | jobs on `master` only: `deploy.yml`'s deploy, the one job with Elysium's deploy token |
+| `review` | `metaos-ci-secrets` | scopes `registry`, `terraform` | any branch, without approval: pull requests' plans, a branch's images |
 | `elysium` | `elysium-terraform-ci` | scope `elysium` | any branch, without approval: `elysium-factory.yml`, plans and applies (`elysium/README.md`, CI) |
 
 A job picks `production` on `master` and `review` elsewhere (`${{ github.ref == 'refs/heads/master' && 'production' ||

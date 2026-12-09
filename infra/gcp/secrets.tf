@@ -8,6 +8,7 @@
 #   developers  scope dev, what the local setup needs               METAOS_TEAM's "developer"s, as themselves (ADC)
 #   CI          scopes registry and terraform                       metaos-ci-secrets, from environments production
 #                                                                   and review only, through Workload Identity
+#   CI deploy   scope deploy                                        metaos-ci-deploy, from environment production only
 #   Elysium CI  scope elysium                                       elysium-terraform-ci (ci.tf), environment elysium
 #   agents      scope dev                                           metaos-agent-secrets, with a key (just secrets-key):
 #                                                                   nuc8, Elysium's Canvases; never production's
@@ -31,7 +32,7 @@ locals {
 
   # A scope is `[scopes.<name>]`, then `secrets = [ "NAME", ... ]`
   scopes = {
-    for scope in ["registry", "terraform", "elysium", "dev"] : scope => toset(flatten(regexall(
+    for scope in ["registry", "deploy", "terraform", "elysium", "dev"] : scope => toset(flatten(regexall(
       "\"([A-Z][A-Z0-9_]*)\"",
       regex("\\[scopes\\.${scope}\\]\\s*secrets\\s*=\\s*\\[([^\\]]*)\\]", local.spec)[0]
     )))
@@ -40,6 +41,7 @@ locals {
   # Members by their names, not the service accounts' attributes, which a new one's plan doesn't know yet, and for_each
   # has to
   ci_member     = "serviceAccount:metaos-ci-secrets@${local.project}.iam.gserviceaccount.com"
+  deploy_member = "serviceAccount:metaos-ci-deploy@${local.project}.iam.gserviceaccount.com"
   elysium_ci    = "serviceAccount:elysium-terraform-ci@${local.project}.iam.gserviceaccount.com"
   agents_member = "serviceAccount:metaos-agent-secrets@${local.project}.iam.gserviceaccount.com"
   operators     = [for email, role in var.team : "user:${email}" if role == "operator"]
@@ -47,6 +49,7 @@ locals {
 
   readers = {
     registry  = [local.ci_member]
+    deploy    = [local.deploy_member]
     terraform = [local.ci_member]
     elysium   = [local.elysium_ci]
     dev       = concat([local.agents_member], local.developers)
@@ -93,7 +96,7 @@ resource "google_secret_manager_secret_iam_member" "readers" {
   role      = "roles/secretmanager.secretAccessor"
   member    = each.value.member
 
-  depends_on = [google_service_account.secrets_ci, google_service_account.agent_secrets]
+  depends_on = [google_service_account.secrets_ci, google_service_account.deploy_ci, google_service_account.agent_secrets]
 }
 
 resource "google_project_iam_member" "secrets_operators" {
@@ -116,8 +119,8 @@ resource "google_project_iam_member" "secrets_quota" {
   depends_on = [google_service_account.agent_secrets]
 }
 
-# CI's, from GitHub's environments production (master only) and review (once someone approves), by the subject GitHub
-# gives such a job, as elysium-terraform-ci is (ci.tf): a branch's own workflow, which has neither, can't
+# CI's, from GitHub's environments production (master only) and review (any branch, without approval), by the subject
+# GitHub gives such a job, as elysium-terraform-ci is (ci.tf): a job outside them can't
 resource "google_service_account" "secrets_ci" {
   account_id   = "metaos-ci-secrets"
   display_name = "MetaOS secrets (CI)"
@@ -132,6 +135,20 @@ resource "google_service_account_iam_member" "secrets_ci_github" {
   member             = "principal://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}/subject/repo:ogrodje@117724002/metaos@1425356701:environment:${each.key}"
 }
 
+# The deploy's, from environment production only, so master: review's jobs, which any branch runs, never get the deploy
+# token
+resource "google_service_account" "deploy_ci" {
+  account_id   = "metaos-ci-deploy"
+  display_name = "MetaOS secrets (CI deploy)"
+  description  = "GitHub Actions' deploy: secretspec.toml's scope deploy, from environment production only (infra/gcp/secrets.tf)"
+}
+
+resource "google_service_account_iam_member" "deploy_ci_github" {
+  service_account_id = google_service_account.deploy_ci.name
+  role               = "roles/iam.workloadIdentityUser"
+  member             = "principal://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}/subject/repo:ogrodje@117724002/metaos@1425356701:environment:production"
+}
+
 # The agents', with a key, as they run outside Google: nuc8's shells, Elysium's Canvases (`just secrets-key`). Terraform
 # makes no key, so none is in its state
 resource "google_service_account" "agent_secrets" {
@@ -143,6 +160,11 @@ resource "google_service_account" "agent_secrets" {
 output "secrets_ci_service_account" {
   description = "For .github/actions/secrets' service_account, in environments production and review"
   value       = google_service_account.secrets_ci.email
+}
+
+output "secrets_deploy_service_account" {
+  description = "For .github/actions/secrets' service_account in deploy.yml's deploy, in environment production"
+  value       = google_service_account.deploy_ci.email
 }
 
 output "secrets_agents_service_account" {
