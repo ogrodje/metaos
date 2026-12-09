@@ -1287,7 +1287,8 @@ not Iva's.
 
 - **Who's asking.** Iva acts as whoever used a command, never as itself: it finds the Keycloak user their Discord
   account is linked to (the `discord` identity provider's user ID; they signed in with Discord, or linked it from their
-  menu) and their realm roles, through Keycloak's admin API as the client `metaos-discord`, which may only view users
+  menu) and their realm roles, through Keycloak's admin API as the client `metaos-discord` (with Keycloak's scope
+  `kc-admin-api`, whose audience the admin API wants), which may only view users
   ([`infra/keycloak/realm/discord.tf`](infra/keycloak/realm/discord.tf), [`DiscordUsers.kt`](src/main/kotlin/si/ogrodje/metaos/DiscordUsers.kt),
   a minute's answers kept). It makes them a token in MetaOS (`DiscordUser.token`, never signed nor sent anywhere,
   azp `discord`, `DISCORD_CLIENT`) and calls MetaOS's own MCP tools in MetaOS, as them

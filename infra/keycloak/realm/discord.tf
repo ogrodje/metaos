@@ -17,10 +17,13 @@ resource "keycloak_openid_client" "metaos_discord" {
   full_scope_allowed           = true
 }
 
+# kc-admin-api, a scope of Keycloak's own, puts the admin API's address (<issuer's host>/admin/realms/metaos) into the
+# token's aud, which Keycloak's admin API (26.8.2) wants there: without it, it answers 401 ("Expected audience not
+# available in the token"), whatever the roles
 resource "keycloak_openid_client_default_scopes" "metaos_discord" {
   realm_id       = keycloak_realm.metaos.id
   client_id      = keycloak_openid_client.metaos_discord.id
-  default_scopes = ["basic", "roles"]
+  default_scopes = ["basic", "roles", "kc-admin-api"]
 }
 
 resource "keycloak_openid_client_optional_scopes" "metaos_discord" {
