@@ -1287,7 +1287,8 @@ not Iva's.
 
 - **Who's asking.** Iva acts as whoever used a command, never as itself: it finds the Keycloak user their Discord
   account is linked to (the `discord` identity provider's user ID; they signed in with Discord, or linked it from their
-  menu) and their realm roles, through Keycloak's admin API as the client `metaos-discord`, which may only view users
+  menu) and their realm roles, through Keycloak's admin API as the client `metaos-discord` (with Keycloak's scope
+  `kc-admin-api`, whose audience the admin API wants), which may only view users
   ([`infra/keycloak/realm/discord.tf`](infra/keycloak/realm/discord.tf), [`DiscordUsers.kt`](src/main/kotlin/si/ogrodje/metaos/DiscordUsers.kt),
   a minute's answers kept). It makes them a token in MetaOS (`DiscordUser.token`, never signed nor sent anywhere,
   azp `discord`, `DISCORD_CLIENT`) and calls MetaOS's own MCP tools in MetaOS, as them
@@ -1311,7 +1312,7 @@ not Iva's.
   its thread; names and titles escaped (`DiscordUi.escaped`), mentions never parsed.
 - **Ask Iva** (`DiscordAsk`): a question answered by OpenRouter's model (Agents', `METAOS_AGENTS_MODEL`), with
   MetaOS's tools that only read, called as whoever asked, so it sees what they may and changes nothing; off without
-  `OPENROUTER_API_KEY`.
+  `OPENROUTER_API_KEY` (production's from `metaos-secret`: `PROD_OPENROUTER_API_KEY`, else `OPENROUTER_API_KEY`).
 - **The forum** (`DISCORD_FORUM_CHANNEL`, [`DiscordFeed.kt`](src/main/kotlin/si/ogrodje/metaos/DiscordFeed.kt),
   `DiscordThreads`): a post a episode, kept in `discord_threads`: every new idea's, and any episode's the team opens
   from its card; its card the post's first message, kept up to date as the episode, its people and votes change. A
@@ -1321,10 +1322,14 @@ not Iva's.
   its first message its tiny summary, with its card replied in it. Someone not on the team gets 🔒.
 - **The feed** (`DiscordFeed`): what the histories tell (`AuditLog.toldAfter`, `History.told`), every 20 s, as one pod
   (an advisory lock), from where it stopped (`discord_cursors`; the latest change the first time, never the past),
-  rows 15 s old or more, as a transaction that began earlier may still commit a lower ID: the forum's posts and
-  comments, and what the team did in `DISCORD_ACTIVITY_CHANNEL`, a line a change, in History's words. A row Discord
-  refuses (4xx) is skipped; one it can't take now is tried again. Each weekday at 8:00, what needs attention in
-  `DISCORD_PRODUCTION_CHANNEL`, once (`morning`).
+  rows 15 s old or more (`metaos.discord.feed-settled`), as a transaction that began earlier may still commit a lower
+  ID: the forum's posts and comments, and what the team did in `DISCORD_ACTIVITY_CHANNEL`, a line a change, in
+  History's words. Each row's forum work is a transaction of its own, so what fails there rolls back only it, never the
+  cursor (which once stayed put while the activity channel was told the same every round): a row Discord refuses (4xx,
+  its fields' errors in the log, `DiscordApi.fieldErrors`) or that fails otherwise is passed over; while Discord or the
+  database can't be asked, the feed stops there till the next round. A button's emoji has to be one Discord knows
+  (`▲` isn't), or it refuses the whole card; the tests' stand-in refuses them too. Each weekday at 8:00, what needs
+  attention in `DISCORD_PRODUCTION_CHANNEL`, once (`morning`).
 - **The Gateway** (`DiscordGateway`): only for what it alone says, messages in the forum's threads (and new posts).
   One pod holds it, by a session advisory lock on a connection of its own, as `Changes` listens; the other takes over
   once that's gone. It heartbeats, resumes and reconnects by itself; a token or intent Discord won't take (4004,

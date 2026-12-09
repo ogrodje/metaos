@@ -36,8 +36,8 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** What a request to the stand-in Discord was: its method, path and body */
-data class DiscordCall(val method: String, val path: String, val body: JsonNode?)
+/** What a request to the stand-in Discord was: its method, path and body, and how it answered */
+data class DiscordCall(val method: String, val path: String, val body: JsonNode?, val status: Int = 200)
 
 /**
  * Iva (Discord.kt): what Discord sends to /discord/interactions, signed, answered as whoever used it, through MetaOS's
@@ -54,8 +54,9 @@ data class DiscordCall(val method: String, val path: String, val body: JsonNode?
         "metaos.discord.activity-channel=activity-1",
         "metaos.discord.site-url=https://ogrodje.si",
         "metaos.discord.gateway=false",
-        // The feed only when a test asks it
+        // The feed only when a test asks it, and of what was just done
         "metaos.discord.feed-after=1h",
+        "metaos.discord.feed-settled=0s",
     ],
 )
 @AutoConfigureMockMvc
@@ -89,6 +90,7 @@ class DiscordTest @Autowired constructor(
     fun signOut() {
         SecurityContextHolder.clearContext()
         calls.clear()
+        refusingPosts = false
     }
 
     private fun send(interaction: Map<String, Any?>, signedBy: KeyPair = KEYS, at: Instant = Instant.now()): JsonNode {
@@ -297,6 +299,49 @@ class DiscordTest @Autowired constructor(
     }
 
     @Test
+    fun `an idea's card has buttons Discord takes, in the forum and as a reply`() {
+        signInAs("ana-sub")
+        val idea = checkNotNull(episodesMCP.create(code = "dc-502", title = "Glasovi").id)
+        SecurityContextHolder.clearContext()
+        // The stand-in refuses a button's emoji Discord doesn't know, as Discord does
+        threads.open(idea)
+        assertNotNull(threads.of(idea))
+        val post = calls.first { it.path == "/channels/forum-1/threads" }
+        assertEquals(200, post.status)
+        val buttons = post.body?.findValues("emoji").orEmpty().map { it.path("name").asString() }
+        assertTrue(buttons.containsAll(listOf("👍", "👎")), buttons.toString())
+
+        send(command("d-ana", "episode", "episode" to "dc-502", token = "card-1"))
+        val answer = reply("card-1")
+        assertEquals(200, answer.status, answer.toString())
+        assertTrue(texts(answer.body).contains("Glasovi"))
+    }
+
+    @Test
+    fun `a row Discord refuses is passed over, and the feed goes on, telling the activity channel once`() {
+        jdbc.update(
+            "insert into discord_cursors (name, position) values ('feed', ?) on conflict (name) do update set position = excluded.position",
+            auditLog.latestId(),
+        )
+        refusingPosts = true
+        signInAs("ana-sub")
+        val idea = checkNotNull(episodesMCP.create(code = "dc-503", title = "Zavrnjena objava").id)
+        SecurityContextHolder.clearContext()
+
+        // Discord refuses its post, which used to roll the feed's cursor back, so it told the same again every round
+        feed.tell()
+        assertNull(threads.of(idea))
+        assertTrue(calls.any { it.path == "/channels/forum-1/threads" })
+        assertEquals(1, calls.count { it.path == "/channels/activity-1/messages" }, calls.toString())
+        val created = jdbc.queryForObject("select max(id) from audit_log where table_name = 'episodes' and row_id = ?", Long::class.java, idea)
+        assertTrue(jdbc.queryForObject("select position from discord_cursors where name = 'feed'", Long::class.java)!! >= created!!)
+
+        calls.clear()
+        feed.tell()
+        assertTrue(calls.isEmpty(), calls.toString())
+    }
+
+    @Test
     fun `a post someone on the team makes in the forum is an idea, by its title`() {
         threads.heard("THREAD_CREATE", json.readTree("""{"id":"t-900","parent_id":"forum-1","newly_created":true,"name":"Zero trust"}"""))
         threads.heard("MESSAGE_CREATE", json.readTree(
@@ -323,6 +368,10 @@ class DiscordTest @Autowired constructor(
         ).associateBy { it.discordId }
 
         val calls = ConcurrentLinkedQueue<DiscordCall>()
+
+        // The stand-in refuses the forum's posts, as Discord refuses a body it won't take
+        @Volatile
+        var refusingPosts = false
         val declarations = ConcurrentLinkedQueue<List<JsonNode>>()
         private val ids = AtomicInteger()
         private val mapper = JsonMapper.builder().build()
@@ -333,7 +382,12 @@ class DiscordTest @Autowired constructor(
                 val path = exchange.requestURI.path.removePrefix("/api/v10")
                 val body = exchange.requestBody.readAllBytes().takeIf { it.isNotEmpty() }?.let { mapper.readTree(it) }
                 val call = DiscordCall(exchange.requestMethod, path, body)
+                val refused = body?.let(::invalidEmoji) ?: if (refusingPosts && path == "/channels/forum-1/threads") "message.components" else null
                 val answer = when {
+                    refused != null -> {
+                        calls += call.copy(status = 400)
+                        """{"code":50035,"message":"Invalid Form Body","errors":${refusal(refused)}}"""
+                    }
                     path.startsWith("/applications/") && path.endsWith("/commands") -> {
                         declarations += body?.toList().orEmpty()
                         "[]"
@@ -350,11 +404,32 @@ class DiscordTest @Autowired constructor(
                 }
                 val bytes = answer.toByteArray()
                 exchange.responseHeaders.add("Content-Type", "application/json")
-                exchange.sendResponseHeaders(200, bytes.size.toLong())
+                exchange.sendResponseHeaders(if (refused != null) 400 else 200, bytes.size.toLong())
                 exchange.responseBody.use { it.write(bytes) }
             }
             start()
         }
+
+        // Where a body has a component's emoji, by its name, that isn't one, as Discord refuses it ("Invalid emoji")
+        private fun invalidEmoji(node: JsonNode, path: List<String> = emptyList()): String? {
+            val emoji = node.path("emoji")
+            if (emoji.isObject && emoji.path("id").isMissingNode) {
+                val name = emoji.path("name").asString("")
+                if (name.isEmpty() || !name.codePoints().allMatch { Character.isEmoji(it) || Character.isEmojiComponent(it) }) {
+                    return (path + listOf("emoji", "name")).joinToString(".")
+                }
+            }
+            return when {
+                node.isObject -> node.properties().firstNotNullOfOrNull { (key, value) -> invalidEmoji(value, path + key) }
+                node.isArray -> node.values().withIndex().firstNotNullOfOrNull { (i, value) -> invalidEmoji(value, path + i.toString()) }
+                else -> null
+            }
+        }
+
+        // Discord's errors for a field, nested by its path
+        private fun refusal(path: String): String = path.split('.').foldRight(
+            """{"_errors":[{"code":"BUTTON_COMPONENT_INVALID_EMOJI","message":"Invalid emoji"}]}""",
+        ) { key, inner -> """{"$key":$inner}""" }
 
         @JvmStatic
         @DynamicPropertySource

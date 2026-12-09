@@ -86,14 +86,21 @@ between again:
 
 | Environment | As | Reads | Who may use it |
 |---|---|---|---|
-| `production` | `metaos-ci-secrets` | scopes `registry`, `terraform` | jobs on `master` only (its branch policy): the deploy, the images, `terraform.yml`'s applies |
-| `review` | the same | the same | any branch, without approval: pull requests' plans, a branch's images |
+| `production` | `metaos-ci-secrets` | scopes `registry`, `terraform` | jobs on `master` only (its branch policy): the images, `terraform.yml`'s applies |
+| `production` | `metaos-ci-deploy` | scope `deploy` | jobs on `master` only: `deploy.yml`'s deploy, the one job with Elysium's deploy token |
+| `review` | `metaos-ci-secrets` | scopes `registry`, `terraform` | any branch, without approval: pull requests' plans, a branch's images |
 | `elysium` | `elysium-terraform-ci` | scope `elysium` | any branch, without approval: `elysium-factory.yml`, plans and applies (`elysium/README.md`, CI) |
 
 A job picks `production` on `master` and `review` elsewhere (`${{ github.ref == 'refs/heads/master' && 'production' ||
 'review' }}`). A secret CI
 needs is in its scope in `secretspec.toml`, which `just infra gcp apply` then grants it. Each job loads its own: Secret
 Manager's quota is 90,000 reads a minute. GitHub holds no secret of CI's.
+
+`gcp` is applied by hand, so a new scope, service account or secret of CI's is applied **before** the workflow that uses
+it is merged: `deploy.yml`'s deploy on `master` signed in as `metaos-ci-deploy` before it was there (#192), and loaded
+nothing. CI's secrets are optional in `secretspec.toml`, and its export passes over what it can't read, so each job
+names those it can't do without (the action's `needs`), and its secrets step fails naming them, rather than a later
+step failing without them.
 
 ## The first time
 

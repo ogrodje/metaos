@@ -4,9 +4,11 @@ import org.junit.jupiter.api.Test
 import java.security.KeyPairGenerator
 import java.security.Signature
 import java.time.Instant
+import tools.jackson.databind.json.JsonMapper
 import java.util.HexFormat
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /** What Discord signs (DiscordSignature), and the rest of what Iva sends it (DiscordApi, DiscordUi) */
@@ -60,5 +62,22 @@ class DiscordSignatureTest {
             else -> emptyList()
         }
         assertTrue(texts(message).sumOf { it.length } <= DiscordUi.MAX_TEXT)
+    }
+
+    @Test
+    fun `says which of a body's fields Discord refused, and sends no field as null`() {
+        val errors = JsonMapper.builder().build().readTree(
+            """{"message":{"components":{"0":{"components":{"6":{"components":{"0":{"emoji":{"name":{"_errors":[
+              {"code":"BUTTON_COMPONENT_INVALID_EMOJI","message":"Invalid emoji"}]}}}}}}}}}}""",
+        )
+        assertEquals(
+            "message.components.0.components.6.components.0.emoji.name: Invalid emoji (BUTTON_COMPONENT_INVALID_EMOJI)",
+            DiscordApi.fieldErrors(errors),
+        )
+        assertNull(DiscordApi.fieldErrors(JsonMapper.builder().build().readTree("{}")))
+
+        assertFalse("emoji" in DiscordUi.button("Komentiraj", "iva:comment:1"))
+        assertFalse("description" in DiscordUi.thumbnail("https://media.ogrodje.si/a.jpg"))
+        assertFalse("accent_color" in DiscordUi.container(emptyList(), accent = null))
     }
 }

@@ -101,10 +101,12 @@ spec:
     matchLabels:
       app: scrapers
 ---
-# What the scrapers may reach (OG-97), as an organisation's link is anyone's: DNS, Temporal, and the web's ports 80 and
-# 443 on public addresses, so a link can't make it ask the cluster's services, the node, the tailnet or the cloud's
-# metadata server (169.254.169.254). The browser beside it is in the pod, on localhost, which no policy touches; it and
-# the `npx` that starts it reach the web and npm over 443. Sites on other ports aren't read. IPv6 isn't allowed out.
+# What the scrapers may reach (OG-97), as an organisation's link is anyone's: the cluster's DNS (kube-system's
+# kube-dns, as Elysium's factory finds it, network.tf), Temporal, and the web's ports 80 and 443 on public addresses,
+# so a link can't make it ask the cluster's services, the node, the tailnet, the cloud's metadata server
+# (169.254.169.254) or a DNS server of its choosing. The browser beside it is in the pod, on localhost, which no
+# policy touches; it and the `npx` that starts it reach the web and npm over 443. Sites on other ports aren't read.
+# IPv6 isn't allowed out.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -115,7 +117,12 @@ spec:
     matchLabels: { app: scrapers }
   policyTypes: [ Egress ]
   egress:
-    - ports:
+    - to:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: kube-system }
+          podSelector:
+            matchLabels: { k8s-app: kube-dns }
+      ports:
         - { port: 53, protocol: UDP }
         - { port: 53, protocol: TCP }
     - to:

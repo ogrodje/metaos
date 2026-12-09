@@ -365,6 +365,7 @@ for its own ID. Elysium, the factory's bot, is set up apart (infra/elysium/READM
    just infra gcp apply                         # makes the secrets below in Secret Manager
    secretspec set PROD_DISCORD_BOT_TOKEN
    just keycloak output prod -raw discord_client_secret | secretspec set PROD_METAOS_DISCORD_CLIENT_SECRET --from-file -
+   secretspec set PROD_OPENROUTER_API_KEY       # optional: /ask's model; without it, OPENROUTER_API_KEY's
    k8s/set_secrets.sh                           # into metaos-secret
    ```
 3. **Into the server.** Invite it (OAuth2 → URL Generator: scopes `bot` and `applications.commands`; permissions View

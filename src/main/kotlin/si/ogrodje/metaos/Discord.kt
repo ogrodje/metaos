@@ -48,6 +48,9 @@ class DiscordConfig(
 /** What Discord refused, e.g. a missing permission, with its own code and message */
 class DiscordRefused(val status: Int, val code: Int?, message: String) : RuntimeException("Discord refused ($status): $message")
 
+/** Discord couldn't be reached, or answered with its own error (5xx) every time it was asked: worth asking again later */
+class DiscordUnavailable(message: String) : IllegalStateException(message)
+
 /** Discord asked to wait longer than a request should, e.g. a workflow's activity tries again then */
 class DiscordRateLimited(val retryAfterMillis: Long) : RuntimeException("Discord rate limited for $retryAfterMillis ms")
 
@@ -118,7 +121,7 @@ class DiscordApi(private val config: DiscordConfig, private val json: JsonMapper
             throw IllegalStateException("Interrupted while asking Discord")
         } catch (e: java.io.IOException) {
             // Its message may have the URL, an interaction's token with it
-            throw IllegalStateException("Couldn't reach Discord (${e.javaClass.simpleName})")
+            throw DiscordUnavailable("Couldn't reach Discord (${e.javaClass.simpleName})")
         }
         remember(route, response)
         val text = response.body().orEmpty()
@@ -133,14 +136,15 @@ class DiscordApi(private val config: DiscordConfig, private val json: JsonMapper
                 request(method, path, body, attempt + 1)
             }
             in 500..599 -> {
-                if (attempt >= 3) throw IllegalStateException("Discord answered $status")
+                if (attempt >= 3) throw DiscordUnavailable("Discord answered $status")
                 Thread.sleep(500L * attempt)
                 request(method, path, body, attempt + 1)
             }
             else -> {
                 val node = runCatching { json.readTree(text) }.getOrNull()
                 val code = node?.path("code")?.takeIf { it.isNumber }?.asInt()
-                val message = node?.path("message")?.asString("")?.ifBlank { null } ?: "HTTP $status"
+                val message = (node?.path("message")?.asString("")?.ifBlank { null } ?: "HTTP $status") +
+                    node?.path("errors")?.let(::fieldErrors)?.let { " ($it)" }.orEmpty()
                 if (!webhook) log.debug("Discord refused {} {}: {} {}", method, route, status, message)
                 throw DiscordRefused(status, code, message)
             }
@@ -171,6 +175,24 @@ class DiscordApi(private val config: DiscordConfig, private val json: JsonMapper
     companion object {
         private val ID = Regex("""\d{15,21}""")
         private val MAJOR = setOf("channels", "guilds", "webhooks")
+
+        /**
+         * What Discord said was wrong with a body it refused ("Invalid Form Body"), field by field, e.g.
+         * `components.0.components.1.emoji.name: Invalid emoji (BUTTON_COMPONENT_INVALID_EMOJI)`: the first few
+         */
+        fun fieldErrors(errors: JsonNode): String? {
+            val found = mutableListOf<String>()
+            fun walk(node: JsonNode, path: List<String>) {
+                if (!node.isObject) return
+                for ((key, value) in node.properties()) {
+                    if (key == "_errors") value.values().forEach { error ->
+                        found += "${path.joinToString(".")}: ${error.path("message").asString("")} (${error.path("code").asString("")})"
+                    } else walk(value, path + key)
+                }
+            }
+            walk(errors, emptyList())
+            return found.takeIf { it.isNotEmpty() }?.let { DiscordUi.cut(it.take(5).joinToString("; "), 600) }
+        }
 
         /**
          * A route as Discord limits it: its method and path, IDs but the major one (a channel's, guild's or webhook's)
@@ -213,7 +235,7 @@ object DiscordUi {
     )
 
     fun container(components: List<Map<String, Any?>?>, accent: Int? = ACCENT) =
-        mapOf("type" to 17, "components" to components.filterNotNull(), "accent_color" to accent)
+        mapOf("type" to 17, "components" to components.filterNotNull(), "accent_color" to accent).withoutNulls()
 
     fun text(content: String) = mapOf("type" to 10, "content" to content.take(MAX_TEXT))
 
@@ -221,7 +243,7 @@ object DiscordUi {
         mapOf("type" to 9, "components" to texts.take(3).map(::text), "accessory" to accessory)
 
     fun thumbnail(url: String, description: String? = null) =
-        mapOf("type" to 11, "media" to mapOf("url" to url), "description" to description?.take(1024))
+        mapOf("type" to 11, "media" to mapOf("url" to url), "description" to description?.take(1024)).withoutNulls()
 
     fun gallery(urls: List<String>) = mapOf("type" to 12, "items" to urls.take(10).map { mapOf("media" to mapOf("url" to it)) })
 
@@ -234,7 +256,7 @@ object DiscordUi {
     fun button(label: String, id: String, style: Int = 2, emoji: String? = null, disabled: Boolean = false) = mapOf(
         "type" to 2, "style" to style, "label" to label.take(80), "custom_id" to id.take(100), "disabled" to disabled,
         "emoji" to emoji?.let { mapOf("name" to it) },
-    )
+    ).withoutNulls()
 
     fun link(label: String, url: String) = mapOf("type" to 2, "style" to 5, "label" to label.take(80), "url" to url)
 
@@ -247,8 +269,11 @@ object DiscordUi {
         "component" to mapOf(
             "type" to 4, "custom_id" to id, "style" to if (long) 2 else 1, "required" to required, "max_length" to max,
             "value" to value?.take(max)?.ifBlank { null },
-        ),
+        ).withoutNulls(),
     )
+
+    // What a component doesn't have is left out, not sent as null, which Discord doesn't take everywhere
+    private fun Map<String, Any?>.withoutNulls() = filterValues { it != null }
 
     /** Text as Discord's Markdown shows it, nothing in it taken for formatting, a mention or a link */
     fun escaped(text: String) = text.map { if (it in """\[]*_~`|<>#@-""") "\\$it" else it.toString() }.joinToString("")
