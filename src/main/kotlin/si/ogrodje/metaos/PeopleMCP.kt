@@ -257,8 +257,12 @@ class PeopleMCP(
         ),
         description = "List the episodes the signed-in user is on and their roles in each, latest first"
     )
-    fun myEpisodes(): List<PersonEpisodeDto> =
-        episodePeople.findByPersonWithEpisode(signedInPerson()).toPersonEpisodeDtos()
+    fun myEpisodes(): List<PersonEpisodeDto> {
+        val team = teamView()
+        // Who's a candidate is the team's, a member's own candidacy too (Members.kt)
+        return episodePeople.findByPersonWithEpisode(signedInPerson()).filter { team || it.role != Role.CANDIDATE }
+            .toPersonEpisodeDtos()
+    }
 
     private fun signedInPerson(): Person {
         checkNotNull(currentJwt()) { "Not signed in" }

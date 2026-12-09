@@ -124,14 +124,23 @@ class SecurityTest @Autowired constructor(private val mvc: MockMvc, private val 
             initialize()
             with(jwt().jwt { it.claim("realm_access", mapOf("roles" to listOf("default-roles-metaos"))).claim("scope", MCP_SCOPE) })
         }.andExpect { status { isForbidden() } }
-        // A member, anyone who signed in, isn't staff
+        // A member whose email Keycloak hasn't verified isn't one yet
+        mvc.post("/mcp") {
+            initialize()
+            with(jwt().jwt { it.claim("realm_access", MEMBER).claim("scope", MCP_SCOPE).claim("email", "member@example.com") })
+        }.andExpect { status { isForbidden() } }
+    }
+
+    // A member, who signed in with a verified email, gets in, to their own tools (MembersTest)
+    @Test
+    fun `lets members in to MCP`() {
         mvc.post("/mcp") {
             initialize()
             with(jwt().jwt {
                 it.claim("realm_access", MEMBER).claim("scope", MCP_SCOPE)
                     .claim("email", "member@example.com").claim("email_verified", true)
             })
-        }.andExpect { status { isForbidden() } }
+        }.andExpect { status { isOk() } }
     }
 
     // A client registered through DCR for its own service account: client_credentials, no user, no approval gate

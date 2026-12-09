@@ -52,7 +52,7 @@ class VotesGraphQLTest @Autowired constructor(
     fun signOut() = SecurityContextHolder.clearContext()
 
     private fun idea(code: String): String {
-        val jwt = Jwt.withTokenValue("token").header("alg", "none").subject("ana-id").claim("preferred_username", "ana").build()
+        val jwt = Jwt.withTokenValue("token").header("alg", "none").claim("realm_access", APPROVED).subject("ana-id").claim("preferred_username", "ana").build()
         SecurityContextHolder.getContext().authentication = JwtAuthenticationToken(jwt)
         try { episodesMCP.create(code = code, title = "Voted on") } finally { SecurityContextHolder.clearContext() }
         return checkNotNull(episodes.findByCode(code)?.id).toString()
@@ -62,13 +62,12 @@ class VotesGraphQLTest @Autowired constructor(
         """mutation { voteOnIdea(ref: "$ref", vote: $vote) { score up down mine voters { name username vote } } }"""
 
     @Test
-    fun `staff vote as themselves with metaos write, and anonymous users and members can't`() {
+    fun `staff vote as themselves with metaos write, and anonymous users can't`() {
         val id = idea("vg-101")
 
         graphql(vote(id, "UP"))
             .andExpect(jsonPath("$.errors[0].extensions.classification", anyOf(equalTo("UNAUTHORIZED"), equalTo("FORBIDDEN"))))
             .andExpect(jsonPath("$.data").value(null as Any?))
-        graphql(vote(id, "UP"), member).andExpect(jsonPath("$.errors[0].extensions.classification").value("FORBIDDEN"))
         graphql(vote(id, "UP"), reader).andExpect(jsonPath("$.errors[0].extensions.classification").value("FORBIDDEN"))
 
         graphql(vote(id, "UP"), writer)
@@ -103,28 +102,58 @@ class VotesGraphQLTest @Autowired constructor(
         graphql("""{ ideas { code votes { score } } }""", reader)
             .andExpect(jsonPath("$.errors").doesNotExist())
             .andExpect(jsonPath("$.data.ideas[?(@.code == 'vg-102')].votes.score").value(1))
-        // A member doesn't get the ideas at all
-        graphql("""{ ideas { code votes { score } } }""", member)
-            .andExpect(jsonPath("$.errors[0].extensions.classification").value("FORBIDDEN"))
+        // A member gets the ideas and their votes too, but not who voted (OG-109)
+        graphql("""{ ideas { code votes { score voters { name } } } }""", member)
+            .andExpect(jsonPath("$.errors").doesNotExist())
+            .andExpect(jsonPath("$.data.ideas[?(@.code == 'vg-102')].votes.score").value(1))
+            .andExpect(jsonPath("$.data.ideas[?(@.code == 'vg-102')].votes.voters[*]").isEmpty())
+    }
+
+    // OG-109: members, who signed in with a verified email, vote as themselves, and see the counts and their own vote
+    @Test
+    fun `members vote as themselves, and see the score but not who voted`() {
+        idea("vg-104")
+        graphql(vote("vg-104", "UP"), writer).andExpect(jsonPath("$.errors").doesNotExist())
+
+        graphql(vote("vg-104", "DOWN"), member)
+            .andExpect(jsonPath("$.errors").doesNotExist())
+            .andExpect(jsonPath("$.data.voteOnIdea.score").value(0))
+            .andExpect(jsonPath("$.data.voteOnIdea.up").value(1))
+            .andExpect(jsonPath("$.data.voteOnIdea.down").value(1))
+            .andExpect(jsonPath("$.data.voteOnIdea.mine").value("DOWN"))
+            .andExpect(jsonPath("$.data.voteOnIdea.voters").isEmpty())
+        // Staff see who: the member by their username, as their account isn't linked to anyone
+        graphql("""{ episode(ref: "vg-104") { votes { voters { username vote } } } }""", reader)
+            .andExpect(jsonPath("$.data.episode.votes.voters[1].username").value("dana"))
+            .andExpect(jsonPath("$.data.episode.votes.voters[1].vote").value("DOWN"))
+
+        // A member whose email Keycloak hasn't verified isn't one yet
+        val unverified = jwt().jwt {
+            it.subject("eva-id").claim("preferred_username", "eva").claim("azp", "metaos-ui").claim("realm_access", MEMBER)
+                .claim("email", "eva.votes@example.com").claim("scope", "openid $API_ACCOUNT_SCOPE $API_READ_SCOPE $API_WRITE_SCOPE")
+        }
+        graphql(vote("vg-104", "UP"), unverified).andExpect(jsonPath("$.errors[0].extensions.classification").value("FORBIDDEN"))
     }
 
     @Test
-    fun `an idea released since keeps its votes, which are still the team's only`() {
+    fun `an idea released since keeps its votes, which are still members' and the team's only`() {
         idea("vg-103")
         graphql(vote("vg-103", "UP"), writer).andExpect(jsonPath("$.errors").doesNotExist())
         // Released, as the rules wouldn't let it be without its links and pictures
         episodes.save(checkNotNull(episodes.findByCode("vg-103")).apply { status = EpisodeStatus.PUBLISHED; airedDate = LocalDate.of(2026, 10, 1) })
         val query = """{ episode(ref: "vg-103") { title votes { score up down mine voters { name } } } }"""
 
-        for (auth in listOf(null, member)) {
-            graphql(query, auth)
-                .andExpect(jsonPath("$.errors").doesNotExist())
-                .andExpect(jsonPath("$.data.episode.title").value("Voted on"))
-                .andExpect(jsonPath("$.data.episode.votes.score").value(0))
-                .andExpect(jsonPath("$.data.episode.votes.up").value(0))
-                .andExpect(jsonPath("$.data.episode.votes.mine").value("NONE"))
-                .andExpect(jsonPath("$.data.episode.votes.voters").isEmpty())
-        }
+        graphql(query)
+            .andExpect(jsonPath("$.errors").doesNotExist())
+            .andExpect(jsonPath("$.data.episode.title").value("Voted on"))
+            .andExpect(jsonPath("$.data.episode.votes.score").value(0))
+            .andExpect(jsonPath("$.data.episode.votes.up").value(0))
+            .andExpect(jsonPath("$.data.episode.votes.mine").value("NONE"))
+            .andExpect(jsonPath("$.data.episode.votes.voters").isEmpty())
+        // A member sees the score, but not who voted
+        graphql(query, member)
+            .andExpect(jsonPath("$.data.episode.votes.score").value(1))
+            .andExpect(jsonPath("$.data.episode.votes.voters").isEmpty())
         graphql(query, reader).andExpect(jsonPath("$.data.episode.votes.score").value(1))
         // Frozen: no more votes, nor taking one back
         graphql(vote("vg-103", "NONE"), writer)

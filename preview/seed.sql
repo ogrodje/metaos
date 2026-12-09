@@ -10,7 +10,8 @@ INSERT INTO shows (id, name, color, language) VALUES
   ('5e000000-0000-4000-8000-000000000001', 'Zagon', '#e4007c', 'sl-SI'),
   ('5e000000-0000-4000-8000-000000000002', 'Borderless', '#1f6feb', 'en-GB');
 
--- The first is you: the preview's dev user has this email, so whoami and "my episodes" find it
+-- The first is you: the preview's dev user has this email, so whoami and "my episodes" find it. Jan is the member user's
+-- (member / member, not staff, OG-109): a guest on S01E04 and a candidate for an idea, which members don't see
 INSERT INTO people (id, name, email, bio, homepage_url, linkedin_url) VALUES
   ('9e000000-0000-4000-8000-000000000001', 'Dev User', 'dev@metaos.local', 'The preview''s own user (dev / dev).', NULL, NULL),
   ('9e000000-0000-4000-8000-000000000002', 'Maja Kovač', NULL, 'Host. Writes software and talks about it.', 'https://example.com/maja', NULL),
@@ -18,7 +19,7 @@ INSERT INTO people (id, name, email, bio, homepage_url, linkedin_url) VALUES
   ('9e000000-0000-4000-8000-000000000004', 'dr. Ana Zupan', NULL, 'Researcher in distributed systems.', 'https://example.com/ana', NULL),
   ('9e000000-0000-4000-8000-000000000005', 'Peter Horvat', NULL, 'Founder of a made-up startup.', NULL, NULL),
   ('9e000000-0000-4000-8000-000000000006', 'Eva Krajnc', NULL, 'Designer.', NULL, NULL),
-  ('9e000000-0000-4000-8000-000000000007', 'Jan Oblak', NULL, NULL, NULL, NULL),
+  ('9e000000-0000-4000-8000-000000000007', 'Jan Oblak', 'member@metaos.local', NULL, NULL, NULL),
   ('9e000000-0000-4000-8000-000000000008', 'Sara Mlakar', NULL, 'Platform engineer.', NULL, NULL);
 
 -- The team, as it says (V41): Maja founded it, Eva isn't on it at the moment; the rest go by their roles

@@ -39,7 +39,7 @@ class VotesTest @Autowired constructor(
     fun signOut() = SecurityContextHolder.clearContext()
 
     private fun signInAs(username: String) {
-        val jwt = Jwt.withTokenValue("token").header("alg", "none")
+        val jwt = Jwt.withTokenValue("token").header("alg", "none").claim("realm_access", APPROVED)
             .subject("$username-id").claim("preferred_username", username).claim("azp", "claude-code").build()
         SecurityContextHolder.getContext().authentication = JwtAuthenticationToken(jwt)
     }

@@ -33,7 +33,7 @@ class AccountsTest @Autowired constructor(
 
     // Signed in, as a request through AccountsFilter would be: the account written down as the token says it
     private fun signInAs(username: String, email: String? = null, verified: Boolean = true, name: String? = null): Jwt {
-        val jwt = Jwt.withTokenValue("token").header("alg", "none")
+        val jwt = Jwt.withTokenValue("token").header("alg", "none").claim("realm_access", APPROVED)
             .subject("$username-id").claim("preferred_username", username).claim("azp", "claude-code")
             .apply { if (email != null) claim("email", email).claim("email_verified", verified) }
             .apply { if (name != null) claim("name", name) }

@@ -76,15 +76,19 @@ data class VotesDto(val score: Int, val up: Int, val down: Int, val mine: Vote, 
 
 /**
  * Votes on episode ideas, for their MCP tools (VotesMCP) and GraphQL (VotesGraphQL), so both follow the same rules:
- * anyone approved votes as themselves, once per idea, which they may change or take back while it's an idea.
+ * any member votes as themselves, staff too, once per idea, which they may change or take back while it's an idea.
  */
 @Component
 class Votes(private val votes: IdeaVotesRepository, private val accounts: Accounts) {
 
-    /** The votes on several episodes, with their voters' people, in a query each */
+    /**
+     * The votes on several episodes, with their voters' people, in a query each. Who voted is the team's: members, who
+     * vote too, get the counts and their own (Members.kt)
+     */
     fun onEpisodes(episodes: Collection<Episode>): Map<Episode, VotesDto> {
         val byEpisode = votes.findByEpisodeIdIn(episodes.mapNotNull { it.id }).groupBy { it.episodeId }
-        val people = accounts.people(byEpisode.values.flatten().map { it.voterId })
+        val named = teamView()
+        val people = if (named) accounts.people(byEpisode.values.flatten().map { it.voterId }) else emptyMap()
         val me = currentJwt()?.subject
         return episodes.associateWith { episode ->
             val of = byEpisode[episode.id].orEmpty().sortedByDescending { it.value }
@@ -94,7 +98,7 @@ class Votes(private val votes: IdeaVotesRepository, private val accounts: Accoun
                 up = of.count { it.value > 0 },
                 down = of.count { it.value < 0 },
                 mine = of.find { it.voterId == me }?.let { Vote.of(it.value.toInt()) } ?: Vote.NONE,
-                voters = of.map {
+                voters = if (!named) emptyList() else of.map {
                     VoterDto(people[it.voterId]?.name ?: it.voter ?: "Someone", it.voter, people[it.voterId], Vote.of(it.value.toInt()))
                 },
             )
@@ -107,6 +111,7 @@ class Votes(private val votes: IdeaVotesRepository, private val accounts: Accoun
     @Transactional
     fun vote(episode: Episode, vote: Vote): VotesDto {
         val jwt = checkNotNull(currentJwt()) { "Not signed in" }
+        requireMember()
         val voterId = checkNotNull(jwt.subject) { "The token doesn't say who's signed in" }
         val episodeId = checkNotNull(episode.id)
         val label = episode.label

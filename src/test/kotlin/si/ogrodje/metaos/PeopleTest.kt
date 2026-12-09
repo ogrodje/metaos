@@ -168,7 +168,7 @@ class PeopleTest @Autowired constructor(
     fun signOut() = SecurityContextHolder.clearContext()
 
     private fun signInAs(email: String, verified: Boolean = true) {
-        val jwt = Jwt.withTokenValue("token").header("alg", "none")
+        val jwt = Jwt.withTokenValue("token").header("alg", "none").claim("realm_access", APPROVED)
             .claim("preferred_username", "user").claim("email", email).claim("email_verified", verified)
             .build()
         SecurityContextHolder.getContext().authentication = JwtAuthenticationToken(jwt)

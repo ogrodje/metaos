@@ -16,16 +16,17 @@ type Query {
 
     """
     Every episode but the ideas, which ideas has, the latest season and episode first and those without a code last.
-    Anyone not signed in gets only the released (PUBLISHED) ones.
+    Anyone not signed in gets only the released (PUBLISHED) ones; members those in the works too, without what's the
+    team's of them.
     """
     episodes: [Episode!]!
 
-    "The episode ideas (IDEA), the most recently added first. Needs a signed-in user."
+    "The episode ideas (IDEA), the most recently added first, which members vote on. Needs a member."
     ideas: [Episode!]!
 
     """
     An episode by its code (e.g. S05E08) or ID; null if there's none. Anyone not signed in gets only a released
-    (PUBLISHED) one, and null for any other.
+    (PUBLISHED) one, and null for any other; members any, without what's the team's of it.
     """
     episode(ref: String!): Episode
 
@@ -34,7 +35,8 @@ type Query {
 
     """
     A person by their ID; null if there's none. Anyone not signed in gets only someone on the released (PUBLISHED)
-    episodes, as anything but a candidate, as people lists them, and null for anyone else.
+    episodes, as anything but a candidate, as people lists them, and null for anyone else; members also someone on an
+    episode in the works, and themselves.
     """
     person(id: ID!): Person
 
@@ -274,7 +276,7 @@ type Mutation {
     editComment(id: ID!, body: String!): Comment!
     "Delete one of your comments; the history keeps that it was there. Its ID."
     deleteComment(id: ID!): ID!
-    "Vote on an episode idea by its code or ID as you: UP or DOWN, which replaces your earlier vote, or NONE, which takes it back. Only ideas take votes. Its votes then."
+    "Vote on an episode idea by its code or ID as you, a member: UP or DOWN, which replaces your earlier vote, or NONE, which takes it back. Only ideas take votes. Its votes then."
     voteOnIdea(ref: String!, vote: Vote!): Votes!
     "Link an account to the person it is. One linked to someone else has to be unlinked first. Only for canLinkAccounts."
     linkAccount(id: ID!, person: ID!): Account!
@@ -303,7 +305,7 @@ type Mutation {
     reinstateSession(id: ID!): Session!
     """
     Start uploading a picture, PNG, JPEG, WebP or GIF of size bytes, up to 50 MB: it's sent straight to MetaOS's bucket,
-    then setEpisodeImage, setPersonAvatar or setOrganisationLogo makes it theirs
+    then setEpisodeImage, setPersonAvatar or setOrganisationLogo makes it theirs. Members' too, for their own avatar.
     """
     imageUpload(contentType: String!, size: Int!): ImageUpload!
     "Start uploading a picture for an episode, PNG or JPEG, as imageUpload does"
@@ -316,10 +318,19 @@ type Mutation {
     setEpisodeImage(ref: String!, kind: EpisodeImage!, upload: ID!, name: String!, replace: Boolean! = false): EpisodeImageSet!
     "Take one of an episode's pictures off it; the one it had"
     removeEpisodeImage(ref: String!, kind: EpisodeImage!): Image
-    "Make an upload, of a file called name, of any size, the person's avatar. The upload is gone afterwards."
+    "Make an upload, of a file called name, of any size, the person's avatar. The upload is gone afterwards. A member sets only their own."
     setPersonAvatar(personId: ID!, upload: ID!, name: String!): Image!
-    "Take the person's avatar off them; the one they had"
+    "Take the person's avatar off them; the one they had. A member only their own."
     removePersonAvatar(personId: ID!): Image
+    """
+    Change a person's profile: their bio and where they're online. What's left out stays as it is, and empty text
+    clears it; links as set_person_link takes them. A member changes only their own, the person they are (me.person),
+    staff anyone's. Their name and email are the team's to change.
+    """
+    updateProfile(
+        personId: ID!, bio: String, homepageUrl: String, linkedinUrl: String, twitterUrl: String, instagramUrl: String,
+        facebookUrl: String, githubUrl: String
+    ): Person!
     "Make an upload, of a file called name, of any size, the organisation's logo. The upload is gone afterwards."
     setOrganisationLogo(organisationId: ID!, upload: ID!, name: String!): Image!
     "Take the organisation's logo off it; the one it had"
@@ -1137,7 +1148,7 @@ type Episode {
     history: [Change!]!
     "Its discussion, oldest first. None without a signed-in user."
     comments: [Comment!]!
-    "The team's votes on it as an idea, kept as they were once it moved on. None without a signed-in user."
+    "Its votes as an idea, kept as they were once it moved on: members' and the team's. None for anyone else."
     votes: Votes!
     "Its thumbnail, 1920 × 1080"
     thumbnail: Image
@@ -1345,7 +1356,7 @@ type Comment {
     mine: Boolean!
 }
 
-"The team's votes on an idea"
+"The votes on an idea, by members and the team"
 type Votes {
     "Ups minus downs"
     score: Int!
@@ -1353,7 +1364,7 @@ type Votes {
     down: Int!
     "The signed-in user's own vote; NONE if they haven't voted"
     mine: Vote!
-    "Who voted which way, ups first"
+    "Who voted which way, ups first; only the team sees them"
     voters: [Voter!]!
 }
 
@@ -1505,7 +1516,7 @@ type Person {
     githubUrl: String
     """
     The episodes they're on, each once with all of their roles, the latest first. Anyone not signed in gets only the
-    released ones, without candidates.
+    released ones, without candidates; members those in the works too.
     """
     episodes: [PersonEpisode!]!
     "The episodes they recommended, the latest first. None without a signed-in user."

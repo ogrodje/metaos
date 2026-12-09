@@ -193,7 +193,7 @@ class EpisodesTest @Autowired constructor(
 
     // Signed in with a verified email, as through an MCP client
     private fun <T> signedInAs(email: String, block: () -> T): T {
-        val jwt = Jwt.withTokenValue("token").header("alg", "none").subject("user-$email")
+        val jwt = Jwt.withTokenValue("token").header("alg", "none").claim("realm_access", APPROVED).subject("user-$email")
             .claim("email", email).claim("email_verified", true).build()
         SecurityContextHolder.getContext().authentication = JwtAuthenticationToken(jwt)
         return try { block() } finally { SecurityContextHolder.clearContext() }

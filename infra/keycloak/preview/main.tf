@@ -47,7 +47,7 @@ module "realm" {
   metaos_ui_url        = local.slot_urls[0]
   metaos_ui_other_urls = slice(local.slot_urls, 1, length(local.slot_urls))
 
-  # dev / dev, staff: previews are behind Cloudflare Access, for the team only. No Google or Discord, which don't know
+  # dev / dev, staff, and member / member, a member: previews are behind Cloudflare Access, for the team only. No Google or Discord, which don't know
   # the previews' addresses, and no email, so a preview sends none
   dev_user = true
 }

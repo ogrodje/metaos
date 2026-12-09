@@ -37,7 +37,7 @@ class RecoveryTest @Autowired constructor(
 
     // Changes by someone signed in, so the audit log has who made them
     private fun signIn(username: String) {
-        val jwt = Jwt.withTokenValue("token").header("alg", "none").subject("$username-id").claim("preferred_username", username).build()
+        val jwt = Jwt.withTokenValue("token").header("alg", "none").claim("realm_access", APPROVED).subject("$username-id").claim("preferred_username", username).build()
         SecurityContextHolder.getContext().authentication = JwtAuthenticationToken(jwt)
     }
 

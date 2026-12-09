@@ -184,14 +184,16 @@ class ImageUploads(
     }
 }
 
-// Pictures are the team's, as other changes are: an approved user's token with metaos:write
+// Pictures are the team's, as other changes are: an approved user's token with metaos:write; but for a member's own
+// avatar, which they upload and set themselves (Profiles.kt)
 @Controller
-class ImageUploadsGraphQL(private val uploads: ObjectProvider<ImageUploads>) {
+class ImageUploadsGraphQL(private val uploads: ObjectProvider<ImageUploads>, private val profiles: Profiles) {
 
     private fun uploads() = checkNotNull(uploads.ifAvailable) { "MetaOS has no public bucket for pictures (METAOS_MEDIA_BUCKET)" }
 
+    // A member's too, for their avatar: what they upload goes only where setPersonAvatar puts it, else it's deleted in a day
     @MutationMapping
-    @PreAuthorize(WRITES)
+    @PreAuthorize(MEMBER_WRITES)
     fun imageUpload(@Argument contentType: String, @Argument size: Int): ImageUploadDto = uploads().upload(contentType, size)
 
     @MutationMapping
@@ -214,13 +216,18 @@ class ImageUploadsGraphQL(private val uploads: ObjectProvider<ImageUploads>) {
     fun removeEpisodeImage(@Argument ref: String, @Argument kind: EpisodeImage): ImageDto? = uploads().removeEpisodeImage(ref, kind)
 
     @MutationMapping
-    @PreAuthorize(WRITES)
-    fun setPersonAvatar(@Argument personId: UUID, @Argument upload: UUID, @Argument name: String): ImageDto =
-        uploads().setAvatar(personId, PictureFrom.Upload(upload, name))
+    @PreAuthorize(MEMBER_WRITES)
+    fun setPersonAvatar(@Argument personId: UUID, @Argument upload: UUID, @Argument name: String): ImageDto {
+        profiles.editable(personId)
+        return uploads().setAvatar(personId, PictureFrom.Upload(upload, name))
+    }
 
     @MutationMapping
-    @PreAuthorize(WRITES)
-    fun removePersonAvatar(@Argument personId: UUID): ImageDto? = uploads().removeAvatar(personId)
+    @PreAuthorize(MEMBER_WRITES)
+    fun removePersonAvatar(@Argument personId: UUID): ImageDto? {
+        profiles.editable(personId)
+        return uploads().removeAvatar(personId)
+    }
 
     @MutationMapping
     @PreAuthorize(WRITES)
