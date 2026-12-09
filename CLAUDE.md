@@ -1562,8 +1562,10 @@ as `metaos-deployer`, which may change only MetaOS's objects there (`just elysiu
   has to follow devenv.nix), as entering devenv's shell took a minute a job, and production's ffprobe for
   `MediaProbeTest`. Gradle's configuration cache (MetaOS's, patreon-gateway's and the scrapers', each in its
   `gradle.properties`) is kept between runs by setup-gradle, encrypted with `GRADLE_ENCRYPTION_KEY`, GitHub's one
-  secret of CI's (infra/README.md, CI's secrets), so a run that didn't change the builds skips configuring them. The
-  app's tests run in three JVMs (`-PtestForks=3`), with their Postgres pulled while Gradle starts. The test JVMs share one Postgres (Testcontainers' reuse, `TESTCONTAINERS_REUSE_ENABLE`, also in devenv,
+  secret of CI's (infra/README.md, CI's secrets), so a run that didn't change the builds skips configuring them; a task
+  it can't keep fails the build, so `test.yml` dry-runs the images' `bootJar`s too. CI's Gradle fetches Maven Central's
+  artifacts through Google's mirror first (the toolchain's `maven-central-mirror.init.gradle.kts`), as Central answers
+  GitHub's runners 429 when their shared addresses have asked too often. The app's tests run in three JVMs (`-PtestForks=3`), with their Postgres pulled while Gradle starts. The test JVMs share one Postgres (Testcontainers' reuse, `TESTCONTAINERS_REUSE_ENABLE`, also in devenv,
   where it stays up between runs), on which the migrations run once, into a template named after them; each Spring
   context gets a copy of it, a database of its own, dropped with it (`TestcontainersConfig`). Tests that change no
   beans or properties share one context. A rollout starts both new pods of the front-end at once and the app's one at
