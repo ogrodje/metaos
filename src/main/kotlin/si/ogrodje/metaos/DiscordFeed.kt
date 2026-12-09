@@ -1,12 +1,17 @@
 package si.ogrodje.metaos
 
 import org.slf4j.LoggerFactory
+import org.springframework.beans.factory.annotation.Value
 import org.springframework.boot.jdbc.autoconfigure.JdbcConnectionDetails
 import org.springframework.context.SmartLifecycle
+import org.springframework.dao.DataAccessResourceFailureException
+import org.springframework.dao.TransientDataAccessException
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Component
+import org.springframework.transaction.CannotCreateTransactionException
 import org.springframework.transaction.PlatformTransactionManager
+import org.springframework.transaction.TransactionDefinition
 import org.springframework.transaction.support.TransactionTemplate
 import org.postgresql.ds.PGSimpleDataSource
 import tools.jackson.databind.JsonNode
@@ -34,10 +39,9 @@ private const val ROLES_LOCK = 0x4D4554_0003L
 private const val GATEWAY_LOCK = 0x4D4554_0004L
 private const val THREAD_LOCK = 0x4D4554_0005L
 
-// How much of the audit log the feed tells at a time, and how old a row has to be: a transaction that began before a
-// row's may still commit one with a lower ID, so the feed waits that long for it
+// How much of the audit log the feed tells at a time; how old a row has to be is metaos.discord.feed-settled (15 s): a
+// transaction that began before a row's may still commit one with a lower ID, so the feed waits that long for it
 private const val FEED_BATCH = 200
-private val FEED_SETTLED: Duration = Duration.ofSeconds(15)
 
 // Discord's message flags: no previews of the links in it
 private const val SUPPRESS_EMBEDS = 1 shl 2
@@ -247,9 +251,15 @@ class DiscordFeed(
     private val attention: Attention,
     private val jdbc: JdbcTemplate,
     transactions: PlatformTransactionManager,
+    @Value("\${metaos.discord.feed-settled:15s}") private val settled: Duration,
 ) {
     private val log = LoggerFactory.getLogger(DiscordFeed::class.java)
     private val writing = TransactionTemplate(transactions)
+
+    // Each row's forum work in a transaction of its own: what fails there (a card Discord refuses, a tool's rule) rolls
+    // back only that, never the feed's, whose cursor would then stay where it was while the activity channel was told,
+    // and the next round would tell it again, every round
+    private val row = TransactionTemplate(transactions).apply { propagationBehavior = TransactionDefinition.PROPAGATION_REQUIRES_NEW }
 
     @Scheduled(fixedDelayString = "\${metaos.discord.feed-every:20s}", initialDelayString = "\${metaos.discord.feed-after:30s}")
     fun tell() {
@@ -257,29 +267,34 @@ class DiscordFeed(
         writing.executeWithoutResult {
             if (!locked(FEED_LOCK)) return@executeWithoutResult
             val after = position("feed") ?: return@executeWithoutResult save("feed", auditLog.latestId())
-            val rows = auditLog.toldAfter(after, FEED_BATCH, FEED_SETTLED)
+            val rows = auditLog.toldAfter(after, FEED_BATCH, settled)
             if (rows.isEmpty()) return@executeWithoutResult
             save("feed", tell(rows))
         }
     }
 
-    /** Tells [rows], oldest first; the last one told, which is the last one, unless Discord wouldn't take more for now */
+    /**
+     * Tells [rows], oldest first; the last one told, which is the last one, unless Discord or the database couldn't be
+     * asked for now. A row Discord refuses, or that fails otherwise, is passed over, so it can't hold the rest up.
+     */
     fun tell(rows: List<AuditRow>): Long {
         var told = rows.first().id - 1
         val refreshed = mutableSetOf<UUID>()
-        for (row in rows) {
+        for (audited in rows) {
             try {
-                if (config.forumChannel.isNotBlank()) forum(row, refreshed)
-                told = row.id
+                if (config.forumChannel.isNotBlank()) row.executeWithoutResult { forum(audited, refreshed) }
             } catch (e: Exception) {
-                if (e is DiscordRefused && e.status in 400..499) {
-                    log.warn("Discord refused to tell audit row {} ({}): {}", row.id, row.table, e.message)
-                    told = row.id
-                } else {
-                    log.warn("Stopped telling Discord at audit row {}: {}", row.id, e.message)
-                    break
+                when {
+                    e.forNow() -> {
+                        log.warn("Stopped telling Discord at audit row {}, till the next round: {}", audited.id, e.message)
+                        break
+                    }
+                    e is DiscordRefused && e.status in 400..499 ->
+                        log.warn("Discord refused to tell audit row {} ({}): {}", audited.id, audited.table, e.message)
+                    else -> log.error("Couldn't tell Discord audit row {} ({})", audited.id, audited.table, e)
                 }
             }
+            told = audited.id
         }
         if (config.activityChannel.isNotBlank()) activity(rows.filter { it.id <= told })
         return told
@@ -346,6 +361,10 @@ class DiscordFeed(
             save("attention", today)
         }
     }
+
+    // What may well work in a while: Discord's or the database's trouble, not what was asked of them
+    private fun Exception.forNow() = this is DiscordUnavailable || this is DiscordRateLimited ||
+        this is TransientDataAccessException || this is DataAccessResourceFailureException || this is CannotCreateTransactionException
 
     private fun locked(key: Long) = jdbc.queryForObject("select pg_try_advisory_xact_lock(?)", Boolean::class.java, key) == true
 

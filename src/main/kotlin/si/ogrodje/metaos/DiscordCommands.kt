@@ -383,9 +383,10 @@ class DiscordCards(
             episode.applePodcastsUrl?.let { DiscordUi.link("Apple Podcasts", it) }, episode.patreonUrl?.let { DiscordUi.link("Patreon", it) },
         )
         val thread = threads.ifAvailable?.of(id)
+        // A button's emoji has to be one Discord knows, or it refuses the whole message: ▲ and ▼ aren't (Invalid emoji)
         val actions = listOfNotNull(
-            ideaVotes?.let { DiscordUi.button("Za", "iva:vote:$id:UP", style = 3, emoji = "▲") },
-            ideaVotes?.let { DiscordUi.button("Proti", "iva:vote:$id:DOWN", style = 4, emoji = "▼") },
+            ideaVotes?.let { DiscordUi.button("Za", "iva:vote:$id:UP", style = 3, emoji = "👍") },
+            ideaVotes?.let { DiscordUi.button("Proti", "iva:vote:$id:DOWN", style = 4, emoji = "👎") },
             DiscordUi.button("Komentiraj", "iva:comment:$id", emoji = "💬"),
             if (!forum && config.forumChannel.isNotBlank()) {
                 thread?.let { DiscordUi.link("Nit", "https://discord.com/channels/${config.guildId}/$it") }
