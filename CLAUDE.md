@@ -1322,10 +1322,14 @@ not Iva's.
   its first message its tiny summary, with its card replied in it. Someone not on the team gets 🔒.
 - **The feed** (`DiscordFeed`): what the histories tell (`AuditLog.toldAfter`, `History.told`), every 20 s, as one pod
   (an advisory lock), from where it stopped (`discord_cursors`; the latest change the first time, never the past),
-  rows 15 s old or more, as a transaction that began earlier may still commit a lower ID: the forum's posts and
-  comments, and what the team did in `DISCORD_ACTIVITY_CHANNEL`, a line a change, in History's words. A row Discord
-  refuses (4xx) is skipped; one it can't take now is tried again. Each weekday at 8:00, what needs attention in
-  `DISCORD_PRODUCTION_CHANNEL`, once (`morning`).
+  rows 15 s old or more (`metaos.discord.feed-settled`), as a transaction that began earlier may still commit a lower
+  ID: the forum's posts and comments, and what the team did in `DISCORD_ACTIVITY_CHANNEL`, a line a change, in
+  History's words. Each row's forum work is a transaction of its own, so what fails there rolls back only it, never the
+  cursor (which once stayed put while the activity channel was told the same every round): a row Discord refuses (4xx,
+  its fields' errors in the log, `DiscordApi.fieldErrors`) or that fails otherwise is passed over; while Discord or the
+  database can't be asked, the feed stops there till the next round. A button's emoji has to be one Discord knows
+  (`▲` isn't), or it refuses the whole card; the tests' stand-in refuses them too. Each weekday at 8:00, what needs
+  attention in `DISCORD_PRODUCTION_CHANNEL`, once (`morning`).
 - **The Gateway** (`DiscordGateway`): only for what it alone says, messages in the forum's threads (and new posts).
   One pod holds it, by a session advisory lock on a connection of its own, as `Changes` listens; the other takes over
   once that's gone. It heartbeats, resumes and reconnects by itself; a token or intent Discord won't take (4004,
