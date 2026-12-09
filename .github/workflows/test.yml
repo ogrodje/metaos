@@ -50,3 +50,8 @@ jobs:
           fi
           ./gradlew --build-cache -p patreon-gateway test
           ./gradlew --build-cache -p scrapers test
+          # What deploy.yml's images build, as far as the configuration cache goes, which fails their build on a task it
+          # can't keep (#186's bootJar): a dry run stores it, without building them
+          ./gradlew bootJar --dry-run
+          ./gradlew -p patreon-gateway bootJar --dry-run
+          ./gradlew -p scrapers bootJar --dry-run

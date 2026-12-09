@@ -83,7 +83,9 @@ springBoot {
 // Fixed name, so docker/patreon-gateway.Dockerfile doesn't depend on the version
 tasks.named<org.springframework.boot.gradle.tasks.bundling.BootJar>("bootJar") {
     archiveFileName = "patreon-gateway.jar"
-    setClasspath(classpath!!.filter { it.name != "driver-bundle-$playwrightVersion.jar" } + files(linuxDriverBundle))
+    // The name, not the script's value, in the filter: the configuration cache can't keep a lambda that holds the script
+    val wholeBundle = "driver-bundle-$playwrightVersion.jar"
+    setClasspath(classpath!!.filter { it.name != wholeBundle } + files(linuxDriverBundle))
 }
 
 // The same jar from the same sources, so the image of an unchanged gateway is the same image, which a deploy leaves be
