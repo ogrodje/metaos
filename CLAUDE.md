@@ -1312,7 +1312,7 @@ not Iva's.
   its thread; names and titles escaped (`DiscordUi.escaped`), mentions never parsed.
 - **Ask Iva** (`DiscordAsk`): a question answered by OpenRouter's model (Agents', `METAOS_AGENTS_MODEL`), with
   MetaOS's tools that only read, called as whoever asked, so it sees what they may and changes nothing; off without
-  `OPENROUTER_API_KEY`.
+  `OPENROUTER_API_KEY` (production's from `metaos-secret`: `PROD_OPENROUTER_API_KEY`, else `OPENROUTER_API_KEY`).
 - **The forum** (`DISCORD_FORUM_CHANNEL`, [`DiscordFeed.kt`](src/main/kotlin/si/ogrodje/metaos/DiscordFeed.kt),
   `DiscordThreads`): a post a episode, kept in `discord_threads`: every new idea's, and any episode's the team opens
   from its card; its card the post's first message, kept up to date as the episode, its people and votes change. A

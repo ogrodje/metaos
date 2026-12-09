@@ -49,6 +49,8 @@
 #                                 ephemeral, pre-approved, tagged tag:patreon-gateway
 #   SONIOX_API_KEY                optional, Soniox's (project Ogrodje One, US region), as locally, unless
 #                                 PROD_SONIOX_API_KEY has production's own; Soniox stays off without it (Soniox.kt)
+#   OPENROUTER_API_KEY            optional, OpenRouter's, as locally, unless PROD_OPENROUTER_API_KEY has production's
+#                                 own: Iva's /ask and the agents (Agents.kt) stay off without it
 # The DB passwords go into SQL literals, so keep them alphanumeric: `openssl rand -hex 24`.
 set -euo pipefail
 
@@ -123,6 +125,7 @@ kubectl create secret generic metaos-secret -n "$NS" \
   --from-literal=discord_bot_token="${PROD_DISCORD_BOT_TOKEN:-}" \
   --from-literal=discord_client_secret="${PROD_METAOS_DISCORD_CLIENT_SECRET:-}" \
   --from-literal=soniox_api_key="${PROD_SONIOX_API_KEY:-${SONIOX_API_KEY:-}}" \
+  --from-literal=openrouter_api_key="${PROD_OPENROUTER_API_KEY:-${OPENROUTER_API_KEY:-}}" \
   --dry-run=client -o yaml | kubectl apply -f -
 fi
 

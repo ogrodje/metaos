@@ -136,6 +136,9 @@ spec:
             # Soniox, the second speech-to-text provider (Soniox.kt), is off without it
             - name: SONIOX_API_KEY
               valueFrom: { secretKeyRef: { name: metaos-secret, key: soniox_api_key, optional: true } }
+            # OpenRouter, the agents' models (Agents.kt) and Iva's /ask (DiscordAsk); both off without it
+            - name: OPENROUTER_API_KEY
+              valueFrom: { secretKeyRef: { name: metaos-secret, key: openrouter_api_key, optional: true } }
             # Patreon, through patreon-gateway (deployment-patreon-gateway.yaml); off without its token
             - name: PATREON_GATEWAY_URL
               value: http://patreon-gateway
