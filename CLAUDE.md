@@ -825,6 +825,47 @@ are kept as `ImageSource.UPLOAD`, by their file's name.
   the avatar or logo under their name (`PictureEdit.vue`, `uploadPicture` in `uploads.ts`).
 - `ImagesTest` and `ImageUploadsTest` run against buckets in memory (`FakeStorage`), with fake Dropbox and Koofr.
 
+### Artwork drafts
+
+The team drafts an episode's pictures with an image model, Google's Nano Banana through OpenRouter, rather than wait
+for the designer ([`Artwork.kt`](src/main/kotlin/si/ogrodje/metaos/Artwork.kt), [`ArtworkWorkflow.kt`](src/main/kotlin/si/ogrodje/metaos/ArtworkWorkflow.kt),
+[`V48__artwork.sql`](src/main/resources/db/migration/V48__artwork.sql)), as transcriptions are made (Transcripts):
+a generation is a row from when it's asked for till it ends (`QUEUED`, `GENERATING`, then `DONE` with how many it
+made, `FAILED` or `CANCELLED`), in a workflow, `ArtworkWorkflow` (`artwork-<episode ID>`, so an episode's are drafted
+once at a time), taking turns (`metaos.slots.artwork`, 2 episodes at once).
+
+- What the model's shown: the episode's guests' avatars, as photos of them (none, and it's refused, as the model would
+  make people up), and the four latest released episodes' pictures of each kind, as Ogrodje's style; told in English
+  what the style is (`ArtworkPrompts`: the near-black, the yellow OGRODJE wordmark or the pink brackets, the people cut
+  out and graded pink, grain), the title letter for letter, and the team's note. Each variant's web picture first, then
+  its thumbnails (A, and B and C where it has those titles) and cover from it, inline, so a variant's pictures go
+  together, as the designer's do. Each picture is an activity (`draftArtwork`), tried again when the model's busy; one
+  the model refuses (`ImageGeneratorRefused`) is counted and left, and a generation with none fails.
+- The model ([`ImageGenerator.kt`](src/main/kotlin/si/ogrodje/metaos/ImageGenerator.kt)): OpenRouter's Image API
+  (`POST /images`), with agents' key (`OPENROUTER_API_KEY`, off without), `google/gemini-nano-banana-3` unless
+  `METAOS_ARTWORK_MODEL` or the request says another (Nano Banana Pro, `google/gemini-3-pro-image`; Nano Banana 2,
+  `google/gemini-3.1-flash-image`, cheaper); 16:9 at 2K (some 9 cents), the cover at 4K (some 15). It makes its own
+  sizes, so each is scaled and cut in the middle to exactly the episode's picture's (`fitted`), a PNG.
+- Drafts (`artwork_drafts`) are the team's, in MetaOS's **private** bucket (`artwork-drafts/<episode>/<generation>/`),
+  with a JPEG 640 px wide beside each for pages (`previewUrl`), through links signed for a few hours: guests' faces
+  that nobody picks never become public. Using one (`use_artwork_draft`, `useArtworkDraft`) sets it as the episode's
+  picture of its kind, or another of its size (a 16:9 draft as any thumbnail or the web picture), through
+  `ImageUploads.setEpisodeImage`, so it's published, saved in the episode's Dropbox folder and told in the history by
+  its name (`S05E11-thumb1-draft2.png`); replacing one only when asked. Both tables have their audit triggers, for the
+  live updates; the history leaves them out.
+- MCP (`ArtworkMCP`): `generate_episode_artwork`, `list_artwork_generations`, `get_artwork_generation`,
+  `cancel_artwork_generation`, `view_artwork_draft` (a JPEG, for the model to check a title letter for letter) and
+  `use_artwork_draft`. GraphQL (`ArtworkGraphQL`): `artworkGenerations`, `artworkGeneration`,
+  `Episode.artworkGenerations` (the team's), and `generateArtwork`, `cancelArtworkGeneration`, `useArtworkDraft`.
+- On the front-end, Drafts is a tab of the episode's pictures (`ArtworkDrafts.vue`, [`fe/src/artworkDrafts.ts`](fe/src/artworkDrafts.ts)):
+  Draft pictures (what, 1 to 4 variants of each, a note for the model, and about what it'll cost), then each generation,
+  the latest first, with how it's going and Cancel, its drafts by variant, each with Use, or Use as another of its
+  size, asked on its place when it'd replace a picture.
+- The privacy policy says so: guests' avatars go to Google's model through OpenRouter.
+- `ArtworkTest` runs the workflow in Temporal's test server against a stand-in model (`FakeImages`) and buckets in
+  memory, over MCP and GraphQL. [`artwork/`](artwork/README.md) is the local experiment it came from, a script that
+  drafts the same way from a shell.
+
 ### Video and audio
 
 An episode's video and audio are the team's, in MetaOS's private bucket, not streamed: there to be handed on, e.g. to

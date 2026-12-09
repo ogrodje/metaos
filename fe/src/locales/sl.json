@@ -1032,6 +1032,44 @@
     "uploading": "Nalagamo … {percent} %"
   },
   "pictures": {
+    "drafts": {
+      "about": "Osnutki slik epizode, ki jih iz avatarjev gostov pripravi model za slike, Googlov Nano Banana, v slogu slik zadnjih epizod: sličice in naslovnica vsake različice nastanejo iz njene spletne slike. Izberite enega in ga uporabite ali zahtevajte nove.",
+      "alt": "Osnutek: {name}, različica {n}",
+      "cancel": "Prekliči",
+      "cancelFailed": "Ni preklicano: {error}",
+      "form": {
+        "cost": "Približno {cost} za {n} sliko | Približno {cost} za {n} sliki | Približno {cost} za {n} slike | Približno {cost} za {n} slik",
+        "failed": "Ni se začelo: {error}",
+        "kinds": "Kaj pripraviti",
+        "label": "Pripravi osnutke",
+        "note": "Opomba za model",
+        "notePlaceholder": "npr. roza oklepaji namesto napisa",
+        "start": "Pripravi",
+        "starting": "Začenja se …",
+        "variants": "Različic vsake"
+      },
+      "fullSize": "Odpri v polni velikosti",
+      "keep": "Obdrži",
+      "none": "Osnutkov še ni.",
+      "note": "Opomba: {note}",
+      "open": "Pripravi osnutke",
+      "replace": "Zamenjaj",
+      "replaceAsk": "Želite zamenjati trenutno sliko epizode ({name})?",
+      "status": {
+        "cancelled": "Preklicano · {n} osnutek | Preklicano · {n} osnutka | Preklicano · {n} osnutki | Preklicano · {n} osnutkov",
+        "done": "{n} osnutek | {n} osnutka | {n} osnutki | {n} osnutkov",
+        "failed": "Neuspešno",
+        "failures": "{n} neuspešen | {n} neuspešna | {n} neuspešni | {n} neuspešnih",
+        "generating": "V pripravi: {made} od {total}",
+        "queued": "Čaka na vrsto",
+        "queuedAt": "Čaka na vrsto, {place}. v vrsti"
+      },
+      "use": "Uporabi",
+      "useAs": "Uporabi kot",
+      "useFailed": "Ni nastavljeno: {error}",
+      "used": "Uporabljeno kot: {name}",
+      "variant": "Različica {n}"
+    },
     "missing": {
       "cover": "Naloži naslovnico",
       "thumbnail": "Naloži sličico {letter}",
@@ -1067,6 +1105,7 @@
     },
     "tabs": {
       "artwork": "Grafika",
+      "drafts": "Osnutki",
       "label": "Pokaži",
       "photos": "Fotografije",
       "titles": "Naslovi in sličice"
@@ -1230,6 +1269,7 @@
     "descriptions": {
       "add_episode_distribution": "Zabeleži objavo, ki promovira epizodo, po njenem URL-ju, na primer na Discordu, LinkedInu ali Redditu; MetaOS pridobi njen predogled",
       "assign_person_to_episode": "Dodeli osebi vlogo na epizodi: voditelj, sovoditelj, gost, producent, svetovalec, oblikovalec ali kandidat za nekoga, ki bi lahko bil gost",
+      "cancel_artwork_generation": "Ustavi pripravo osnutkov slik epizode; osnutki, ki jih je naredila, ostanejo",
       "cancel_session": "Prekliče snemanje, ki ga ne bo, in pove zakaj; ostane, označeno kot preklicano, z njim pa se prekličejo njegove epizode, ki še niso posnete",
       "cancel_transcription": "Ustavi prepisovanje, ki teče, in z njim tudi ponudnikovo",
       "cancel_youtube_upload": "Ustavi nalaganje na YouTube, ki še teče; video, ki je takrat že na YouTubu, tam ostane, zaseben",
@@ -1254,6 +1294,8 @@
       "delete_show": "Izbriše oddajo; njene epizode ostanejo",
       "downvote_idea": "Glasuje proti ideji v vašem imenu in zamenja vaš glas za, če ste ga oddali",
       "edit_comment": "Spremeni besedilo enega od vaših komentarjev; prikazan je kot urejen",
+      "generate_episode_artwork": "Z modelom za slike pripravi osnutke spletne slike, sličic in naslovnice epizode, iz avatarjev gostov, v slogu slik zadnjih epizod; po nekaj različic vsake, da ekipa izbere",
+      "get_artwork_generation": "Ena priprava osnutkov, kakršna je zdaj: v vrsti, v pripravi, končana, neuspešna ali preklicana, z osnutki",
       "get_episode": "Epizoda po kodi ali ID-ju, s povzetki",
       "get_episode_transcript": "Prepisi epizode, od vsakega ponudnika, s časovnimi oznakami in govorci, kjer jih loči, ter kako napredujejo njena prepisovanja v teku",
       "get_history": "Vsaka sprememba epizode, osebe, snemanja, oddaje ali organizacije, tudi njihove razprave, s tem, kdaj in kdo",
@@ -1278,6 +1320,7 @@
       "link_session_dropbox_folder": "Poveže mapo v Dropboxu s snemanjem",
       "link_session_koofr_folder": "Poveže mapo v Koofru s snemanjem",
       "list_accounts": "Računi, ki jih MetaOS pozna, in osebe, ki jim pripadajo, ali le tisti, ki niso povezani z nikomer",
+      "list_artwork_generations": "Osnutki slik epizod, po pripravah, najnovejše najprej, vsaka s tem, kako daleč je, in osnutki, ki jih je naredila",
       "list_deleted": "Izbrisane epizode, ljudje, snemanja, oddaje in organizacije, s tem, kdaj in kdo, za obnovo",
       "list_distributions": "Kje so izšle vse epizode, najnovejše najprej, na primer ta teden ali na LinkedInu",
       "list_drive_folder": "Kaj je v mapi",
@@ -1389,6 +1432,8 @@
       "upload_koofr_file": "Naloži datoteko; tisto z enakim imenom zamenja le na zahtevo",
       "upload_youtube_video": "Pošlje celoten video epizode, bonus ali izsek na YouTube, vedno kot zaseben video, ki ga v YouTube Studiu objavi človek",
       "upvote_idea": "Glasuje za idejo v vašem imenu in zamenja vaš glas proti, če ste ga oddali",
+      "use_artwork_draft": "Osnutek nastavi za sliko epizode: objavljeno, shranjeno v njeni mapi v Dropboxu in v njeni zgodovini",
+      "view_artwork_draft": "Pokaže osnutek slike epizode, npr. da preverite njen naslov črko za črko",
       "view_dropbox_image": "Pogleda sliko, na primer grafiko za epizodo",
       "vote_on_idea": "Glasuje za idejo ali proti njej v vašem imenu ali umakne vaš glas",
       "whoami": "Kot kdo ste prijavljeni: vaš račun in oseba, s katero je povezan; ter različica orodij MetaOS"

@@ -80,6 +80,14 @@ type Query {
     "A transcription by its ID, as it is now, e.g. to watch it; null if there's none. Needs a signed-in user."
     transcription(id: ID!): Transcription
 
+    """
+    Drafts of episodes' pictures, by generation, the latest first: those in statuses (all, without them), at most
+    limit, up to 100. Needs a signed-in user.
+    """
+    artworkGenerations(statuses: [ArtworkStatus!], limit: Int! = 20): [ArtworkGeneration!]!
+    "A generation of drafts by its ID, as it is now; null if there's none. Needs a signed-in user."
+    artworkGeneration(id: ID!): ArtworkGeneration
+
     "A transcript by its ID, with what was said; null if there's none. Needs a signed-in user."
     transcript(id: ID!): Transcript
 
@@ -346,6 +354,20 @@ type Mutation {
     transcribeEpisode(ref: String!, media: ID, provider: String, language: String, batch: Boolean! = false, replace: Boolean! = false): Transcription!
     "Cancel a transcription that's on: it stops, and asks the provider to stop too"
     cancelTranscription(id: ID!): Transcription!
+    """
+    Draft an episode's pictures with an image model, in a workflow, as generate_episode_artwork does over MCP: kinds
+    (by default all it can have: its web picture, thumbnails, B and C where it has those titles, and cover), variants
+    of each (1 to 8, 2 by default), from its guests' avatars, in the style of the latest released episodes' pictures,
+    and a note for the model. Its guests need avatars. One at a time an episode.
+    """
+    generateArtwork(ref: String!, kinds: [EpisodeImage!], variants: Int, note: String, model: String): ArtworkGeneration!
+    "Cancel a generation of drafts that's on: it stops; the drafts it made stay"
+    cancelArtworkGeneration(id: ID!): ArtworkGeneration!
+    """
+    Set a draft as the episode's picture, its kind or another of the same size, as setEpisodeImage sets an upload:
+    published, in the episode's first Dropbox folder too, and in its history. One the episode has there only with replace.
+    """
+    useArtworkDraft(id: ID!, kind: EpisodeImage, replace: Boolean! = false): ArtworkDraftUsed!
     "Look at the YouTube channel now, in a workflow, rather than at the next hour"
     refreshYouTubeVideos: YouTube!
     """
@@ -836,6 +858,75 @@ enum TranscriptionStatus {
     CANCELLED
 }
 
+"How far a generation of drafts is: waiting for its turn, drafting; then done, failed or cancelled"
+enum ArtworkStatus {
+    QUEUED
+    GENERATING
+    DONE
+    FAILED
+    CANCELLED
+}
+
+"Some of an episode's pictures drafted by an image model, from when they're asked for till it's done, failed or cancelled"
+type ArtworkGeneration {
+    id: ID!
+    "Its episode; null once that's deleted"
+    episode: Episode
+    "What it drafts"
+    kinds: [EpisodeImage!]!
+    "How many of each"
+    variants: Int!
+    "OpenRouter's image model, e.g. google/gemini-nano-banana-3"
+    model: String!
+    "What else the model was told"
+    note: String
+    status: ArtworkStatus!
+    "While it's QUEUED, its place in line, 1 next"
+    queued: Int
+    "How many drafts it makes, has made, and failed to"
+    total: Int!
+    made: Int!
+    failed: Int!
+    "What OpenRouter charged for them, in US dollars"
+    cost: Float
+    "Why it failed, or the last draft that did"
+    error: String
+    "Who asked for it: their person's name, or else their username"
+    requestedBy: String
+    createdAt: String!
+    "When it had its turn"
+    startedAt: String
+    finishedAt: String
+    "The drafts it made, by variant"
+    drafts: [ArtworkDraft!]!
+}
+
+"A picture drafted for an episode, exactly the size of the picture it's for, in MetaOS's private bucket"
+type ArtworkDraft {
+    id: ID!
+    "The picture it's for"
+    kind: EpisodeImage!
+    "Which of its generation's variants, whose pictures go together: 1, 2, ..."
+    variant: Int!
+    "The words on it, e.g. a thumbnail's title"
+    text: String
+    width: Int!
+    height: Int!
+    "A link to it for a few hours, as the bucket is private"
+    url: String!
+    "A link to a JPEG of it 640 px wide, as url, for showing many at once"
+    previewUrl: String!
+    "The episode's picture it was set as, once it was"
+    usedAs: EpisodeImage
+    usedAt: String
+    createdAt: String!
+}
+
+type ArtworkDraftUsed {
+    draft: ArtworkDraft!
+    set: EpisodeImageSet!
+}
+
 "One of an episode's files to be transcribed by a provider, from when it's asked for till it's done, failed or cancelled"
 type Transcription {
     id: ID!
@@ -1062,6 +1153,8 @@ type Episode {
     media: [MediaFile!]!
     "Its files' transcripts, the latest first, without what they say (Transcript.lines). None without a signed-in user."
     transcripts: [Transcript!]!
+    "Drafts of its pictures, by generation, the latest first. None without a signed-in user."
+    artworkGenerations: [ArtworkGeneration!]!
     """
     Its videos on Ogrodje's YouTube channel, the latest first, private ones too: the one its YouTube link is, its posts
     there, and those MetaOS uploaded from its files. None without a signed-in user.

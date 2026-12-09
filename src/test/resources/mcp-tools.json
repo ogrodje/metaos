@@ -79,6 +79,29 @@
     },
     "title" : "Assign person to episode"
   },
+  "cancel_artwork_generation" : {
+    "annotations" : {
+      "destructiveHint" : true,
+      "idempotentHint" : true,
+      "openWorldHint" : false,
+      "readOnlyHint" : false,
+      "title" : "Cancel artwork generation"
+    },
+    "description" : "Cancel a generation of drafts that's on: its workflow stops; the drafts it made stay",
+    "inputSchema" : {
+      "$schema" : "https://json-schema.org/draft/2020-12/schema",
+      "properties" : {
+        "id" : {
+          "description" : "The generation's ID",
+          "format" : "uuid",
+          "type" : "string"
+        }
+      },
+      "required" : [ "id" ],
+      "type" : "object"
+    },
+    "title" : "Cancel artwork generation"
+  },
   "cancel_session" : {
     "annotations" : {
       "destructiveHint" : true,
@@ -769,6 +792,71 @@
     },
     "title" : "Edit comment"
   },
+  "generate_episode_artwork" : {
+    "annotations" : {
+      "destructiveHint" : false,
+      "idempotentHint" : false,
+      "openWorldHint" : false,
+      "readOnlyHint" : false,
+      "title" : "Generate episode artwork"
+    },
+    "description" : "Draft an episode's pictures with an image model (Google's Nano Banana, through OpenRouter), in a durable workflow on Temporal: its web picture, its thumbnails (B and C where it has titles B and C) and its cover, or those asked for, a few variants of each. The model is shown its guests' avatars, as photos of them, and the latest released episodes' pictures, as Ogrodje's style; each variant's thumbnails and cover are made from its web picture. A picture takes half a minute or so, and costs some cents; a few episodes' are drafted at once, the rest wait their turn. The drafts are the team's, in MetaOS's private bucket, sized as the episode's pictures are: get_artwork_generation lists them, view_artwork_draft shows one, and use_artwork_draft sets one as the episode's picture. An episode's artwork is drafted once at a time",
+    "inputSchema" : {
+      "$schema" : "https://json-schema.org/draft/2020-12/schema",
+      "properties" : {
+        "code" : {
+          "description" : "Episode code, e.g. S01E03, or the episode's ID (ideas may not have a code yet)",
+          "type" : "string"
+        },
+        "kinds" : {
+          "description" : "Which of its pictures: WEB, THUMBNAIL, THUMBNAIL_B, THUMBNAIL_C, COVER; by default all it can have",
+          "items" : {
+            "type" : "string"
+          },
+          "type" : "array"
+        },
+        "model" : {
+          "description" : "OpenRouter's image model, e.g. google/gemini-3-pro-image; by default MetaOS's",
+          "type" : "string"
+        },
+        "note" : {
+          "description" : "Anything else for the model, e.g. \"the pink brackets, not the wordmark\"",
+          "type" : "string"
+        },
+        "variants" : {
+          "description" : "How many variants of each, 1 to 8; 2 by default",
+          "format" : "int32",
+          "type" : "integer"
+        }
+      },
+      "required" : [ "code" ],
+      "type" : "object"
+    },
+    "title" : "Generate episode artwork"
+  },
+  "get_artwork_generation" : {
+    "annotations" : {
+      "destructiveHint" : false,
+      "idempotentHint" : true,
+      "openWorldHint" : false,
+      "readOnlyHint" : true,
+      "title" : "Get artwork generation"
+    },
+    "description" : "One generation of drafts by its ID, from generate_episode_artwork, as it is now, to watch it, with the drafts it made so far. Each picture takes half a minute or so, so asking every minute is enough",
+    "inputSchema" : {
+      "$schema" : "https://json-schema.org/draft/2020-12/schema",
+      "properties" : {
+        "id" : {
+          "description" : "The generation's ID",
+          "format" : "uuid",
+          "type" : "string"
+        }
+      },
+      "required" : [ "id" ],
+      "type" : "object"
+    },
+    "title" : "Get artwork generation"
+  },
   "get_episode" : {
     "annotations" : {
       "destructiveHint" : false,
@@ -1378,6 +1466,37 @@
       "type" : "object"
     },
     "title" : "List accounts"
+  },
+  "list_artwork_generations" : {
+    "annotations" : {
+      "destructiveHint" : false,
+      "idempotentHint" : true,
+      "openWorldHint" : false,
+      "readOnlyHint" : true,
+      "title" : "List artwork generations"
+    },
+    "description" : "Drafts of episodes' pictures, by generation, the latest first: each with what it drafts and how far it is: QUEUED (waiting for its turn, with its place in line), GENERATING (with how many it made of how many), DONE, FAILED (with why) or CANCELLED; and its drafts, each with a link for a few hours",
+    "inputSchema" : {
+      "$schema" : "https://json-schema.org/draft/2020-12/schema",
+      "properties" : {
+        "code" : {
+          "description" : "Only those of this episode: Episode code, e.g. S01E03, or the episode's ID (ideas may not have a code yet)",
+          "type" : "string"
+        },
+        "limit" : {
+          "description" : "At most this many, up to 100; 10 by default",
+          "format" : "int32",
+          "type" : "integer"
+        },
+        "status" : {
+          "description" : "Which: on (queued or generating), done, failed, cancelled or all; all by default",
+          "type" : "string"
+        }
+      },
+      "required" : [ ],
+      "type" : "object"
+    },
+    "title" : "List artwork generations"
   },
   "list_deleted" : {
     "annotations" : {
@@ -4657,6 +4776,61 @@
       "type" : "object"
     },
     "title" : "Upvote idea"
+  },
+  "use_artwork_draft" : {
+    "annotations" : {
+      "destructiveHint" : true,
+      "idempotentHint" : true,
+      "openWorldHint" : true,
+      "readOnlyHint" : false,
+      "title" : "Use artwork draft"
+    },
+    "description" : "Set a draft as the episode's picture, as an upload is set: published at MetaOS's public bucket, saved in the episode's Dropbox folder where it has one, and in its history. As the picture it was drafted for, or another of the same size (a 16:9 draft as any thumbnail or the web picture). One the episode has there already is replaced only with replace",
+    "inputSchema" : {
+      "$schema" : "https://json-schema.org/draft/2020-12/schema",
+      "properties" : {
+        "id" : {
+          "description" : "The draft's ID, from get_artwork_generation",
+          "format" : "uuid",
+          "type" : "string"
+        },
+        "kind" : {
+          "description" : "Which picture: THUMBNAIL, THUMBNAIL_B, THUMBNAIL_C, WEB or COVER; by default the one it was drafted for",
+          "enum" : [ "THUMBNAIL", "THUMBNAIL_B", "THUMBNAIL_C", "WEB", "COVER" ],
+          "type" : "string"
+        },
+        "replace" : {
+          "description" : "Replace the picture the episode has there; false by default",
+          "type" : "boolean"
+        }
+      },
+      "required" : [ "id" ],
+      "type" : "object"
+    },
+    "title" : "Use artwork draft"
+  },
+  "view_artwork_draft" : {
+    "annotations" : {
+      "destructiveHint" : false,
+      "idempotentHint" : true,
+      "openWorldHint" : false,
+      "readOnlyHint" : true,
+      "title" : "View artwork draft"
+    },
+    "description" : "Look at a draft of an episode's picture, e.g. to check its words letter for letter before using it: a JPEG of it, 1024 px wide",
+    "inputSchema" : {
+      "$schema" : "https://json-schema.org/draft/2020-12/schema",
+      "properties" : {
+        "id" : {
+          "description" : "The draft's ID, from get_artwork_generation",
+          "format" : "uuid",
+          "type" : "string"
+        }
+      },
+      "required" : [ "id" ],
+      "type" : "object"
+    },
+    "title" : "View artwork draft"
   },
   "view_dropbox_image" : {
     "annotations" : {

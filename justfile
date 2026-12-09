@@ -130,6 +130,12 @@ architecture:
 preview *ARGS:
     preview/preview.sh {{ARGS}}
 
+# Drafts of an episode's artwork with Google's Nano Banana, for experiments (artwork/README.md): `just artwork S05E11
+# --photo frame.png`; `just artwork --help` says what else
+[positional-arguments]
+artwork *ARGS:
+    node artwork/generate.ts "$@"
+
 # Keycloak's realm metaos through Terraform (infra/keycloak/README.md): `just keycloak plan prod`, `just keycloak apply
 # dev`, `just keycloak adopt dev` for a realm its state doesn't have yet, e.g. a new compose Keycloak's, and `just
 # keycloak smtp-password prod` to send the SMTP password when a plain apply wouldn't (smtp-password.sh). Signs in to

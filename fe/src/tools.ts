@@ -6,7 +6,7 @@ import type { Translate } from '@/i18n'
 // names, but not the descriptions. The names are the tools' own, in every language.
 
 /** The tools' version, as MetaOS gives it to assistants, which `just mcp-tools` writes (McpToolsTest) */
-export const TOOLS_VERSION = '1.13.1'
+export const TOOLS_VERSION = '1.14.0'
 
 export interface Tool {
   name: string
@@ -224,6 +224,12 @@ export const TOOL_GROUPS: { id: string, tools: { name: string }[] }[] = [
       { name: 'set_episode_image' },
       { name: 'remove_episode_image' },
       { name: 'list_episode_images' },
+      { name: 'generate_episode_artwork' },
+      { name: 'list_artwork_generations' },
+      { name: 'get_artwork_generation' },
+      { name: 'cancel_artwork_generation' },
+      { name: 'view_artwork_draft' },
+      { name: 'use_artwork_draft' },
       { name: 'set_person_avatar' },
       { name: 'remove_person_avatar' },
       { name: 'get_person_avatar' },
