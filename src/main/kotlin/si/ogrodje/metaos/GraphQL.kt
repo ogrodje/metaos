@@ -471,13 +471,16 @@ class BadRequestExceptionResolver : DataFetcherExceptionResolverAdapter() {
  * A field counts one, and a list that leads back to where it came from counts its fields that many times over, so
  * nesting those runs out the budget in a few levels instead of running for ages: an event's moreFromOrganiser holds
  * three, so it's three; the others hold any number, so theirs is as much as an organisation's page, which counts 240
- * or so with these, still fits in.
+ * or so with these, still fits in. An event's organisation is one, but leads back to its events, of which anyone gets
+ * every upcoming one, so it counts two as well: events, their organisation's events, theirs, ... run out at the fourth
+ * level, where they fitted six deep before.
  */
 const val MAX_QUERY_DEPTH = 15
 const val MAX_QUERY_FIELDS = 300
 
 private val CYCLIC_LISTS = mapOf(
-    "Event.moreFromOrganiser" to 3, "Organisation.events" to 2, "Organisation.episodes" to 2, "Episode.supportedBy" to 2,
+    "Event.moreFromOrganiser" to 3, "Organisation.events" to 2, "Event.organisation" to 2, "Organisation.episodes" to 2,
+    "Episode.supportedBy" to 2,
 )
 
 @Configuration
