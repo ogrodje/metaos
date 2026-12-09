@@ -1,0 +1,95 @@
+// 1337 mode, a hacker theme the footer's toggle turns on (LeetToggle.vue, leet.ts): the design system's tokens in a
+// terminal's green on black, monospace, square corners, scanlines, and pictures tinted to match. Only under html.leet,
+// which the browser sets once the page is hydrated, so the server's page stays the same for everyone.
+
+html.leet {
+  --ink: #33FF66;
+  --ink-hover: #7DFF9C;
+  --secondary: #2BD957;
+  --muted: #1F9E44;
+  --faint: #145C2A;
+  --accent: #00FFCC;
+  --accent-hover: #66FFE0;
+  --accent-text: #00FFCC;
+  --accent-wash: #002A22;
+  --mark: #003B2E;
+  --surface: #050A06;
+  --hover: #0B1A0F;
+  --rule: #0F3D1C;
+  --hairline: #145C2A;
+  --hairline-strong: #1F9E44;
+  --success: #33FF66;
+  --warning: #FFCC00;
+  --font-sans: 'JetBrains Mono', 'Fira Code', ui-monospace, Menlo, Consolas, monospace;
+  --font-mono: var(--font-sans);
+  --radius: 0;
+  --radius-lg: 0;
+  --radius-sm: 0;
+  --radius-xs: 0;
+
+  &, body {
+    background: #000000 !important;
+  }
+
+  body {
+    text-shadow: 0 0 4px #33FF6688;
+  }
+
+  // A CRT's scanlines
+  body::after {
+    content: '';
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 9999;
+    background: repeating-linear-gradient(0deg, #0000 0 2px, #0006 2px 3px);
+  }
+
+  ::selection {
+    background: #33FF66;
+    color: #000000;
+  }
+
+  h1::before, h2::before, h3::before {
+    content: '> ';
+    color: var(--accent);
+  }
+
+  h1::after {
+    content: '_';
+    animation: leet-blink 1s steps(1) infinite;
+  }
+
+  a:hover {
+    background: var(--ink);
+    color: #000000 !important;
+    text-shadow: none;
+  }
+
+  img {
+    filter: grayscale(1) sepia(1) hue-rotate(70deg) saturate(4) contrast(1.1);
+  }
+
+  [class*='card'], header, footer, dialog, [role='dialog'], [role='menu'], input, button, select, textarea {
+    background: #000000 !important;
+    border-color: var(--hairline) !important;
+    box-shadow: none !important;
+  }
+
+  .avatar, .button.primary, .skip, .leet-toggle::after {
+    color: #000000 !important;
+    text-shadow: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    h1::after {
+      animation: none;
+    }
+  }
+}
+
+@keyframes leet-blink {
+  50% {
+    opacity: 0;
+  }
+}

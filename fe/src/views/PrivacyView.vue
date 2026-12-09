@@ -31,7 +31,7 @@ onMounted(() => {
       <header>
         <h1 id="policy">Politika zasebnosti</h1>
         <p class="meta">
-          Velja od 8. decembra 2026.
+          Velja od 9. decembra 2026.
           <RouterLink class="link" :to="switchLocalePath('en')" hreflang="en" lang="en" @click="rememberLocale('en')">
             In English
           </RouterLink>
@@ -61,8 +61,8 @@ onMounted(() => {
         hrani v ZDA.
       </p>
       <p>
-        <strong>V brskalniku.</strong> Brez prijave stran sama v vašem brskalniku shrani le jezik, ki ste ga izbrali, da se
-        njene strani naslednjič odprejo v njem. Ko se prijavite,
+        <strong>V brskalniku.</strong> Brez prijave stran sama v vašem brskalniku shrani le jezik, ki ste ga izbrali, in ali ste
+        vklopili način 1337, da se njene strani naslednjič odprejo tako. Ko se prijavite,
         si strežnik za prijavo vašo prijavo zapomni v piškotku. Članom ekipe stran shrani še, da so bili prijavljeni
         (da ob vrnitvi ne utripa), in kdaj so nazadnje odprli posamezno epizodo, da vidijo, kaj je novega. Ti podatki
         ne zapustijo vaše naprave.
@@ -171,7 +171,7 @@ onMounted(() => {
       <header>
         <h1 id="policy">Privacy policy</h1>
         <p class="meta">
-          Effective 8 December 2026.
+          Effective 9 December 2026.
           <RouterLink class="link" :to="switchLocalePath('sl')" hreflang="sl" lang="sl" @click="rememberLocale('sl')">
             V slovenščini
           </RouterLink>
@@ -201,8 +201,8 @@ onMounted(() => {
         the United States.
       </p>
       <p>
-        <strong>In your browser.</strong> Without signing in, the site itself keeps only the language you chose in your
-        browser, so its pages open in it next time. Once you
+        <strong>In your browser.</strong> Without signing in, the site itself keeps only the language you chose, and whether
+        you turned on 1337 mode, in your browser, so its pages open that way next time. Once you
         sign in, the sign-in server remembers your sign-in in a cookie. For the team, the site also keeps that they
         were signed in (so it doesn’t flicker when they come back) and when they last opened each episode, to show
         what’s new. None of it leaves your device.
