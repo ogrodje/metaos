@@ -499,6 +499,19 @@ pg-backups-key:
     jq -c . "$key" | secretspec set ELYSIUM_PG_BACKUPS_KEY --from-file - --reason "Elysium's Postgres backups (just pg-backups-key)" >/dev/null
     echo "Key $(jq -r .private_key_id "$key") of $account is ELYSIUM_PG_BACKUPS_KEY: METAOS_SECRETS_REFRESH=1 direnv reload, then infra/elysium/platform/set_secrets.sh" >&2
 
+# A key of service account fencer-scanner (infra/gcp/fencer.tf), Fencer's Infrastructure Scanning's, written to a file
+# only you can read, to upload in Fencer (Admin → Integrations → GCP) and then delete: Fencer keeps it, we don't. Not
+# Terraform's, so none is in its state. As storage-key, each run makes another, and the older ones keep working: delete
+# those no longer used with `gcloud iam service-accounts keys list|delete --iam-account=...`.
+fencer-key file="fencer-scanner-key.json":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    account=fencer-scanner@ogrodje-metaos.iam.gserviceaccount.com
+    umask 077
+    CLOUDSDK_CORE_PROJECT=ogrodje-metaos CLOUDSDK_BILLING_QUOTA_PROJECT=ogrodje-metaos \
+      gcloud iam service-accounts keys create "{{file}}" --iam-account="$account" >&2
+    echo "{{file}}: key $(jq -r .private_key_id "{{file}}") of $account. Upload it in Fencer, then: rm {{file}}" >&2
+
 # Once on a machine, as yourself: gcloud's application default credentials, which secretspec reads Secret Manager with
 # (secretspec.toml). METAOS_TEAM says what you may read (infra/gcp/secrets.tf). It's Google's one such file for all your
 # projects, so its quota project stays whichever gcloud gives it: devenv's `secretspec` bills Secret Manager to
