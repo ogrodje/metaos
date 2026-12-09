@@ -235,6 +235,22 @@ registry-login:
       jq -r '.auths["ams.vultrcr.com"].auth' | base64 -d)
     printf '%s' "${login#*:}" | docker login ams.vultrcr.com --username "${login%%:*}" --password-stdin
 
+# A read-only login of the Vultr registry for Fencer's Container Registry scanning, which scans each image's `latest`
+# (master's), written to a file only you can read, to copy into Fencer (Admin → Integrations → Container Registry:
+# URL ams.vultrcr.com/ogrodje) and then delete: Fencer keeps it, we don't. It doesn't run out; as every Vultr login,
+# it lasts as long as the registry (infra/elysium/README.md, Images)
+fencer-registry-login file="fencer-registry-login.txt":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    auth="Authorization: Bearer ${VULTR_API_KEY:?VULTR_API_KEY: secretspec set VULTR_API_KEY}"
+    id=$(curl -sSf -H "$auth" https://api.vultr.com/v2/registries | jq -r '.registries[] | select(.name == "ogrodje") | .id')
+    login=$(curl -sSf -X OPTIONS -H "$auth" \
+      "https://api.vultr.com/v2/registry/$id/docker-credentials?expiry_seconds=0&read_write=false" |
+      jq -r '.auths["ams.vultrcr.com"].auth' | base64 -d)
+    umask 077
+    printf 'URL: ams.vultrcr.com/ogrodje\nUsername: %s\nPassword: %s\n' "${login%%:*}" "${login#*:}" > "{{file}}"
+    echo "{{file}}: a read-only login of ams.vultrcr.com/ogrodje. Copy it into Fencer, then: rm {{file}}" >&2
+
 # CI's way into the Elysium cluster (.github/workflows/elysium-factory.yml), in place of Vultr's kubeconfig, which takes
 # the Vultr API key, limited to its owners' addresses: the service account elysium-terraform in kube-system,
 # cluster-admin as that kubeconfig is, and its token, the API's address and its CA into the secrets, scope elysium
