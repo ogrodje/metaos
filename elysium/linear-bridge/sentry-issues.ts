@@ -460,6 +460,8 @@ export class SentryIssues {
   #github: PullRequests | null;
   #analyse: Analyse | null;
   #now: () => Date;
+  /** Told of each new issue once it's in Linear, e.g. to say so on Discord (bridge.ts); what it throws is only logged */
+  onTaken: Analyse | null = null;
 
   constructor(
     config: SentryIssuesConfig,
@@ -516,6 +518,7 @@ export class SentryIssues {
       attachment: { url, title: issue.shortId, subtitle: issue.culprit ?? issue.title },
     });
     log("sentry: in linear", { issue: issue.shortId, linear: linear.identifier });
+    if (this.onTaken) await this.onTaken(linear, issue, url).catch((e) => log("sentry: taken", { issue: issue.shortId, error: String(e) }));
     await this.#sentry
       .comment(issue.id, `In Linear as [${linear.identifier}](${linear.url}).`)
       .catch((e) => log("sentry comment", { issue: issue.shortId, error: String(e) }));

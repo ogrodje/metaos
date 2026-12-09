@@ -31,7 +31,7 @@ class RacunalniskiMuzejParserTest {
         </body></html>"""
 
     // An event's page: the order box with its place and the addtocalendar.com links, month first
-    private fun detail(postId: Int, title: String, start: String, end: String, location: String?, calendar: Boolean = true): String {
+    private fun detail(postId: Int, title: String, start: String, end: String, location: String?, calendar: Boolean = true, body: String = "", admission: String = ""): String {
         val atc = "http://addtocalendar.com/atc/ical?utz=420&amp;uln=en-US&amp;vjs=1.5&amp;e[0][date_start]=$start" +
             "&amp;e[0][date_end]=$end&amp;e[0][timezone]=&amp;e[0][title]=$title&amp;e[0][description]=Opis &amp; več"
         val place = location?.let { """<li><span class="label">Lokacija:</span><span>$it</span></li>""" } ?: ""
@@ -41,8 +41,9 @@ class RacunalniskiMuzejParserTest {
         <div class="single_event"><div class="container">
           <div class="title_top"><h1 class="second_font">$title</h1>
             <div class="value_mid"><span class="event-date">sreda,&nbsp;02/12/2026</span></div></div>
+          <div class="event_intro"><div class="content">$body</div></div>
           $sync
-          <div class="wrapper_order"><div class="order_ticket"><ul class="info_order">
+          <div class="wrapper_order"><div class="order_ticket">$admission<ul class="info_order">
             <li><span class="label">Vrsta:</span> <span>Posebni dogodki</span></li>
             $place
           </ul></div></div>
@@ -90,6 +91,52 @@ class RacunalniskiMuzejParserTest {
         assertNull(event.locationAddress)
         assertEquals("Opis dogodka Obisk Dedka Mraza.", event.description)
         assertEquals("$host/event/dedek-mraz/", event.eventUrl)
+    }
+
+    @Test
+    fun `keeps the museum body and timetable in order instead of the search snippet`() {
+        val source = FakeWeb(mapOf(
+            "$host/event/" to archive(card("internet", "35 let interneta v Sloveniji")),
+            "$host/event/internet/" to detail(
+                18931, "35 let interneta v Sloveniji", "12/07/2026 14:00", "12/07/2026 17:00", "Računalniški muzej",
+                body = """
+                    <p>Pogovor o prvih letih interneta.</p>
+                    <table><tbody><tr><th>Ura</th><th>Program</th></tr>
+                    <tr><td>14:30</td><td><strong>Predavanje</strong><br>Borka Jerman Blažič</td></tr>
+                    <tr><td>16:20</td><td><p>LAN party</p><p>Igre na starih računalnikih.</p></td></tr></tbody></table>
+                    <p>Po programu še druženje.</p>
+                    <script>window.secret = 'not part of the description';</script>
+                    <p hidden>Skrita predloga.</p>
+                """.trimIndent(),
+                admission = """<button class="button_order">Prost vstop</button>""",
+            ),
+        ))
+        val found = RacunalniskiMuzejParser.parse(context(source), URI(host)).single()
+        assertEquals(
+            listOf(
+                "Prost vstop", "Pogovor o prvih letih interneta.", "Ura · Program",
+                "14:30 · Predavanje Borka Jerman Blažič",
+                "16:20 · LAN party Igre na starih računalnikih.", "Po programu še druženje.",
+            ),
+            found.description?.split("\n\n"),
+        )
+        assertEquals(LocalTime.of(14, 0), found.start.atZone(LJUBLJANA).toLocalTime())
+        assertEquals(LocalTime.of(17, 0), found.end?.atZone(LJUBLJANA)?.toLocalTime())
+        assertEquals("Računalniški muzej", found.locationName)
+        assertEquals("$host/event/internet/", found.eventUrl)
+    }
+
+    @Test
+    fun `an empty body falls back to metadata and a booking button is not a price`() {
+        val source = FakeWeb(mapOf(
+            "$host/event/" to archive(card("empty", "Meta")),
+            "$host/event/empty/" to detail(
+                18932, "Meta", "12/07/2026 14:00", "12/07/2026 17:00", null,
+                body = "<p>&nbsp;</p><p hidden>Skrita predloga.</p>",
+                admission = """<button class="button_order">Vstopnice</button>""",
+            ),
+        ))
+        assertEquals("Opis dogodka Meta.", RacunalniskiMuzejParser.parse(context(source), URI(host)).single().description)
     }
 
     @Test

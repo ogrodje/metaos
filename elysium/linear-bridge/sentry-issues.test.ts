@@ -292,6 +292,20 @@ describe("from Sentry", () => {
     assert.equal(analysed.length, 1);
   });
 
+  it("whoever's to be told of a new one (Discord) is, once it's in Linear; when that fails, the rest goes on", async () => {
+    const { sentry, analysed, sync: s } = sync();
+    const told: string[] = [];
+    s.onTaken = async (l, i) => {
+      told.push(`${i.shortId} ${l.identifier}`);
+      throw new Error("Discord is down");
+    };
+    await s.fromSentry(event("created", SENTRY));
+    await s.fromSentry(event("created", SENTRY));
+    assert.deepEqual(told, ["METAOS-4 OG-200"]);
+    assert.equal(sentry.comments.length, 1);
+    assert.equal(analysed.length, 1);
+  });
+
   it("without triage, in the team's default state; without the look, when it's off", async () => {
     const { linear, analysed, sync: s } = sync({ analyse: false });
     linear.triage = null;

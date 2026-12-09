@@ -20,6 +20,7 @@ on:
       - infra/elysium/factory/**
       - elysium/linear-bridge/bridge.ts
       - elysium/linear-bridge/sentry-issues.ts
+      - elysium/linear-bridge/discord.ts
       - elysium/previews/manager.ts
       - elysium/canvas-settings/settings.ts
       - elysium/canvas-settings/agent-memory.md
@@ -31,6 +32,7 @@ on:
       - infra/elysium/factory/**
       - elysium/linear-bridge/bridge.ts
       - elysium/linear-bridge/sentry-issues.ts
+      - elysium/linear-bridge/discord.ts
       - elysium/previews/manager.ts
       - elysium/canvas-settings/settings.ts
       - elysium/canvas-settings/agent-memory.md

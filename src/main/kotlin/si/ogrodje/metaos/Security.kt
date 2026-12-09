@@ -116,6 +116,9 @@ class SecurityConfig {
             it.requestMatchers("/graphql").permitAll()
             // Which tables changed, for the front-end's pages to load again (Changes.kt)
             it.requestMatchers(HttpMethod.GET, "/events").permitAll()
+            // Discord's interactions, which it signs rather than sending a token: DiscordInteractions checks the signature,
+            // and acts as whoever used the command, by their Discord account in Keycloak (DiscordUsers)
+            it.requestMatchers(HttpMethod.POST, "/discord/interactions").permitAll()
             // Thumbnails of the pictures in episodes' and sessions' Koofr and Dropbox folders (KoofrPhotos.kt, DropboxPictures.kt)
             it.requestMatchers("/koofr/**", "/dropbox/**").access(approved(API_READ_SCOPE))
             // The error page of a request let in, e.g. a 404, which would otherwise become a 401

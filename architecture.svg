@@ -1,10 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="1240" height="1190" viewBox="0 0 1240 1190" role="img" aria-label="MetaOS's architecture: the browser and MCP clients reach MetaOS and Keycloak through Cloudflare, whose tunnel's cloudflared, in the cluster, sends each path to its Service, with no ingress controller. The browser gets its pages from the front-end, metaos-web, which renders those anyone may see from MetaOS's GraphQL API, and Cloudflare caches them; then it asks MetaOS itself. MetaOS checks tokens with Keycloak's keys; Keycloak signs people in with Discord or Google, and mails as iva@ogrodje.si. MetaOS keeps its data in the shared Postgres, CloudNativePG's main-cluster, which tells it what changed for the browser's pages to show right away, and which is backed up to Cloud Storage with Barman Cloud. MetaOS calls Cloud Storage, Google Drive, Gmail, Koofr and Dropbox, knows Ogrodje's YouTube channel and uploads private videos there, fetches pictures and the previews of the posts that promote episodes from anywhere on the web, posts the week's public events to Discord through a webhook, and gathers the events it lists from their organisers' pages, Meetup, Eventbrite, iCal and Luma, through the scrapers, a pod of its own in the cluster that works on its workflows as Temporal's worker. Its workflows run on Temporal, a server of its own in the cluster, whose databases are in the shared Postgres; MetaOS's pods are its workers, and transcribe episodes with Google's Speech-to-Text or Soniox. Its feature flags are Unleash's, a server of its own in the cluster, whose database is in the shared Postgres; MetaOS reads them with Unleash's SDK, as does the front-end's server for the browser. Temporal's and Unleash's UIs are the team's only, behind Cloudflare Access. It reaches Ogrodje's Patreon through patreon-gateway, a pod of its own in the cluster with three containers: the gateway, which reads the campaign, its tiers, posts and members through Patreon's API with the creator token it keeps and refreshes, and uploads episodes' audio and video, from links to MetaOS's bucket that MetaOS signs, straight to Patreon; a headless Chromium, in Playwright's own image, in which the gateway makes and changes drafts in Patreon's web app, signed in as the bot, Iva, as the activities of MetaOS's workflows, which it works on as Temporal's worker, one at a time, trying again while Patreon turns it away (a person publishes them, in Patreon); and Tailscale, through which only the browser goes out, by nuc8, the tailnet's exit node, outside any datacenter, as Patreon's bot check turns away the cluster's address. Sentry gets the errors and warnings of MetaOS, patreon-gateway and the scrapers from its SDK in each, with a share of MetaOS's requests as traces, the errors and traces of the browser and the front-end's server, and checks from outside that MetaOS answers; nothing scrapes the services' metrics yet. It copies pictures to its public bucket in Cloud Storage, from which the browser loads them at media.ogrodje.si, cached by Cloudflare. The team's pictures (an episode's artwork, avatars and logos), from the browser or an agent, and an episode's video and audio go straight to MetaOS's private bucket, with a URL MetaOS signs, and MetaOS takes them from there. Everything runs on Elysium, Ogrodje's Kubernetes cluster at Vultr, in Amsterdam, in namespace metaos-prod, beside Elysium's factory, where agents' Canvases work, MetaOS's previews run and a bridge makes Sentry's issues Linear's. GitHub Actions tests and builds the images, pushes them to Vultr's registry and deploys them, with secrets from Google's Secret Manager.">
+<svg xmlns="http://www.w3.org/2000/svg" width="1430" height="1290" viewBox="0 0 1430 1290" role="img" aria-label="MetaOS's architecture: the browser and MCP clients reach MetaOS and Keycloak through Cloudflare, whose tunnel's cloudflared, in the cluster, sends each path to its Service, with no ingress controller. The browser gets its pages from the front-end, metaos-web, which renders those anyone may see from MetaOS's GraphQL API, and Cloudflare caches them; then it asks MetaOS itself. MetaOS checks tokens with Keycloak's keys; Keycloak signs people in with Discord or Google, and mails as iva@ogrodje.si. MetaOS keeps its data in the shared Postgres, CloudNativePG's main-cluster, which tells it what changed for the browser's pages to show right away, and which is backed up to Cloud Storage with Barman Cloud. MetaOS calls Cloud Storage, Google Drive, Gmail, Koofr and Dropbox, knows Ogrodje's YouTube channel and uploads private videos there, fetches pictures and the previews of the posts that promote episodes from anywhere on the web, posts the week's public events to Discord through a webhook and is Iva, its bot in Ogrodje's Discord server, both ways: Discord sends it the commands, buttons and forms people use, signed, which it carries out as them, and it tells the team's channels and forum what changed and takes the forum's messages as comments, through Discord's Gateway, and asks OpenRouter's model Iva's /ask questions, with tools that only read, and gathers the events it lists from their organisers' pages, Meetup, Eventbrite, iCal and Luma, through the scrapers, a pod of its own in the cluster that works on its workflows as Temporal's worker. Its workflows run on Temporal, a server of its own in the cluster, whose databases are in the shared Postgres; MetaOS's pods are its workers, and transcribe episodes with Google's Speech-to-Text or Soniox. Its feature flags are Unleash's, a server of its own in the cluster, whose database is in the shared Postgres; MetaOS reads them with Unleash's SDK, as does the front-end's server for the browser. Temporal's and Unleash's UIs are the team's only, behind Cloudflare Access. It reaches Ogrodje's Patreon through patreon-gateway, a pod of its own in the cluster with three containers: the gateway, which reads the campaign, its tiers, posts and members through Patreon's API with the creator token it keeps and refreshes, and uploads episodes' audio and video, from links to MetaOS's bucket that MetaOS signs, straight to Patreon; a headless Chromium, in Playwright's own image, in which the gateway makes and changes drafts in Patreon's web app, signed in as the bot, Iva, as the activities of MetaOS's workflows, which it works on as Temporal's worker, one at a time, trying again while Patreon turns it away (a person publishes them, in Patreon); and Tailscale, through which only the browser goes out, by nuc8, the tailnet's exit node, outside any datacenter, as Patreon's bot check turns away the cluster's address. Sentry gets the errors and warnings of MetaOS, patreon-gateway and the scrapers from its SDK in each, with a share of MetaOS's requests as traces, the errors and traces of the browser and the front-end's server, and checks from outside that MetaOS answers; nothing scrapes the services' metrics yet. It copies pictures to its public bucket in Cloud Storage, from which the browser loads them at media.ogrodje.si, cached by Cloudflare. The team's pictures (an episode's artwork, avatars and logos), from the browser or an agent, and an episode's video and audio go straight to MetaOS's private bucket, with a URL MetaOS signs, and MetaOS takes them from there. Everything runs on Elysium, Ogrodje's Kubernetes cluster at Vultr, in Amsterdam, in namespace metaos-prod, beside Elysium's factory, where agents' Canvases work, MetaOS's previews run and a bridge makes Sentry's issues Linear's and is Elysium, the factory's bot in Discord: it holds Discord's Gateway and calls its REST API from the cluster, to start agents' tasks from the tasks forum and commands, keep each task's thread up to date and send notices, with no address of its own. GitHub Actions tests and builds the images, pushes them to Vultr's registry and deploys them, with secrets from Google's Secret Manager.">
   <!--
     MetaOS's architecture, the source of architecture.png (`just architecture` renders it). Keep it in step with the
-    system: CLAUDE.md says when.
+    system: CLAUDE.md says when. Laid out as: clients at the left, the cluster in the middle, outside services at the
+    right in groups, which MetaOS reaches through one bus.
   -->
-  <style>
+<style>
     @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;display=swap');
 
     text { font-family: Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif; font-size: 12px; fill: #525252; }
@@ -23,336 +24,249 @@
     .edge { fill: none; stroke: #77727A; stroke-width: 1.25; }
     .head { fill: #77727A; }
   </style>
-
-  <defs>
-    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-      <path class="head" d="M0,1 L9,5 L0,9 z"/>
-    </marker>
-  </defs>
-
-  <rect width="1240" height="1190" fill="#FFFFFF"/>
-
-  <!-- Room above for the pictures' way from Cloud Storage to the browser -->
-  <g transform="translate(0 30)">
-
-  <!-- Column headings -->
-  <text class="col" x="20" y="40">CLIENTS</text>
-  <text class="col" x="1060" y="40">OUTSIDE SERVICES</text>
-  <text class="m" x="1060" y="58">called by MetaOS</text>
-
-  <!-- The edge: TLS at Cloudflare, then its tunnel, whose cloudflared in the cluster sends each path to its Service -->
-  <rect class="band" x="232" y="92" width="30" height="608" rx="6"/>
-  <text class="m" transform="translate(251 396) rotate(-90)" text-anchor="middle">Cloudflare: TLS, caches public pages → its Tunnel, cloudflared in the cluster, by path</text>
-
-  <!-- Cluster and namespace: Elysium, Vultr's VKE in Amsterdam, since 2026-12-02 -->
-  <rect class="zone" x="276" y="66" width="748" height="1072" rx="12"/>
-  <text class="zl" x="292" y="88">Elysium · Vultr Kubernetes, Amsterdam</text>
-  <rect class="zone" x="292" y="100" width="716" height="806" rx="10"/>
-  <text class="zl" x="308" y="122">namespace metaos-prod</text>
-
-  <!-- Browser -->
-  <rect class="box" x="20" y="140" width="180" height="220" rx="8"/>
-  <text class="t" x="36" y="166">Browser</text>
-  <text x="36" y="186">Vue 3 front-end</text>
-  <text class="m" x="36" y="206">hydrates the server's page</text>
-  <text class="m" x="36" y="232">keycloak-js keeps the</text>
-  <text class="m" x="36" y="248">token in memory</text>
-  <text class="m" x="36" y="274">pages show changes as</text>
-  <text class="m" x="36" y="290">they happen, without</text>
-  <text class="m" x="36" y="306">reloading</text>
-  <text class="m" x="36" y="332">Sentry's SDK: errors,</text>
-  <text class="m" x="36" y="348">traces</text>
-
-  <!-- The front-end: renders the pages anyone may see, from MetaOS's API, as someone who isn't signed in, and the
-       upcoming events as a calendar that calendar apps subscribe to (/dogodki.ics) -->
-  <rect class="box" x="410" y="136" width="180" height="70" rx="8"/>
-  <text class="t" x="426" y="156">metaos-web</text>
-  <text class="m" x="574" y="156" text-anchor="end">Nuxt</text>
-  <text class="m" x="426" y="172">renders the public pages,</text>
-  <text class="m" x="426" y="186">as for one not signed in,</text>
-  <text class="m" x="426" y="200">and events for calendar apps</text>
-
-  <!-- MCP clients -->
-  <rect class="box" x="20" y="470" width="180" height="96" rx="8"/>
-  <text class="t" x="36" y="496">MCP clients</text>
-  <text x="36" y="516">Claude Code, claude.ai,</text>
-  <text x="36" y="534">ChatGPT, Codex,</text>
-  <text x="36" y="552">MCP Inspector</text>
-
-  <!-- Keycloak -->
-  <rect class="box" x="410" y="350" width="180" height="142" rx="8"/>
-  <text class="t" x="426" y="376">Keycloak</text>
-  <text class="mono m" x="426" y="394">metaos-auth.ogrodje.si</text>
-  <text x="426" y="416">realm metaos</text>
-  <text class="m" x="426" y="436">sign-in: Discord, Google</text>
-  <text class="m" x="426" y="452">remembered 30 days idle,</text>
-  <text class="m" x="426" y="468">90 days at most</text>
-  <text class="m" x="426" y="484">mails as iva@ogrodje.si</text>
-
-  <!-- MetaOS -->
-  <rect class="box main" x="664" y="144" width="324" height="450" rx="10"/>
-  <text class="t" x="680" y="170">MetaOS</text>
-  <text class="m" x="972" y="170" text-anchor="end">Spring Boot · Kotlin</text>
-  <text class="mono m" x="680" y="188">ogrodje.si</text>
-
-  <rect class="row" x="676" y="196" width="300" height="36" rx="5"/>
-  <text class="mono" x="688" y="218">/graphql</text>
-  <text x="812" y="218">data, the team's with a token</text>
-  <rect class="row" x="676" y="238" width="300" height="36" rx="5"/>
-  <text class="mono" x="688" y="260">/koofr, /dropbox</text>
-  <text x="812" y="260">picture thumbnails</text>
-  <rect class="row" x="676" y="280" width="300" height="36" rx="5"/>
-  <text class="mono" x="688" y="302">/events</text>
-  <text x="812" y="302">what changed, as it does</text>
-
-  <text class="col" x="680" y="366">INSIDE</text>
-  <text x="680" y="388">episodes, people, sessions, organisations, events</text>
-  <text x="680" y="408">every change logged: who, with</text>
-  <text x="680" y="426">which client and which MCP tool</text>
-  <text x="680" y="448">outside connections checked hourly</text>
-  <text x="680" y="470">transcripts and events in workflows</text>
-
-  <rect class="row" x="676" y="500" width="300" height="36" rx="5"/>
-  <text class="mono" x="688" y="522">/mcp</text>
-  <text x="812" y="522">tools for AI assistants</text>
-  <rect class="row" x="676" y="542" width="300" height="36" rx="5"/>
-  <text class="mono" x="688" y="564">:9090</text>
-  <text x="812" y="564">actuator: health, metrics</text>
-
-  <!-- Postgres, Elysium's, in namespace pg, shared with the cluster's other apps; backed up to Cloud Storage -->
-  <rect class="box" x="664" y="924" width="324" height="192" rx="8"/>
-  <text class="t" x="680" y="948">Postgres</text>
-  <text class="m" x="972" y="948" text-anchor="end">CNPG pg/main-cluster, shared</text>
-  <rect class="row" x="676" y="960" width="146" height="44" rx="5"/>
-  <text class="mono" x="688" y="978">metaos</text>
-  <text class="m" x="688" y="995">domain, audit_log</text>
-  <rect class="row" x="830" y="960" width="146" height="44" rx="5"/>
-  <text class="mono" x="842" y="978">metaos_keycloak</text>
-  <text class="m" x="842" y="995">Keycloak's realm</text>
-  <rect class="row" x="676" y="1012" width="300" height="44" rx="5"/>
-  <text class="mono" x="688" y="1030">metaos_temporal(_visibility)</text>
-  <text class="m" x="688" y="1047">Temporal's workflows, and what it lists of them</text>
-  <rect class="row" x="676" y="1064" width="300" height="44" rx="5"/>
-  <text class="mono" x="688" y="1082">metaos_unleash</text>
-  <text class="m" x="688" y="1099">Unleash's flags and users</text>
-
-  <!-- patreon-gateway: Ogrodje's Patreon for MetaOS alone, in the namespace, no Ingress; one pod, three containers -->
-  <rect class="box" x="708" y="636" width="280" height="254" rx="8"/>
-  <text class="t" x="724" y="660">patreon-gateway</text>
-  <text class="m" x="972" y="660" text-anchor="end">one pod</text>
-  <text class="m" x="724" y="678">Ogrodje's Patreon, for MetaOS alone</text>
-  <rect class="row" x="720" y="690" width="256" height="48" rx="5"/>
-  <text class="mono" x="732" y="710">gateway</text>
-  <text class="m" x="806" y="710">Spring Boot: API, and</text>
-  <text class="m" x="806" y="726">Temporal's worker</text>
-  <rect class="row" x="720" y="760" width="256" height="48" rx="5"/>
-  <text class="mono" x="732" y="780">browser</text>
-  <text class="m" x="806" y="780">Chromium, headless,</text>
-  <text class="m" x="806" y="796">Playwright's own image</text>
-  <rect class="row" x="720" y="830" width="256" height="48" rx="5"/>
-  <text class="mono" x="732" y="850">tailscale</text>
-  <text class="m" x="806" y="850">ephemeral machine,</text>
-  <text class="m" x="806" y="866">the browser's way out</text>
-  <path class="edge" d="M744 738 V758" marker-end="url(#arrow)"/>
-  <text class="m" x="754" y="753">Playwright, :3000</text>
-  <path class="edge" d="M744 808 V828" marker-end="url(#arrow)"/>
-  <text class="m" x="754" y="823">SOCKS5, :1055</text>
-  <path class="edge" d="M898 594 V634" marker-end="url(#arrow)"/>
-  <text class="m" x="890" y="610" text-anchor="end">reads: posts, members,</text>
-  <text class="m" x="890" y="626" text-anchor="end">drafts, download links</text>
-  <!-- The gateway reads through Patreon's API and uploads files to it straight from the cluster -->
-  <path class="edge" d="M976 704 H1058" marker-end="url(#arrow)"/>
-  <text class="m" x="1017" y="698" text-anchor="middle">API, uploads</text>
-  <!-- The browser's pages go out through nuc8, outside any datacenter: Patreon's bot check turns away the cluster's address,
-       not nuc8's -->
-  <path class="edge" d="M976 854 H1058" marker-end="url(#arrow)"/>
-  <text class="m" x="1017" y="848" text-anchor="middle">tailnet</text>
-  <rect class="box" x="1060" y="816" width="160" height="76" rx="8"/>
-  <text class="t" x="1076" y="840">nuc8</text>
-  <text class="m" x="1076" y="858">the tailnet's exit node,</text>
-  <text class="m" x="1076" y="874">outside any datacenter</text>
-  <path class="edge" d="M1092 816 V738" marker-end="url(#arrow)"/>
-  <text class="m" x="1100" y="772">web app, from</text>
-  <text class="m" x="1100" y="788">nuc8's address</text>
-
-  <!-- Temporal: one pod, its services all in one; MetaOS's pods are its workers; its UI is the team's only, behind
-       Cloudflare Access, at metaos-temporal.ogrodje.dev -->
-  <rect class="box" x="512" y="640" width="164" height="150" rx="8"/>
-  <text class="t" x="528" y="664">Temporal</text>
-  <text class="m" x="660" y="664" text-anchor="end">1.32</text>
-  <text class="m" x="528" y="682">durable workflows</text>
-  <rect class="row" x="524" y="694" width="140" height="34" rx="5"/>
-  <text class="mono" x="534" y="716">server</text>
-  <text class="m" x="590" y="716">one pod</text>
-  <rect class="row" x="524" y="742" width="140" height="34" rx="5"/>
-  <text class="mono" x="534" y="763">ui</text>
-  <text class="m" x="590" y="763">Access only</text>
-  <path class="edge" d="M670 594 V638" marker-end="url(#arrow)"/>
-  <text class="m" x="662" y="612" text-anchor="end">workflows, as</text>
-  <text class="m" x="662" y="627" text-anchor="end">its workers</text>
-  <path class="edge" d="M670 790 V922" marker-end="url(#arrow)"/>
-  <!-- patreon-gateway polls Temporal's task queue patreon: the changes MetaOS's workflows make in Patreon -->
-  <path class="edge" d="M720 714 H678" marker-end="url(#arrow)"/>
-
-  <!-- scrapers: Goo's parsers in Kotlin, Temporal's worker on task queue scrapers, for MetaOS's events sync; Chromium
-       beside it for the sites that need one; they read the organisers' pages, Event sources at the right -->
-  <rect class="box" x="516" y="806" width="146" height="98" rx="8"/>
-  <text class="t" x="530" y="828">scrapers</text>
-  <text class="m" x="646" y="828" text-anchor="end">one pod</text>
-  <text class="m" x="530" y="846">organisers' events:</text>
-  <text class="m" x="530" y="862">Meetup, Eventbrite,</text>
-  <text class="m" x="530" y="878">iCal, Luma, sites;</text>
-  <text class="m" x="530" y="894">Temporal's worker</text>
-  <path class="edge" d="M590 806 V792" marker-end="url(#arrow)"/>
-
-  <!-- Unleash: the feature flags, which MetaOS and the front-end's server read with its SDKs; its UI the team's only,
-       behind Cloudflare Access, at metaos-unleash.ogrodje.dev -->
-  <rect class="box" x="316" y="640" width="108" height="132" rx="8"/>
-  <text class="t" x="330" y="664">Unleash</text>
-  <text class="m" x="330" y="682">feature flags</text>
-  <text class="m" x="330" y="700">for MetaOS and</text>
-  <text class="m" x="330" y="716">metaos-web</text>
-  <text class="m" x="330" y="740">UI: Cloudflare</text>
-  <text class="m" x="330" y="756">Access only</text>
-  <path class="edge" d="M664 582 H390 V638" marker-end="url(#arrow)"/>
-  <text class="m" x="600" y="577" text-anchor="middle">flags, every 15 s</text>
-  <path class="edge" d="M340 772 V1086 H662" marker-end="url(#arrow)"/>
-
-  <!-- Elysium's factory, beside MetaOS in the cluster (infra/elysium/factory): agents' Canvases, MetaOS's previews, and
-       the bridge that makes Sentry's issues Linear's. No Prometheus yet, so nothing scrapes the services' metrics -->
-  <rect class="box" x="410" y="924" width="180" height="124" rx="8"/>
-  <text class="t" x="426" y="948">Elysium's factory</text>
-  <text class="m" x="426" y="968">agents' Canvases,</text>
-  <text class="m" x="426" y="984">MetaOS's previews at</text>
-  <text class="mono m" x="426" y="1000">preview-N.ogrodje.dev</text>
-  <text class="m" x="426" y="1020">the bridge: Sentry's</text>
-  <text class="m" x="426" y="1036">issues to Linear</text>
-
-  <!-- Outside services; dashed: connected and checked, but no feature uses it yet -->
-  <rect class="box" x="1060" y="132" width="160" height="36" rx="8"/>
-  <text class="t" x="1076" y="147">Cloud Storage</text>
-  <text class="m" x="1076" y="161">pictures, video, audio · key</text>
-  <rect class="box" x="1060" y="172" width="160" height="36" rx="8"/>
-  <text class="t" x="1076" y="187">Google Drive</text>
-  <text class="m" x="1076" y="201">docs · refresh token</text>
-  <rect class="box unused" x="1060" y="212" width="160" height="36" rx="8"/>
-  <text class="t" x="1076" y="227">Gmail</text>
-  <text class="m" x="1076" y="241">not used yet</text>
-  <rect class="box" x="1060" y="252" width="160" height="36" rx="8"/>
-  <text class="t" x="1076" y="267">YouTube</text>
-  <text class="m" x="1076" y="281">channel · private uploads</text>
-  <rect class="box" x="1060" y="292" width="160" height="36" rx="8"/>
-  <text class="t" x="1076" y="307">Koofr</text>
-  <text class="m" x="1076" y="321">recordings, photos</text>
-  <rect class="box" x="1060" y="332" width="160" height="36" rx="8"/>
-  <text class="t" x="1076" y="347">Dropbox</text>
-  <text class="m" x="1076" y="361">artwork, episode files</text>
-  <rect class="box" x="1060" y="372" width="160" height="36" rx="8"/>
-  <text class="t" x="1076" y="387">Discord</text>
-  <text class="m" x="1076" y="401">weekly events · webhook</text>
-  <rect class="box" x="1060" y="412" width="160" height="36" rx="8"/>
-  <text class="t" x="1076" y="427">Event sources</text>
-  <text class="m" x="1076" y="441">Meetup, iCal · scrapers</text>
-  <rect class="box" x="1060" y="452" width="160" height="36" rx="8"/>
-  <text class="t" x="1076" y="467">Speech-to-Text</text>
-  <text class="m" x="1076" y="481">Google · transcripts · EU</text>
-  <rect class="box" x="1060" y="492" width="160" height="36" rx="8"/>
-  <text class="t" x="1076" y="507">Soniox</text>
-  <text class="m" x="1076" y="521">transcripts, speakers · US</text>
-  <rect class="box" x="1060" y="532" width="160" height="36" rx="8"/>
-  <text class="t" x="1076" y="547">The web</text>
-  <text class="m" x="1076" y="561">posts' previews, pictures</text>
-  <rect class="box" x="1060" y="636" width="160" height="100" rx="8"/>
-  <text class="t" x="1076" y="660">Patreon</text>
-  <text class="m" x="1076" y="680">API: tiers, posts,</text>
-  <text class="m" x="1076" y="696">members · creator token</text>
-  <text class="m" x="1076" y="714">web app, as Iva: drafts,</text>
-  <text class="m" x="1076" y="730">audio, video (not published)</text>
-  <!-- Sentry, US: its SDK in MetaOS, patreon-gateway, the scrapers, the front-end and the browser; an uptime check -->
-  <rect class="box" x="1060" y="574" width="160" height="56" rx="8"/>
-  <text class="t" x="1076" y="591">Sentry</text>
-  <text class="m" x="1076" y="607">US · errors, logs, traces;</text>
-  <text class="m" x="1076" y="622">browser, uptime check</text>
-  <text class="m" x="1060" y="922">all but Discord, event sources,</text>
-  <text class="m" x="1060" y="938">speech-to-text, the web and</text>
-  <text class="m" x="1060" y="954">Sentry checked hourly,</text>
-  <text class="m" x="1060" y="970">reported as</text>
-  <text class="mono m" x="1060" y="986">metaos_*_connected</text>
-
-  <!-- Postgres's backups: Barman Cloud to a bucket of their own, ogrodje-metaos-pg-backups -->
-  <rect class="box" x="1060" y="1006" width="160" height="64" rx="8"/>
-  <text class="t" x="1076" y="1028">Postgres backups</text>
-  <text class="m" x="1076" y="1046">Cloud Storage · Barman</text>
-  <text class="m" x="1076" y="1062">point-in-time recovery</text>
-  <path class="edge" d="M988 1038 H1058" marker-end="url(#arrow)"/>
-
-  <!-- Delivery: GitHub Actions tests and builds the images, pushes them to Vultr's registry beside Elysium and deploys
-       them to metaos-prod as metaos-deployer, with its secrets from Google's Secret Manager -->
-  <text class="col" x="20" y="770">DELIVERY</text>
-  <rect class="box" x="20" y="790" width="180" height="148" rx="8"/>
-  <text class="t" x="36" y="814">GitHub Actions</text>
-  <text class="m" x="36" y="834">tests, builds the images,</text>
-  <text class="m" x="36" y="850">pushes them to Vultr's</text>
-  <text class="m" x="36" y="866">registry beside Elysium</text>
-  <text class="m" x="36" y="882">and deploys them, as</text>
-  <text class="mono m" x="36" y="898">metaos-deployer</text>
-  <text class="m" x="36" y="922">secrets: Secret Manager</text>
-  <path class="edge" d="M200 866 H290" marker-end="url(#arrow)"/>
-  <text class="m" x="238" y="859" text-anchor="middle">deploys</text>
-
-  <!-- Browser to the front-end for its pages, which asks MetaOS's GraphQL API inside the cluster -->
-  <path class="edge" d="M200 166 H408" marker-end="url(#arrow)"/>
-  <text class="m" x="350" y="160" text-anchor="middle">pages</text>
-  <path class="edge" d="M590 172 H662" marker-end="url(#arrow)"/>
-  <text class="m" x="626" y="165" text-anchor="middle">GraphQL</text>
-
-  <!-- Browser to MetaOS and Keycloak -->
-  <path class="edge" d="M200 214 H662" marker-end="url(#arrow)"/>
-  <path class="edge" d="M200 256 H662" marker-end="url(#arrow)"/>
-  <path class="edge" d="M200 298 H662" marker-end="url(#arrow)"/>
-  <path class="edge" d="M110 360 V400 H408" marker-end="url(#arrow)"/>
-  <text class="m" x="402" y="376" text-anchor="end">signs in, PKCE;</text>
-  <text class="m" x="402" y="394" text-anchor="end">links sign-ins</text>
-
-  <!-- MCP clients to Keycloak and MetaOS -->
-  <path class="edge" d="M110 470 V440 H408" marker-end="url(#arrow)"/>
-  <text class="m" x="402" y="434" text-anchor="end">registers, signs in</text>
-  <path class="edge" d="M200 518 H662" marker-end="url(#arrow)"/>
-  <text class="m" x="570" y="511" text-anchor="middle">MCP over HTTP, with the token</text>
-
-  <!-- MetaOS checks tokens with Keycloak's keys -->
-  <path class="edge" d="M664 420 H592" marker-end="url(#arrow)"/>
-  <text class="m" x="627" y="413" text-anchor="middle">token keys</text>
-
-  <!-- MetaOS to Postgres -->
-  <path class="edge" d="M684 594 V922" marker-end="url(#arrow)"/>
-  <text class="m" x="692" y="919">JPA · Flyway · LISTEN</text>
-
-
-  <!-- MetaOS to the outside services -->
-  <path class="edge" d="M988 150 H1058" marker-end="url(#arrow)"/>
-  <path class="edge" d="M988 190 H1058" marker-end="url(#arrow)"/>
-  <path class="edge" d="M988 230 H1058" marker-end="url(#arrow)"/>
-  <path class="edge" d="M988 270 H1058" marker-end="url(#arrow)"/>
-  <path class="edge" d="M988 310 H1058" marker-end="url(#arrow)"/>
-  <path class="edge" d="M988 350 H1058" marker-end="url(#arrow)"/>
-  <path class="edge" d="M988 390 H1058" marker-end="url(#arrow)"/>
-  <path class="edge" d="M988 430 H1058" marker-end="url(#arrow)"/>
-  <path class="edge" d="M988 470 H1058" marker-end="url(#arrow)"/>
-  <path class="edge" d="M988 510 H1058" marker-end="url(#arrow)"/>
-  <path class="edge" d="M988 550 H1058" marker-end="url(#arrow)"/>
-  <text class="m" x="1023" y="147" text-anchor="middle">copies</text>
-
-  <!-- Their SDKs report to Sentry -->
-  <path class="edge" d="M988 588 H1058" marker-end="url(#arrow)"/>
-  <path class="edge" d="M968 636 V612 H1058" marker-end="url(#arrow)"/>
-
-  <!-- The browser loads pictures from the public bucket, past MetaOS: at media.ogrodje.si, cached by Cloudflare -->
-  <path class="edge" d="M140 140 V-8 H1204 V130" marker-end="url(#arrow)"/>
-  <text class="m" x="620" y="-14" text-anchor="middle">pictures for everyone: media.ogrodje.si, cached by Cloudflare</text>
-
-  <!-- The team's pictures, video and audio go from the browser straight to the private bucket, with a URL MetaOS signs -->
-  <path class="edge" d="M176 140 V14 H1182 V130" marker-end="url(#arrow)"/>
-  <text class="m" x="620" y="8" text-anchor="middle">the team's pictures, video and audio, straight to the private bucket with a signed URL; MetaOS takes it from there</text>
-  </g>
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0,1 L9,5 L0,9 z"/></marker></defs>
+<rect width="1430" height="1290" fill="#FFFFFF"/>
+<path class="edge" d="M80 250 V24 H1410 V262 H1384" marker-end="url(#arrow)"/>
+<text class="m" x="745" y="17" text-anchor="middle">pictures for everyone: media.ogrodje.si, cached by Cloudflare</text>
+<path class="edge" d="M110 250 V48 H1398 V286 H1384" marker-end="url(#arrow)"/>
+<text class="m" x="745" y="41" text-anchor="middle">the team's pictures, video and audio, straight to the private bucket with a signed URL; MetaOS takes it from there</text>
+<text class="col" x="20" y="90">CLIENTS</text>
+<text class="col" x="1130" y="90">OUTSIDE SERVICES</text>
+<text class="m" x="1130" y="106">called by MetaOS</text>
+<text class="col" x="20" y="826">DELIVERY</text>
+<rect class="zone" x="290" y="90" width="800" height="1146" rx="12"/>
+<text class="zl" x="306" y="112">Elysium · Vultr Kubernetes, Amsterdam</text>
+<rect class="zone" x="306" y="210" width="768" height="820" rx="10"/>
+<text class="zl" x="322" y="232">namespace metaos-prod</text>
+<rect class="band" x="236" y="230" width="30" height="570" rx="6"/>
+<text class="m" transform="translate(255 515) rotate(-90)" text-anchor="middle">Cloudflare: TLS, caches public pages → its Tunnel, cloudflared in the cluster, by path</text>
+<rect class="box" x="20" y="250" width="200" height="230" rx="8"/>
+<text class="t" x="36" y="276">Browser</text>
+<text x="36" y="296">Vue 3 front-end</text>
+<text class="m" x="36" y="316">hydrates the server's page</text>
+<text class="m" x="36" y="342">keycloak-js keeps the</text>
+<text class="m" x="36" y="358">token in memory</text>
+<text class="m" x="36" y="384">pages show changes as</text>
+<text class="m" x="36" y="400">they happen, without</text>
+<text class="m" x="36" y="416">reloading</text>
+<text class="m" x="36" y="442">Sentry's SDK: errors,</text>
+<text class="m" x="36" y="458">traces</text>
+<rect class="box" x="20" y="500" width="200" height="100" rx="8"/>
+<text class="t" x="36" y="526">MCP clients</text>
+<text x="36" y="546">Claude Code, claude.ai,</text>
+<text x="36" y="564">ChatGPT, Codex,</text>
+<text x="36" y="582">MCP Inspector</text>
+<rect class="box" x="330" y="250" width="200" height="80" rx="8"/>
+<text class="t" x="346" y="272">metaos-web</text>
+<text class="m" x="514" y="272" text-anchor="end">Nuxt</text>
+<text class="m" x="346" y="290">renders the public pages,</text>
+<text class="m" x="346" y="304">as for one not signed in,</text>
+<text class="m" x="346" y="318">and events for calendar apps</text>
+<rect class="box" x="330" y="380" width="200" height="150" rx="8"/>
+<text class="t" x="346" y="404">Keycloak</text>
+<text class="mono m" x="346" y="422">metaos-auth.ogrodje.si</text>
+<text x="346" y="444">realm metaos</text>
+<text class="m" x="346" y="464">sign-in: Discord, Google</text>
+<text class="m" x="346" y="480">remembered 30 days idle,</text>
+<text class="m" x="346" y="496">90 days at most</text>
+<text class="m" x="346" y="512">mails as iva@ogrodje.si</text>
+<rect class="box" x="330" y="590" width="200" height="110" rx="8"/>
+<text class="t" x="346" y="614">Unleash</text>
+<text class="m" x="346" y="632">feature flags for MetaOS</text>
+<text class="m" x="346" y="646">and metaos-web; its database</text>
+<text class="m" x="346" y="660">in Postgres</text>
+<text class="m" x="346" y="684">UI: Cloudflare Access only</text>
+<rect class="box main" x="600" y="250" width="450" height="370" rx="10"/>
+<text class="t" x="616" y="276">MetaOS</text>
+<text class="m" x="1034" y="276" text-anchor="end">Spring Boot · Kotlin</text>
+<text class="mono m" x="616" y="294">ogrodje.si</text>
+<rect class="row" x="612" y="310" width="212" height="44" rx="5"/>
+<rect class="row" x="834" y="310" width="204" height="44" rx="5"/>
+<text class="mono" x="624" y="328">/graphql</text>
+<text class="m" x="624" y="345">data, the team's with a token</text>
+<text class="mono" x="846" y="328">/discord</text>
+<text class="m" x="846" y="345">Iva's commands, signed</text>
+<rect class="row" x="612" y="362" width="212" height="44" rx="5"/>
+<rect class="row" x="834" y="362" width="204" height="44" rx="5"/>
+<text class="mono" x="624" y="380">/koofr, /dropbox</text>
+<text class="m" x="624" y="397">picture thumbnails</text>
+<text class="mono" x="846" y="380">/mcp</text>
+<text class="m" x="846" y="397">tools for AI assistants</text>
+<rect class="row" x="612" y="414" width="212" height="44" rx="5"/>
+<rect class="row" x="834" y="414" width="204" height="44" rx="5"/>
+<text class="mono" x="624" y="432">/events</text>
+<text class="m" x="624" y="449">what changed, as it does</text>
+<text class="mono" x="846" y="432">:9090</text>
+<text class="m" x="846" y="449">actuator: health, metrics</text>
+<text class="col" x="616" y="490">INSIDE</text>
+<text x="616" y="512">episodes, people, sessions, organisations, events</text>
+<text x="616" y="532">every change logged: who, with which client and which MCP tool</text>
+<text x="616" y="552">outside connections checked hourly</text>
+<text x="616" y="572">transcripts and events in workflows</text>
+<rect class="zone" x="700" y="670" width="350" height="340" rx="10"/>
+<text class="t" x="716" y="694">Workflows</text>
+<text class="m" x="716" y="712">on Temporal; MetaOS's pods are workers too</text>
+<rect class="box" x="716" y="730" width="150" height="100" rx="8"/>
+<text class="t" x="730" y="752">Temporal</text>
+<text class="m" x="850" y="752" text-anchor="end">1.32</text>
+<text class="m" x="730" y="770">durable workflows</text>
+<text class="m" x="730" y="790">server: one pod</text>
+<text class="m" x="730" y="806">UI: Access only</text>
+<rect class="box" x="880" y="730" width="154" height="100" rx="8"/>
+<text class="t" x="894" y="752">scrapers</text>
+<text class="m" x="1018" y="752" text-anchor="end">one pod</text>
+<text class="m" x="894" y="770">organisers' events:</text>
+<text class="m" x="894" y="786">Meetup, Eventbrite,</text>
+<text class="m" x="894" y="802">iCal, Luma, sites</text>
+<rect class="box" x="716" y="846" width="318" height="150" rx="8"/>
+<text class="t" x="730" y="868">patreon-gateway</text>
+<text class="m" x="1018" y="868" text-anchor="end">one pod</text>
+<text class="m" x="730" y="884">Ogrodje's Patreon, for MetaOS alone</text>
+<rect class="row" x="728" y="894" width="294" height="26" rx="5"/>
+<text class="mono" x="738" y="911">gateway</text>
+<text class="m" x="812" y="911">Spring Boot: API, worker</text>
+<rect class="row" x="728" y="926" width="294" height="26" rx="5"/>
+<text class="mono" x="738" y="943">browser</text>
+<text class="m" x="812" y="943">Chromium, headless</text>
+<rect class="row" x="728" y="958" width="294" height="26" rx="5"/>
+<text class="mono" x="738" y="975">tailscale</text>
+<text class="m" x="812" y="975">the browser's way out</text>
+<rect class="box" x="600" y="1070" width="450" height="146" rx="8"/>
+<text class="t" x="616" y="1094">Postgres</text>
+<text class="m" x="1034" y="1094" text-anchor="end">CNPG pg/main-cluster, shared</text>
+<rect class="row" x="612" y="1106" width="214" height="44" rx="5"/>
+<text class="mono" x="622" y="1124">metaos</text>
+<text class="m" x="622" y="1141">domain, audit_log</text>
+<rect class="row" x="834" y="1106" width="214" height="44" rx="5"/>
+<text class="mono" x="844" y="1124">metaos_keycloak</text>
+<text class="m" x="844" y="1141">Keycloak's realm</text>
+<rect class="row" x="612" y="1158" width="214" height="44" rx="5"/>
+<text class="mono" x="622" y="1176">metaos_temporal(_visibility)</text>
+<text class="m" x="622" y="1193">Temporal's workflows</text>
+<rect class="row" x="834" y="1158" width="214" height="44" rx="5"/>
+<text class="mono" x="844" y="1176">metaos_unleash</text>
+<text class="m" x="844" y="1193">Unleash's flags and users</text>
+<text class="m" x="616" y="1230">backed up to Cloud Storage with Barman</text>
+<rect class="box" x="700" y="104" width="370" height="84" rx="8"/>
+<text class="t" x="716" y="126">Elysium's factory</text>
+<text class="m" x="716" y="146">agents' Canvases, MetaOS's previews at</text>
+<text class="mono m" x="716" y="162">preview-N.ogrodje.dev</text>
+<text class="m" x="716" y="178">the bridge: Sentry's issues to Linear; Elysium, the bot in Discord</text>
+<rect class="box" x="20" y="846" width="200" height="150" rx="8"/>
+<text class="t" x="36" y="870">GitHub Actions</text>
+<text class="m" x="36" y="890">tests, builds the images,</text>
+<text class="m" x="36" y="906">pushes them to Vultr's</text>
+<text class="m" x="36" y="922">registry beside Elysium</text>
+<text class="m" x="36" y="938">and deploys them, as</text>
+<text class="mono m" x="36" y="954">metaos-deployer</text>
+<text class="m" x="36" y="980">secrets: Secret Manager</text>
+<rect class="box" x="1130" y="110" width="250" height="86" rx="8"/>
+<text class="t" x="1146" y="132">Discord</text>
+<text class="m" x="1146" y="152">Iva: commands in; feed, forum,</text>
+<text class="m" x="1146" y="168">weekly events out</text>
+<text class="m" x="1146" y="184">Elysium: tasks, threads, notices</text>
+<rect class="box" x="1130" y="212" width="250" height="152" rx="8"/>
+<text class="t" x="1146" y="234">Google</text>
+<rect class="row" x="1142" y="246" width="226" height="24" rx="5"/>
+<text class="mono" x="1152" y="262">Cloud Storage</text>
+<text class="m" x="1262" y="262">pictures, video</text>
+<rect class="row" x="1142" y="274" width="226" height="24" rx="5"/>
+<text class="mono" x="1152" y="290">Drive</text>
+<text class="m" x="1262" y="290">docs</text>
+<rect class="row" x="1142" y="302" width="226" height="24" rx="5"/>
+<text class="mono" x="1152" y="318">YouTube</text>
+<text class="m" x="1262" y="318">channel · uploads</text>
+<rect class="box unused" x="1142" y="330" width="226" height="24" rx="5"/>
+<text class="mono" x="1152" y="346">Gmail</text>
+<text class="m" x="1262" y="346">not used yet</text>
+<rect class="box" x="1130" y="380" width="250" height="96" rx="8"/>
+<text class="t" x="1146" y="402">Recordings and artwork</text>
+<rect class="row" x="1142" y="414" width="226" height="24" rx="5"/>
+<text class="mono" x="1152" y="430">Koofr</text>
+<text class="m" x="1262" y="430">recordings, photos</text>
+<rect class="row" x="1142" y="442" width="226" height="24" rx="5"/>
+<text class="mono" x="1152" y="458">Dropbox</text>
+<text class="m" x="1262" y="458">artwork, files</text>
+<rect class="box" x="1130" y="492" width="250" height="124" rx="8"/>
+<text class="t" x="1146" y="514">Speech and AI</text>
+<rect class="row" x="1142" y="526" width="226" height="24" rx="5"/>
+<text class="mono" x="1152" y="542">Speech-to-Text</text>
+<text class="m" x="1262" y="542">Google · EU</text>
+<rect class="row" x="1142" y="554" width="226" height="24" rx="5"/>
+<text class="mono" x="1152" y="570">Soniox</text>
+<text class="m" x="1262" y="570">speakers · US</text>
+<rect class="row" x="1142" y="582" width="226" height="24" rx="5"/>
+<text class="mono" x="1152" y="598">OpenRouter</text>
+<text class="m" x="1262" y="598">Iva's /ask, agents</text>
+<rect class="box" x="1130" y="632" width="250" height="96" rx="8"/>
+<text class="t" x="1146" y="654">Events and the web</text>
+<rect class="row" x="1142" y="666" width="226" height="24" rx="5"/>
+<text class="mono" x="1152" y="682">Event sources</text>
+<text class="m" x="1262" y="682">organisers' pages</text>
+<rect class="row" x="1142" y="694" width="226" height="24" rx="5"/>
+<text class="mono" x="1152" y="710">The web</text>
+<text class="m" x="1262" y="710">previews, pictures</text>
+<rect class="box" x="1130" y="744" width="250" height="62" rx="8"/>
+<text class="t" x="1146" y="766">Sentry</text>
+<text class="m" x="1146" y="784">US · errors, logs, traces,</text>
+<text class="m" x="1146" y="798">browser, uptime check</text>
+<rect class="box" x="1130" y="850" width="250" height="110" rx="8"/>
+<text class="t" x="1146" y="874">Patreon</text>
+<text class="m" x="1146" y="894">API: tiers, posts, members</text>
+<text class="m" x="1146" y="910">· creator token</text>
+<text class="m" x="1146" y="930">web app, as Iva: drafts, audio,</text>
+<text class="m" x="1146" y="946">video (not published)</text>
+<rect class="box" x="1130" y="1000" width="250" height="70" rx="8"/>
+<text class="t" x="1146" y="1024">nuc8</text>
+<text class="m" x="1146" y="1042">the tailnet's exit node,</text>
+<text class="m" x="1146" y="1058">outside any datacenter</text>
+<rect class="box" x="1130" y="1130" width="250" height="70" rx="8"/>
+<text class="t" x="1146" y="1154">Postgres backups</text>
+<text class="m" x="1146" y="1172">Cloud Storage · Barman</text>
+<text class="m" x="1146" y="1188">point-in-time recovery</text>
+<text class="m" x="1130" y="1224">Checked hourly, as metaos_*_connected:</text>
+<text class="m" x="1130" y="1240">all but Discord, event sources,</text>
+<text class="m" x="1130" y="1256">Speech-to-Text, OpenRouter, the web</text>
+<text class="m" x="1130" y="1272">and Sentry</text>
+<path class="edge" d="M1050 335 H1108"/>
+<path class="edge" d="M1108 175 V774"/>
+<path class="edge" d="M1108 175 H1128" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+<path class="edge" d="M1108 258 H1128" marker-end="url(#arrow)"/>
+<path class="edge" d="M1108 426 H1128" marker-end="url(#arrow)"/>
+<path class="edge" d="M1108 538 H1128" marker-end="url(#arrow)"/>
+<path class="edge" d="M1108 678 H1128" marker-end="url(#arrow)"/>
+<path class="edge" d="M1108 774 H1128" marker-end="url(#arrow)"/>
+<text class="m" x="1096" y="328" text-anchor="end">calls</text>
+<path class="edge" d="M1070 140 H1128" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+<path class="edge" d="M220 290 H328" marker-end="url(#arrow)"/>
+<text class="m" x="274" y="284" text-anchor="middle">pages</text>
+<path class="edge" d="M220 355 H598" marker-end="url(#arrow)"/>
+<text class="m" x="440" y="349" text-anchor="middle">the API, with the token</text>
+<path class="edge" d="M220 430 H328" marker-end="url(#arrow)"/>
+<text class="m" x="298" y="424" text-anchor="middle">signs in</text>
+<path class="edge" d="M220 506 H328" marker-end="url(#arrow)"/>
+<text class="m" x="298" y="500" text-anchor="middle">signs in</text>
+<path class="edge" d="M220 556 H598" marker-end="url(#arrow)"/>
+<text class="m" x="440" y="550" text-anchor="middle">MCP over HTTP, with the token</text>
+<path class="edge" d="M530 290 H598" marker-end="url(#arrow)"/>
+<text class="m" x="564" y="284" text-anchor="middle">GraphQL</text>
+<path class="edge" d="M598 450 H532" marker-end="url(#arrow)"/>
+<text class="m" x="565" y="444" text-anchor="middle">token keys</text>
+<path class="edge" d="M530 610 H598" marker-end="url(#arrow)"/>
+<text class="m" x="564" y="604" text-anchor="middle">flags</text>
+<path class="edge" d="M870 620 V668" marker-end="url(#arrow)"/>
+<text class="m" x="880" y="648">workflows</text>
+<path class="edge" d="M620 620 V1068" marker-end="url(#arrow)"/>
+<text class="m" x="628" y="1060">JPA · Flyway · LISTEN</text>
+<path class="edge" d="M870 1010 V1068" marker-end="url(#arrow)"/>
+<text class="m" x="880" y="1046">Temporal's databases</text>
+<path class="edge" d="M1034 885 H1128" marker-end="url(#arrow)"/>
+<text class="m" x="1082" y="878" text-anchor="middle">API, uploads</text>
+<path class="edge" d="M1034 945 H1108 V1022 H1128" marker-end="url(#arrow)"/>
+<text class="m" x="1100" y="990" text-anchor="end">tailnet</text>
+<path class="edge" d="M1255 1000 V962" marker-end="url(#arrow)"/>
+<text class="m" x="1263" y="984">web app, from nuc8</text>
+<path class="edge" d="M1050 1165 H1128" marker-end="url(#arrow)"/>
+<path class="edge" d="M220 920 H304" marker-end="url(#arrow)"/>
+<text class="m" x="262" y="913" text-anchor="middle">deploys</text>
 </svg>

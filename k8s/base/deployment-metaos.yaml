@@ -39,6 +39,18 @@ data:
   TEMPORAL_ADDRESS: "temporal:7233"
   # Unleash's API (deployment-unleash.yaml), which MetaOS reads its feature flags from (Flags.kt); its token is unleash-secret's
   UNLEASH_URL: "http://unleash:4242/api"
+  # Iva, MetaOS's bot in Ogrodje's Discord (Discord.kt, CLAUDE.md's Discord): the server, and its channels and the team's
+  # role by their IDs, each part off while it's empty (DEPLOY.md, Discord): its channels are in ⚡ Staff, which the role
+  # Ogrodje sees, given by hand, so no team role of Iva's. Its app's ID and public key are as public as its invite link;
+  # its token and its Keycloak client's secret are in metaos-secret
+  DISCORD_GUILD_ID: "1012293225878392833"
+  DISCORD_APPLICATION_ID: "1579986580926500977"
+  DISCORD_PUBLIC_KEY: "13b533f7e1f2f91a0d6dbc372352748809f7eb27b920a57a35116e07031bd10f"
+  DISCORD_TEAM_CHANNELS: ""
+  DISCORD_ACTIVITY_CHANNEL: "1579994855076265984"
+  DISCORD_FORUM_CHANNEL: "1579995906311454853"
+  DISCORD_PRODUCTION_CHANNEL: "1579994903381803180"
+  DISCORD_TEAM_ROLE: ""
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -96,6 +108,11 @@ spec:
               valueFrom: { secretKeyRef: { name: metaos-secret, key: discord_events_preview_organiser_ids, optional: true } }
             - name: DISCORD_EVENTS_WEBHOOK
               valueFrom: { secretKeyRef: { name: metaos-secret, key: discord_events_webhook, optional: true } }
+            # Iva (Discord.kt): off without its token
+            - name: DISCORD_BOT_TOKEN
+              valueFrom: { secretKeyRef: { name: metaos-secret, key: discord_bot_token, optional: true } }
+            - name: METAOS_DISCORD_CLIENT_SECRET
+              valueFrom: { secretKeyRef: { name: metaos-secret, key: discord_client_secret, optional: true } }
             - name: POSTGRES_PASSWORD
               valueFrom: { secretKeyRef: { name: metaos-secret, key: postgres_password } }
             # The bot account's Google OAuth client and refresh tokens; Drive, Gmail and YouTube are off without theirs
@@ -125,6 +142,9 @@ spec:
             # Soniox, the second speech-to-text provider (Soniox.kt), is off without it
             - name: SONIOX_API_KEY
               valueFrom: { secretKeyRef: { name: metaos-secret, key: soniox_api_key, optional: true } }
+            # OpenRouter, the agents' models (Agents.kt) and Iva's /ask (DiscordAsk); both off without it
+            - name: OPENROUTER_API_KEY
+              valueFrom: { secretKeyRef: { name: metaos-secret, key: openrouter_api_key, optional: true } }
             # Patreon, through patreon-gateway (deployment-patreon-gateway.yaml); off without its token
             - name: PATREON_GATEWAY_URL
               value: http://patreon-gateway
@@ -203,6 +223,8 @@ spec:
           - { path: /.well-known, pathType: Prefix, backend: { service: { name: metaos, port: { number: 80 } } } }
           - { path: /koofr, pathType: Prefix, backend: { service: { name: metaos, port: { number: 80 } } } }
           - { path: /dropbox, pathType: Prefix, backend: { service: { name: metaos, port: { number: 80 } } } }
+          # Discord's interactions, which Discord signs (DiscordInteractions.kt)
+          - { path: /discord, pathType: Prefix, backend: { service: { name: metaos, port: { number: 80 } } } }
           # The probes, public as before: they only say UP or DOWN
           - { path: /livez, pathType: Exact, backend: { service: { name: metaos, port: { number: 80 } } } }
           - { path: /readyz, pathType: Exact, backend: { service: { name: metaos, port: { number: 80 } } } }

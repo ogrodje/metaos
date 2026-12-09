@@ -32,6 +32,15 @@ const created = [
 ]
 
 describe('activity', () => {
+  it('says which changes were made in Discord, through Iva, and which through MCP', () => {
+    const made = [
+      change('10:00', 'Created the episode', 'EPISODE', [], { client: 'discord', tool: 'create_episode' }),
+      change('10:01', 'Changed the episode', 'EPISODE', [field('Title', 'A', 'B')], { client: 'discord', tool: 'update_episode' }),
+      change('10:02', 'Changed the episode', 'EPISODE', [field('Title', 'B', 'C')]),
+    ]
+    expect(changes(activity(made, [], t, 'en-GB'))[0]?.how).toBe('Discord · create_episode · update_episode, MCP · update_episode')
+  })
+
   it("reads one person's changes made close together as one entry", () => {
     const [entry] = changes(activity(created, [], t, 'en-GB'))
     expect(activity(created, [], t, 'en-GB')).toHaveLength(1)

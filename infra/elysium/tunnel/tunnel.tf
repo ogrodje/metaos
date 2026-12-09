@@ -14,7 +14,7 @@ locals {
 
   # MetaOS' own paths (deployment-metaos.yaml's Ingress: prefixes, and the probes exactly); the rest of ogrodje.si is the
   # front-end's (deployment-web.yaml's)
-  metaos_paths = "^/((graphql|events|mcp|\\.well-known|koofr|dropbox)(/.*)?|livez|readyz)$"
+  metaos_paths = "^/((graphql|events|mcp|\\.well-known|koofr|dropbox|discord)(/.*)?|livez|readyz)$"
 }
 
 resource "cloudflare_zero_trust_tunnel_cloudflared" "ogrodje_si" {

@@ -244,6 +244,7 @@
     "submit": "Comment",
     "tooMany": "{count} character too many | {count} characters too many",
     "via": "Written through MCP, with the {tool} tool",
+    "viaDiscord": "Written in Discord, through Iva, MetaOS's bot, with the {tool} tool",
     "write": "Write a comment…",
     "writeTab": "Write"
   },

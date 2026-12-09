@@ -127,6 +127,11 @@ describe('toolLabel', () => {
   it('says nothing for comments from MetaOS’s pages', () => {
     expect(toolLabel({ tool: null })).toBeNull()
   })
+
+  it('says Discord for those Iva wrote for someone in Discord', () => {
+    expect(toolLabel({ tool: 'comment_on_episode', client: 'discord' })).toBe('Discord · comment_on_episode')
+    expect(toolLabel({ tool: 'comment_on_episode', client: 'claude' })).toBe('MCP · comment_on_episode')
+  })
 })
 
 describe('commentOn', () => {

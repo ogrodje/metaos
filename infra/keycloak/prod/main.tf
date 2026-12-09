@@ -67,3 +67,9 @@ output "elysium_client_secret" {
   value     = module.realm.elysium_client_secret
   sensitive = true
 }
+
+# `just keycloak output prod -raw discord_client_secret | secretspec set PROD_METAOS_DISCORD_CLIENT_SECRET --from-file -`
+output "discord_client_secret" {
+  value     = module.realm.discord_client_secret
+  sensitive = true
+}

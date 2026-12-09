@@ -17,7 +17,7 @@ keeps what's on it, looking every hour, and sends an episode's video there from 
 private video, which a person publishes. It also lists Slovenia's tech, developer and startup events,
 as the old ogrodje.si's Dogodki page did, which it gathers every hour from the pages of the organisations that hold
 them (Meetup, Eventbrite, iCal, Luma, their websites) in a workflow, through the scrapers, a pod of its own that works
-on it as Temporal's worker; they were [Goo](https://github.com/ogrodje/goo)'s. The front-end also serves them as a calendar that calendar apps subscribe to (`/dogodki.ics`). A weekly Temporal workflow sends the coming week's public events to Ogrodje's Discord through a channel webhook. Postgres also
+on it as Temporal's worker; they were [Goo](https://github.com/ogrodje/goo)'s. The front-end also serves them as a calendar that calendar apps subscribe to (`/dogodki.ics`). A weekly Temporal workflow sends the coming week's public events to Ogrodje's Discord through a channel webhook. In Ogrodje's Discord, MetaOS is also Iva, its bot, both ways: Discord sends it the commands people use there, signed, which it carries out as them, through its own MCP tools, and it tells the team's channels and forum what changed and takes the forum's messages as comments, through Discord's Gateway; and answers its /ask questions with an OpenRouter model, whose tools only read. Elysium, the factory's bot, is beside it, a Discord application of its own, which the bridge runs in the cluster: it holds Discord's Gateway and calls its REST API, so it needs no address of its own, and starts agents' tasks from the tasks forum and commands, keeps each task's thread up to date and sends notices. Postgres also
 tells MetaOS what changed, which it passes on to the open pages, so they show it without being reloaded. Pictures everyone may see, like episodes'
 thumbnails from Dropbox and people's avatars from Hygraph or anywhere on the web, MetaOS copies to its public bucket in
 Google Cloud Storage, from which browsers load them at media.ogrodje.si, cached by Cloudflare; the team uploads an
@@ -42,7 +42,7 @@ Amsterdam, behind Cloudflare, whose tunnel brings requests in to each Service wi
 CloudNativePG's, is backed up to Cloud Storage. GitHub Actions tests and builds the images, pushes them to Vultr's
 registry beside the cluster and deploys them, with the secrets from Google's Secret Manager. Beside MetaOS is Elysium's
 factory, where agents work on the code in their Canvases, MetaOS's previews run, and a bridge makes Sentry's issues
-Linear's.
+Linear's and is Elysium in Discord.
 Sentry, in its US region, gets the errors of MetaOS, patreon-gateway and the scrapers, and their warnings as logs, from
 its SDK in each, one in twenty of MetaOS's requests as traces, with their queries and calls out from its agent, and
 the pages' errors and traces, in the browser and the front-end's server, as one trace from the browser to MetaOS; it
