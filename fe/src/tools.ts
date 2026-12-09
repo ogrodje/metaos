@@ -7,7 +7,7 @@ import type { Translate } from '@/i18n'
 // as MEMBER_TOOLS in Members.kt, which UsageToolsTest also checks; the rest are staff's.
 
 /** The tools' version, as MetaOS gives it to assistants, which `just mcp-tools` writes (McpToolsTest) */
-export const TOOLS_VERSION = '1.14.0'
+export const TOOLS_VERSION = '1.14.1'
 
 export interface Tool {
   name: string
