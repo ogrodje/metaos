@@ -5,11 +5,11 @@ import { concerns, LONG_IN_PRODUCTION_DAYS, SOON_DAYS } from '@/attention'
 import { keepUnchanged, useLiveRefresh } from '@/changes'
 import ConcernRow from '@/components/ConcernRow.vue'
 import EpisodeCard from '@/components/EpisodeCard.vue'
+import JoinOgrodje from '@/components/JoinOgrodje.vue'
 import LoadError from '@/components/LoadError.vue'
 import LoadingRows from '@/components/LoadingRows.vue'
 import RecentActivity from '@/components/RecentActivity.vue'
 import SessionCard from '@/components/SessionCard.vue'
-import SignInPrompt from '@/components/SignInPrompt.vue'
 import SupporterLogos from '@/components/SupporterLogos.vue'
 import StageBar from '@/components/StageBar.vue'
 import {
@@ -227,7 +227,8 @@ usePageMeta(() => ({
       </aside>
     </div>
 
-    <!-- Everyone else: the releases, as the server renders them, then for the team how to get at the rest -->
+    <!-- Everyone else: the releases, as the server renders them, then the call to join Ogrodje's professionals, or for a
+         member what they do (OG-109) -->
     <template v-else>
       <section aria-labelledby="latest-releases">
         <div class="heading">
@@ -241,9 +242,8 @@ usePageMeta(() => ({
         </ul>
       </section>
 
-      <SignInPrompt v-if="auth.ready && !auth.authenticated" compact :title="t('home.teamTitle')">
-        {{ t('home.teamPrompt') }}
-      </SignInPrompt>
+      <JoinOgrodje v-if="auth.ready && !auth.authenticated"/>
+      <JoinOgrodje v-else-if="auth.member" member/>
     </template>
 
     <!-- Who supports Ogrodje, for everyone, large, as the other pages have them in their footer -->

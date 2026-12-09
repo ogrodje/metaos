@@ -95,19 +95,19 @@ watch(() => auth.authenticated, () => void loadMe(), {immediate: true})
 useLiveRefresh(() => (auth.authenticated ? loadMe(true) : undefined))
 
 // The pages, as tabs in the order they're used; the team's only for signed-in users, and while one who was signed in
-// last time is checked, so they don't drop out and come back. A new section, e.g. Partners or Analytics, is another tab
+// last time is checked, so they don't drop out and come back; Ideas members' too, who vote on them (OG-109). A new section, e.g. Partners or Analytics, is another tab
 // here. API and MCP usage, how to connect to MetaOS, is in the footer. Organisations' address is another word in English,
 // so it goes by its route (organisations.ts).
 const pages = computed(() => [
   {key: 'home', to: path('/'), title: t('nav.home'), icon: faHouse},
   {key: 'episodes', to: path('/episodes'), title: t('nav.episodes'), icon: faMicrophone},
-  {key: 'ideas', to: path('/ideas'), title: t('nav.ideas'), icon: faLightbulb, team: true},
+  {key: 'ideas', to: path('/ideas'), title: t('nav.ideas'), icon: faLightbulb, member: true},
   {key: 'people', to: path('/people'), title: t('nav.people'), icon: faUserGroup},
   {key: 'organisations', to: path(ORGANISATIONS_PATH), title: t('nav.organisations'), icon: faBuilding, team: true},
   {key: 'events', to: path('/dogodki'), title: t('nav.events'), icon: faCalendarDays},
   {key: 'transcriptions', to: path('/transcriptions'), title: t('nav.transcriptions'), icon: faClosedCaptioning, team: true},
   {key: 'youtube', to: path('/youtube'), title: t('nav.youtube'), icon: faYoutube, team: true},
-].filter((page) => !page.team || auth.likelyTeam))
+].filter((page) => (page.team ? auth.likelyTeam : !page.member || auth.member || auth.likelyTeam)))
 
 // The home page has the supporters large; the others in the footer
 const home = computed(() => String(route.name ?? '').startsWith('home___'))

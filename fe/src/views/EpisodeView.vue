@@ -100,9 +100,9 @@ const first = await useFirstLoad(`episode:${episodeRef}`, () => fetchEpisode(epi
 episode.value = first.data
 error.value = first.error
 
-// Again when the user signs in or out: on the team, with what's theirs, and also an episode that isn't released, which
-// was none so far, and loads until it's known
-watch(() => auth.team, () => {
+// Again when the user signs in or out: a member, or on the team, with what's theirs, and also an episode that isn't
+// released, which was none so far, and loads until it's known
+watch(() => [auth.member, auth.team], () => {
   if (episode.value === null) episode.value = undefined
   void loadEpisode(episode.value?.id ?? episodeRef)
 })
@@ -152,8 +152,9 @@ const concerns = computed(() => (team.value && episode.value
   ? [...episodeConcerns(episode.value, t), ...mediaConcerns(episode.value.media, t)]
   : []))
 
-// The team votes on an idea; once it's moved on, its votes stay as they were
+// Members and the team vote on an idea; once it's moved on, its votes stay as they were (OG-109)
 const votable = computed(() => episode.value?.status === 'IDEA')
+const voter = computed(() => auth.member && !asPublic.value)
 
 // Your vote, as it came back: the live updates would bring it too, a moment later
 function voted(votes: Votes) {
@@ -252,8 +253,8 @@ const pastTitle = useScrolledPast(titleBlock)
           <LoadingRows :rows="3" :label="t('episode.panel.loadingActivity')"/>
         </section>
 
-        <!-- The team's votes on it as an idea; once it's moved on, the score it had, where it had any -->
-        <FactGroup v-if="team && (votable || episode.votes.voters.length)" :title="t('votes.title')">
+        <!-- Members' and the team's votes on it as an idea; once it's moved on, the score it had, where it had any -->
+        <FactGroup v-if="voter && (votable || episode.votes.up + episode.votes.down > 0)" :title="t('votes.title')">
           <VoteControl v-if="votable" :episode-id="episode.id" :title="episode.title" :votes="episode.votes" layout="row"
                        @voted="voted"/>
           <p v-else class="closed">

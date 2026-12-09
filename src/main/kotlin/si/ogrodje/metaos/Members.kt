@@ -29,13 +29,13 @@ import tools.jackson.databind.node.ObjectNode
  * Jwt.isMember), and not only staff (APPROVED_ROLE). They see what's in the works, vote on ideas, browse the events and
  * keep their own profile, over GraphQL and MCP alike; they change or delete nothing else, and see nothing that's the
  * team's own: its discussions, history, files, sessions' addresses, who's a candidate, who recommended what, the titles
- * that are A/B tested, people's emails, finance details, Patreon's members. docs/members.md says what and why.
+ * that are A/B tested, people's emails, finance details, Patreon's members. MEMBERS.md says what and why.
  */
 
 /**
  * The MCP tools members may use; the rest are staff's. Members are listed only these (MemberToolsFilter), and calling
  * another one is refused (memberTools). Each of them leaves out of its answer what's the team's when a member asks
- * ([teamView]). One added here is one docs/members.md, fe/src/tools.ts (`member`) and MembersTest say why of.
+ * ([teamView]). One added here is one MEMBERS.md, fe/src/tools.ts (`member`) and MembersTest say why of.
  */
 val MEMBER_TOOLS = setOf(
     // Who they are, and their own episodes

@@ -67,7 +67,7 @@ const session = computed(() => {
     </span>
     <div class="main">
       <p class="title">
-        <RouterLink v-if="auth.team || released" :to="path(episodePath(episode))" lang="sl"><MarkedText :text="episode.title" :words="match?.words"/></RouterLink>
+        <RouterLink v-if="auth.member || released" :to="path(episodePath(episode))" lang="sl"><MarkedText :text="episode.title" :words="match?.words"/></RouterLink>
         <span v-else lang="sl">{{ episode.title }}</span>
         <ShowBadge v-if="episode.show" :name="episode.show" :color="episode.showColor"/>
         <span v-if="guestNames" class="guests" lang="sl">{{ guestNames }}</span>

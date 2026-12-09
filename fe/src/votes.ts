@@ -45,8 +45,11 @@ export function scoreText(score: number) {
 /** Who voted, for a tooltip, e.g. ▲ 2 Oto, Maja · ▼ 1 Luka; or that nobody did */
 export function votersText(votes: Votes, t: Translate) {
   const names = (vote: Vote) => votes.voters.filter((voter) => voter.vote === vote).map((voter) => voter.name)
-  const parts = [['▲', names('UP')], ['▼', names('DOWN')]] as const
-  const said = parts.filter(([, of]) => of.length).map(([mark, of]) => `${mark} ${of.length} ${of.join(', ')}`)
+  // Members get how many, not who: only the team sees the voters (Votes.kt)
+  const parts = [['▲', votes.up, names('UP')], ['▼', votes.down, names('DOWN')]] as const
+  const said = parts.map(([mark, count, of]) => [mark, Math.max(count, of.length), of] as const)
+    .filter(([, count]) => count)
+    .map(([mark, count, of]) => (of.length ? `${mark} ${count} ${of.join(', ')}` : `${mark} ${count}`))
   return said.length ? said.join(' · ') : t('votes.none')
 }
 

@@ -128,9 +128,9 @@ yarn test       # the tests in src/**/__tests__, with vitest (also ./gradlew feT
   dates are in the page's language and in Ogrodje's time zone (`dateLocale`, `TIME_ZONE`), whatever the browser's; and
   `navigator`, `location`, `document` and storage are read in `onMounted` or handlers only. Nothing may write
   module-level state on the server, which every request shares (`pageName` in `title.ts` is the browser's only).
-- The team's pages, `/ideas`, `/sessions/**`, `/search`, `/transcriptions`, `/youtube` and `/organizacije/**`, render in the browser only
-  (`ssr: false`), with `no-store` and `noindex`. Members who aren't staff see what everyone does, with a note on those
-  pages.
+- The team's pages, `/sessions/**`, `/search`, `/transcriptions`, `/youtube` and `/organizacije/**`, and the members'
+  `/ideas`, render in the browser only (`ssr: false`), with `no-store` and `noindex`. Members who aren't staff see what
+  everyone does on the team's, with a note on those pages (Members, below).
 - A page from a cache that's over 30 s old loads its data again once it's shown
   ([`fe/src/plugins/rendered.ts`](fe/src/plugins/rendered.ts)), as live updates do after a break, since they didn't
   hear what changed meanwhile.
@@ -157,7 +157,7 @@ yarn test       # the tests in src/**/__tests__, with vitest (also ./gradlew feT
 - The API and MCP usage page (`/usage`) shows how to install the MCP server, and how each assistant gets its tools
   again once they've changed (`#refresh`, with their version), and lists its tools by hand, from
   [`fe/src/tools.ts`](fe/src/tools.ts) and their descriptions in the messages, which have to follow every change to
-  the tools (see above). It also shows how to
+  the tools (see above), marking those members use too (`member`, `MEMBER_TOOLS`, which `UsageToolsTest` compares). It also shows how to
   use the GraphQL API with curl, with or without a token (a signed-in user copies theirs); its examples have to keep
   working as the schema changes.
 - Data comes from the GraphQL API at `/graphql` ([`schema.graphqls`](src/main/resources/graphql/schema.graphqls),
@@ -177,7 +177,7 @@ yarn test       # the tests in src/**/__tests__, with vitest (also ./gradlew feT
 - The header ([`App.vue`](fe/src/App.vue)) is one row: the logo, the pages as tabs, and at the right Search and you
   (`UserMenu.vue`: your initials, which open your name, your page, your sign-ins (see Accounts) and Sign out; or
   Sign in, which asks Discord or Google); on narrower screens the tabs go to a row of their own under them. The tabs
-  are in the order they're used (`pages`), and scroll sideways when they don't fit: Home, Episodes, Ideas (the team's),
+  are in the order they're used (`pages`), and scroll sideways when they don't fit: Home, Episodes, Ideas (members'),
   People, Organisations (the team's), Events, Transcriptions and YouTube (the team's both). A
   new section, e.g. Partners or Analytics, is another tab there. A tab is
   underlined on its own pages too, Episodes on an episode's. "API and MCP usage" isn't a tab: the footer links to it,
@@ -190,7 +190,8 @@ yarn test       # the tests in src/**/__tests__, with vitest (also ./gradlew feT
 - A list loads behind rows like its own (`LoadingRows.vue`), so the page doesn't jump, and what didn't load says why
   with Try again (`LoadError.vue`); `graphql.ts` words errors so they say what to do, e.g. that it's for staff, as message keys (`UserError`) that `errorMessage(error, t)` says in the page's language. Dates are in the page's language (`dateLocale`), whatever the browser's.
 - Home is what's being made for the team, and the latest releases for everyone (as a grid of `EpisodeCard`s, two rows
-  of four, with a line under them for the team to sign in), and at its end, for everyone, Ogrodje's supporters and
+  of four, with "Join the professionals" under them, `JoinOgrodje.vue`: what a member does and the sign-ins, or for a
+  member the same as links, OG-109), and at its end, for everyone, Ogrodje's supporters and
   partners, large (`SupporterLogos.vue`'s `large`; see Organisations). Signed in, two columns: first what needs attention
   ([`fe/src/attention.ts`](fe/src/attention.ts): recording dates that passed, recordings in the next two weeks with no
   confirmed guest or doc, episodes recorded 60 days ago that aren't out, and episodes released 3 days ago that aren't on
@@ -278,14 +279,14 @@ yarn test       # the tests in src/**/__tests__, with vitest (also ./gradlew feT
   released episodes by season, as a list (`EpisodeRow`, with its cover, square, or else its thumbnail: `listPicture`)
   or a grid of `EpisodeCard`s (`?view=grid`), by show and season; seasons older than the two latest show their first
   row until opened. `?status=` shows one stage, as Home's stages do, as a chip that turns it off (`FilterChip.vue`).
-- Episode ideas (`IDEA`) have a page of their own, `/ideas`, from the `ideas` query, which needs `metaos:read`, as does
-  its link in the header; the `episodes` query, and so the Episodes page, leaves them out. It lists them as the Episodes
+- Episode ideas (`IDEA`) have a page of their own, `/ideas`, from the `ideas` query, which needs a member's
+  `metaos:read` (`MEMBER_READS`), as does its link in the header; the `episodes` query, and so the Episodes page, leaves them out. It lists them as the Episodes
   page lists what's in the works (`IdeaRow.vue`: its votes at its start, see Votes, the title, who it's with, who
   recommended it and when it was added in a line, its tiny summary, then when it's recorded and its files), a section a
   group, by how far along each is (`readiness`: in a session, with a guest, with candidates, no one yet), by who
   recommended it, or not at all, the newest or the most wanted first (`?group=votes`), and filtered by show and
-  recommender (by their whole names, in a select, as two may share a first name). It loads for staff
-  only; a member gets a note.
+  recommender (by their whole names, in a select, as two may share a first name; the team's only, as who recommended
+  one is). It loads for members and staff, who vote there.
 - The Events page, `/dogodki` (ogrodje.si's address of it, which links keep; `/events` is the live updates'), lists
   Slovenia's tech, developer and startup events as ogrodje.si's Dogodki page did, for anyone, in Slovenian, as the
   events are: Ogrodje's picks first, the soonest three, as cards (`EventPick.vue`: when it is, in the accent, Today
@@ -371,6 +372,27 @@ yarn test       # the tests in src/**/__tests__, with vitest (also ./gradlew feT
   asked, the header keeps the team's tabs and pages their places, and the check waits longer before taking them for a
   guest. After 3 s a note under the header says it's checking (`checkingSlowly`), and when it gives up, that it
   couldn't confirm the sign-in, with Try again (`unconfirmed`), so the guest's page doesn't look like a sign-out.
+
+### Members
+
+Anyone signed in with a verified email is a member (OG-109, [`MEMBERS.md`](MEMBERS.md) says what each gets and why,
+[`Members.kt`](src/main/kotlin/si/ogrodje/metaos/Members.kt), [`Profiles.kt`](src/main/kotlin/si/ogrodje/metaos/Profiles.kt)):
+they see what's in the works and the ideas, vote on them, and keep their own profile; they change nothing else, and see
+nothing that's the team's own.
+
+- MCP: `/mcp` lets members in (`memberFor`), to `MEMBER_TOOLS` only: an advisor on `@McpTool` methods refuses any other
+  to anyone signed in who isn't staff (`memberTools`; Iva's Discord calls too), and `MemberToolsFilter` takes the others
+  out of a member's `tools/list`. Each member tool leaves out what's the team's when a member asks (`teamView()`: staff,
+  or MetaOS itself with no one signed in). A new member tool is in `MEMBER_TOOLS`, `fe/src/tools.ts` (`member`),
+  MEMBERS.md and `MembersTest`; a tool that's added isn't members' unless it says so.
+- GraphQL: `MEMBER_READS` and `MEMBER_WRITES` (`@approval.memberReads`, `memberWrites`) where members may, e.g.
+  `ideas` and `voteOnIdea`; `memberReads()` for what they get more of, e.g. `episodes` and `episode` in the works, and
+  people on them (never candidates). The team's fields stay `signedIn()`'s, staff's.
+- Their profile is the person they are (`Accounts.signedInPerson`, by their linked account or verified email): their
+  bio and links (`updateProfile`) and their picture (`imageUpload`, `setPersonAvatar`, `removePersonAvatar`), through
+  `Profiles.editable` (staff anyone's). Their name and email stay the team's. On their page, This is your profile, Edit
+  profile (`ProfileEdit.vue`) and the picture's Upload and Remove (`PictureEdit.vue`).
+- `MembersTest` has the rules over MCP and GraphQL; development and previews have `member` / `member`.
 
 ### Organisations
 
@@ -518,13 +540,15 @@ just keycloak apply dev         # and after each change to infra/keycloak/realm;
 - Members and staff: anyone who signs in with Discord or Google is a member (realm role `metaos-member`, one of the
   realm's default roles, so every user has it; `MEMBER_ROLE`), once Keycloak has verified their email: Google's it
   trusts, Discord users follow a link Keycloak mails them (`verify_email`, with SMTP: every Keycloak's, development's
-  too, goes through `iva@ogrodje.si`, OG-61) before the sign-in goes through. A member only signs in so far (`me`'s `member`). Staff, "approved
+  too, goes through `iva@ogrodje.si`, OG-61) before the sign-in goes through. A member sees what's in the works and votes on ideas, keeps their own profile and
+  uses a few MCP tools ([`MEMBERS.md`](MEMBERS.md), Members below; `me`'s `member`). Staff, "approved
   users" in the code, are those an admin grants `metaos-user` (`APPROVED_ROLE`), which includes `metaos-member`: they
   get the team's data, changes and MCP (`me`'s `staff`; `auth.team` on the front-end, `auth.member` for members).
-- Tokens need the `mcp:tools` scope; it also puts the MCP URL into `aud`, which the server checks. They also need the
-  realm role `metaos-user`, staff's (`APPROVED_ROLE` in `Security.kt`, also on `/graphql`'s team data and
-  changes and the thumbnails): Keycloak can issue the scope to more than staff, e.g. a client registered
-  through DCR for its own service account. Test JWTs carry it with `claim("realm_access", APPROVED)`, and a member's
+- Tokens need the `mcp:tools` scope; it also puts the MCP URL into `aud`, which the server checks. They also need a
+  member's role and verified email (`memberFor`), and for all but the members' tools the realm role `metaos-user`,
+  staff's (`APPROVED_ROLE` in `Security.kt`, also on `/graphql`'s team data and changes and the thumbnails): Keycloak
+  can issue the scope to more than staff, e.g. a client registered through DCR for its own service account. The scope
+  maps both roles, as a DCR client without full scope puts in a token only the roles its scopes map (`scopes.tf`). Test JWTs carry it with `claim("realm_access", APPROVED)`, and a member's
   roles with `MEMBER` (`TestTokens.kt`).
 - The front-end signs users in as `metaos-ui`, a public client with PKCE. Its tokens carry `metaos:account`
   (`API_ACCOUNT_SCOPE`, which only lets the token into `/graphql`, e.g. for `me`), `metaos:read` and `metaos:write`
@@ -683,9 +707,9 @@ by whoever was signed in, on MetaOS's pages or over MCP. They're the team's: wri
 
 ### Votes
 
-The team votes ideas up or down, to say which it wants recorded next (OG-99, [`Votes.kt`](src/main/kotlin/si/ogrodje/metaos/Votes.kt),
-[`V44__idea_votes.sql`](src/main/resources/db/migration/V44__idea_votes.sql)). Whoever may comment votes: staff, as
-themselves.
+Members and the team vote ideas up or down, to say which they want recorded next (OG-99, OG-109,
+[`Votes.kt`](src/main/kotlin/si/ogrodje/metaos/Votes.kt), [`V44__idea_votes.sql`](src/main/resources/db/migration/V44__idea_votes.sql)):
+any member, staff too, as themselves (`requireMember`).
 
 - One vote per user and idea, up (1) or down (-1), kept by the token's Keycloak user ID (`sub`), never an argument, and
   named through their account when shown, as comments' authors are. Voting again changes it, `NONE` takes it back (the
@@ -693,9 +717,9 @@ themselves.
 - Only an `IDEA` takes votes or changes to them, as its row says inside the vote's transaction (`FOR SHARE`, so it
   can't move on or be deleted in between: a status change waits for the vote, or the vote for it, and then sees it).
   Once it's planned (or on hold, cancelled, ...), its votes stay as they were, and its page shows the score it had.
-- `Episode.votes` (score, up, down, `mine`, and the voters by name, ups first) is the team's, batched for lists: empty
-  for members and anyone not signed in, on released episodes too. GraphQL: `voteOnIdea` (`@approval.writes` and
-  `reads`, as its answer names the voters; `VotesGraphQL`). MCP: `vote_on_idea` (UP, DOWN or NONE), its shortcuts `upvote_idea` and `downvote_idea`, which cast that vote and change
+- `Episode.votes` (score, up, down, `mine`, and the voters by name, ups first) is members' and the team's, batched for
+  lists: empty for anyone not signed in, on released episodes too; the voters are the team's only, so members get none
+  (`teamView`). GraphQL: `voteOnIdea` (`MEMBER_WRITES` and `MEMBER_READS`; `VotesGraphQL`). MCP: `vote_on_idea` (UP, DOWN or NONE), its shortcuts `upvote_idea` and `downvote_idea`, which cast that vote and change
   nothing if it's cast already, and `list_idea_votes` (`VotesMCP`); each is its own transaction, so the history names the one used.
 - `idea_votes` has its own audit trigger, so votes are in the idea's history ("Voted up", "Changed a vote to down",
   "Took back a vote down", `ChangeKind.VOTE`), in Home's recent activity, and in the live updates.
@@ -822,7 +846,8 @@ are kept as `ImageSource.UPLOAD`, by their file's name.
   avatars on the People, person and episode pages (`PersonAvatar.vue`, initials without one), with `srcset` from the
   copies (`fe/src/images.ts`), never the original, which may be 16 MB. Each of an episode's five has Remove, asked on
   its place (`RemoveAsked.vue`). A person's page and an organisation's give the team Upload (or Change) and Remove of
-  the avatar or logo under their name (`PictureEdit.vue`, `uploadPicture` in `uploads.ts`).
+  the avatar or logo under their name (`PictureEdit.vue`, `uploadPicture` in `uploads.ts`), and a member those of
+  their own avatar (Members).
 - `ImagesTest` and `ImageUploadsTest` run against buckets in memory (`FakeStorage`), with fake Dropbox and Koofr.
 
 ### Artwork drafts
@@ -1549,7 +1574,7 @@ Where there's no `just` (a Canvas), `preview/preview.sh up` and so on.
   (OpenRouter), Temporal or Unleash (the flags' defaults), so it changes nothing real. Cloud Storage is the one it
   gets, development's buckets only (`ogrodje-metaos-dev` and `-public-dev`, whose CORS has the slots' addresses,
   `infra/gcp`), so a preview publishes pictures and takes the team's uploads, as development does.
-- **Sign-in:** as `dev` / `dev` (staff), through the previews' Keycloak (realm `metaos` from `infra/keycloak/preview`,
+- **Sign-in:** as `dev` / `dev` (staff), or `member` / `member` (a member, Jan Oblak in the seed), through the previews' Keycloak (realm `metaos` from `infra/keycloak/preview`,
   which names the slots' addresses as metaos-ui's redirect URIs), on the preview's own origin under `/auth`: its
   tokens have the slot's issuer, which its MetaOS checks. Its console is never public; `just keycloak apply preview`
   reaches it through a port-forward.

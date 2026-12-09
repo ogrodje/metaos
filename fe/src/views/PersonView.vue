@@ -13,6 +13,7 @@ import LoadingRows from '@/components/LoadingRows.vue'
 import NotFound from '@/components/NotFound.vue'
 import PersonAvatar from '@/components/PersonAvatar.vue'
 import PictureEdit from '@/components/PictureEdit.vue'
+import ProfileEdit from '@/components/ProfileEdit.vue'
 import PersonSignIns, { type MyAccount } from '@/components/PersonSignIns.vue'
 import SocialLinks from '@/components/SocialLinks.vue'
 import ViewToggle, { type ListView } from '@/components/ViewToggle.vue'
@@ -52,10 +53,12 @@ const error = ref<string>()
 // Your account, which may say this person is you, and whether you may link accounts to people
 const me = ref<MyAccount | null>()
 const canLinkAccounts = ref(false)
+// The person you are, by your account or your verified email, whose profile you keep (OG-109)
+const myPerson = ref<string | null>(null)
 
 interface PersonPage {
   person: PersonDetails | null
-  me: { account: MyAccount | null, canLinkAccounts: boolean } | null
+  me: { person: { id: string } | null, account: MyAccount | null, canLinkAccounts: boolean } | null
 }
 
 // Everything about them, and your account; for anyone not on the team, only their released episodes, and none they
@@ -69,7 +72,7 @@ async function fetchPerson(id: string) {
       accounts { ${ACCOUNT_FIELDS} }
       organisations { ${WORK_FIELDS} organisation { id name } }
     }
-    me { account { id username name email person { id } } canLinkAccounts }
+    me { person { id } account { id username name email person { id } } canLinkAccounts }
   }`, { id })
 }
 
@@ -77,6 +80,7 @@ function show(data: PersonPage) {
   person.value = keepUnchanged(person.value, data.person)
   me.value = keepUnchanged(me.value, data.me?.account ?? null)
   canLinkAccounts.value = data.me?.canLinkAccounts === true
+  myPerson.value = data.me?.person?.id ?? null
 }
 
 // Only the latest load counts: an earlier one may answer after it
@@ -103,8 +107,8 @@ if (first.data) show(first.data)
 error.value = first.error
 
 // Again when the user signs in or out: on the team, with all of their episodes, also of someone who isn't on a released
-// one, who was none so far, and loads until it's known
-watch(() => auth.team, () => {
+// one, who was none so far, and loads until it's known; a member, with those in the works, and their own page
+watch(() => [auth.member, auth.team], () => {
   if (person.value === null) person.value = undefined
   void loadPerson(id)
 })
@@ -178,6 +182,11 @@ const recommended = computed(() => {
 })
 
 const hasLinks = computed(() => (person.value ? socialLinks(person.value).length > 0 : false))
+
+// Your own page, once you're a member: you keep your profile and picture; the team keeps anyone's (Profiles.kt)
+const mine = computed(() => auth.member && !!person.value && myPerson.value === person.value.id)
+const editable = computed(() => auth.team || mine.value)
+const editing = ref(false)
 </script>
 
 <template>
@@ -201,10 +210,15 @@ const hasLinks = computed(() => (person.value ? socialLinks(person.value).length
             <h1>{{ person.name }}</h1>
             <p v-if="person.episodes.length" class="meta">{{ rolesOf(person, t) }}</p>
             <p v-if="person.bio" class="subtitle">{{ person.bio }}</p>
-            <!-- Their avatar, the team's to change -->
-            <PictureEdit v-if="auth.team" class="avatar-edit" :of="{ person: person.id }" :image="person.avatar" @changed="reloadQuietly"/>
+            <p v-if="mine" class="yours">{{ t('profile.yours') }}</p>
+            <!-- Their avatar and profile, their own to change, and the team's -->
+            <div v-if="editable" class="edits">
+              <PictureEdit class="avatar-edit" :of="{ person: person.id }" :image="person.avatar" @changed="reloadQuietly"/>
+              <button v-if="!editing" type="button" class="text-button" @click="editing = true">{{ t('profile.edit') }}</button>
+            </div>
           </div>
         </header>
+        <ProfileEdit v-if="editable && editing" class="profile-edit" :person="person" @saved="reloadQuietly" @close="editing = false"/>
       </div>
 
       <FactPanel :label="t('person.about', { name: person.name })" tall>
@@ -306,8 +320,26 @@ const hasLinks = computed(() => (person.value ? socialLinks(person.value).length
 }
 
 // Under what it is, as the team changes it
-.avatar-edit {
+// Its picture and profile, side by side under the name; the profile's form under the lead
+.edits {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 16px;
   margin-top: 8px;
+}
+
+.yours {
+  margin-top: 4px;
+  font-size: var(--text-small);
+  line-height: 20px;
+  color: var(--accent-text);
+}
+
+.profile-edit {
+  margin-top: 24px;
+  padding-top: 24px;
+  border-top: 1px solid var(--rule);
 }
 
 // How many episodes as what, a line each, as Home's stages are; each a button that shows only those, pressed while it

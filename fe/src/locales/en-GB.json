@@ -379,8 +379,8 @@
     "people": "People",
     "seeAsPublic": "See it as the public does",
     "signIn": {
-      "text": "This is the page the team works on: its transcript, pictures, files and history are theirs.",
-      "title": "On Ogrodje's team?"
+      "text": "As a member you vote on ideas and follow what's in the works. Its transcript, pictures, files and history are the team's.",
+      "title": "Join the professionals"
     },
     "summary": "Summary",
     "supportedBy": "Supported by {names}.",
@@ -597,8 +597,6 @@
     "needsAttention": "Needs attention",
     "recentActivity": "Recent activity",
     "stagesLabel": "Episodes by stage",
-    "teamPrompt": "Sign in to see what's being recorded and produced, and what needs attention.",
-    "teamTitle": "On Ogrodje's team?",
     "upcoming": "Upcoming recordings"
   },
   "ideas": {
@@ -612,7 +610,9 @@
       "votes": "Most wanted"
     },
     "lede": "Episodes that might be. Once an idea is planned, it gets a code and moves to Episodes.",
+    "ledeMember": "Episodes that might be. Vote for those you'd like to hear; once an idea is planned, it gets a code and moves to Episodes.",
     "loading": "Loading the ideas",
+    "membersOnly": "The ideas are for Ogrodje's members: sign in with a verified email.",
     "noMatch": "No ideas match",
     "nobody": "Nobody",
     "none": "No ideas yet.",
@@ -627,13 +627,26 @@
       "recommendedByAfter": "recommended by {name}",
       "recording": "Recording"
     },
-    "signIn": "Episode ideas are for Ogrodje's team. Sign in with Discord or Google, or use MetaOS from your AI assistant over MCP: {usage} shows how to connect it.",
+    "signIn": "Episode ideas are for Ogrodje's members, who vote on which to record. Sign in with Discord or Google, or use MetaOS from your AI assistant over MCP: {usage} shows how to connect it.",
     "signInTitle": "Sign in to see the ideas",
-    "staffOnly": "The ideas are for Ogrodje's staff.",
     "what": "The ideas"
   },
   "instructions": {
     "description": "Guidelines and preparation for Ogrodje's guests: how a recording goes and what's good to know before it."
+  },
+  "join": {
+    "follow": "Follow what's in the works",
+    "followText": "See the episodes being recorded and produced, before they're out.",
+    "lead": "Ogrodje is stories, a podcast and a community of Slovenia's tech professionals. By professionals, for professionals and with them: sign in as a member and help shape what comes next.",
+    "memberLead": "As a member of Ogrodje you help shape what comes next: by professionals, for professionals and with them.",
+    "memberTitle": "Welcome, member",
+    "profile": "Your profile",
+    "profileText": "Once we know you by your verified email, you keep your own bio, links and picture.",
+    "profileUnknown": "Your email isn't any person's in Ogrodje yet. Once it is, you'll keep your bio, links and picture here.",
+    "title": "Join the professionals",
+    "vision": "Ogrodje's vision and mission",
+    "vote": "Vote on ideas",
+    "voteText": "Say what, and with whom, we should record next."
   },
   "language": {
     "en": "English",
@@ -1173,6 +1186,23 @@
   "privacy": {
     "description": "Which personal data Ogrodje processes on ogrodje.si, when you sign in and in Ogrodje's email, and for how long it keeps it."
   },
+  "profile": {
+    "bio": "Bio",
+    "bioHint": "A line or two about who you are, for example your role and company.",
+    "bioPlaceholder": "For example: Developer at Example, Ljubljana",
+    "edit": "Edit profile",
+    "links": {
+      "facebookUrl": "Facebook",
+      "githubUrl": "GitHub",
+      "homepageUrl": "Website",
+      "instagramUrl": "Instagram",
+      "linkedinUrl": "LinkedIn",
+      "twitterUrl": "X (Twitter)"
+    },
+    "saving": "Saving…",
+    "teamKeeps": "Ogrodje's team keeps your name and email: the episodes credit you by your name, and your email links you to your profile. An empty field is cleared.",
+    "yours": "This is your profile."
+  },
   "removeAsked": {
     "failed": "It wasn't removed: {error}",
     "removing": "Removing…"
@@ -1338,7 +1368,7 @@
       "list_episode_supporters": "The organisations that supported an episode",
       "list_episodes": "List episodes, latest first, optionally only those with a given status",
       "list_events": "The upcoming events, an organisation's or all, hidden ones too if asked, or one region's, or just a day's or a few days' (from and to). The public ones are also a calendar to subscribe to (iCalendar), with no sign-in, at /dogodki.ics, with the parameters region (e.g. gorenjska), show=promoted, or event=ID for one event alone",
-      "list_idea_votes": "An idea's score and who voted it up or down",
+      "list_idea_votes": "An idea's score and your vote; the team also sees who voted it up or down",
       "list_koofr_folder": "What is in a folder",
       "list_koofr_places": "The folders shared with Ogrodje's bot, and whether it may change them",
       "list_organisations": "All organisations by name, or only today's supporters and partners, or the archived ones",
@@ -1671,8 +1701,8 @@
       "intro": "MetaOS is an MCP server. Connect an AI assistant such as Claude, Codex or ChatGPT to it, and the assistant can look up and manage Ogrodje's episodes, people, recording sessions and shows, its Google Docs and its files in Koofr, as you.",
       "otherClients": "Other MCP clients that sign in with OAuth, such as MCP Inspector, connect to {url}.",
       "signIn": "Sign in",
-      "team": "Be on the staff",
-      "teamDetails": "MCP is for Ogrodje's staff. Signing in makes you a member; an Ogrodje admin makes your account staff, and until then MetaOS turns the assistant's sign-in down. Once you're staff, sign in again."
+      "team": "Be a member",
+      "teamDetails": "MCP is for Ogrodje's members and staff. Signing in with a verified email makes you a member, who gets a few tools, marked below: what's released and in the works, the ideas and votes on them, the shows and the events. The rest are the staff's: an Ogrodje admin makes your account staff, and then you sign in again."
     },
     "refresh": {
       "chatgpt": "ChatGPT keeps them as they were when MetaOS was added, or in a workspace approved: there, an admin refreshes them in the workspace's settings, under {apps}. One you added yourself, add again.",
@@ -1699,6 +1729,7 @@
       "filter": "Filter the tools",
       "filterPlaceholder": "Filter by name or what it does",
       "intro": "What an assistant can do over MCP, as you, at version {version}. It picks the ones it needs, and asks you first unless you've allowed them.",
+      "member": "Members too",
       "noMatch": "No tools match “{filter}”.",
       "shown": "{shown} of {total} tool | {shown} of {total} tools",
       "title": "Tools"

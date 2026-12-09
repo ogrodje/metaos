@@ -156,9 +156,13 @@ describe('the tools', () => {
       id: 'search',
       title: 'Search',
       about: 'episodes, ideas, people, recording sessions, organisations and events at once',
-      tools: [{ name: 'search', description: expect.stringMatching(/^Find episodes, people, sessions, organisations and events/) }],
+      tools: [{ name: 'search', description: expect.stringMatching(/^Find episodes, people, sessions, organisations and events/), member: false }],
     })
     expect(toolGroups(tSl)[0]?.title).toBe('Iskanje')
+    // Those members use too, as MEMBER_TOOLS (UsageToolsTest), e.g. voting on ideas
+    const members = toolGroups(t).flatMap((group) => group.tools.filter((tool) => tool.member).map((tool) => tool.name))
+    expect(members).toContain('vote_on_idea')
+    expect(members).not.toContain('delete_episode')
     expect(toolGroups(tSl).flatMap((group) => group.tools.map((tool) => tool.name))).toEqual(toolNames)
   })
 })
