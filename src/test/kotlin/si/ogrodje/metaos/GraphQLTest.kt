@@ -555,6 +555,14 @@ class GraphQLTest @Autowired constructor(
             .andExpect(jsonPath("$.errors").doesNotExist())
     }
 
+    @Test
+    fun `refuses an organisation's events nested through their organisation, for anyone, before running them`() {
+        val loops = 6
+        graphql("{ events { " + "organisation { events { ".repeat(loops) + "id" + " } }".repeat(loops) + " } }")
+            .andExpect(jsonPath("$.data").doesNotExist())
+            .andExpect(jsonPath("$.errors[0].message", containsString("maximum query complexity exceeded")))
+    }
+
     // The front-end's queries (fe/src/events.ts, OrganisationView.vue) as the pages send them
     @Test
     fun `still answers the event, events and organisation pages' queries within the limits`() {
