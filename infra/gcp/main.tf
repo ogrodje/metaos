@@ -46,6 +46,9 @@ resource "google_project_service" "used" {
     "youtube.googleapis.com",
     # Secret Manager, which has secretspec.toml's secrets (secrets.tf)
     "secretmanager.googleapis.com",
+    # Cloud Logging, which Fencer's GCP Monitor reads the project's audit logs from (with IAM and Cloud Resource
+    # Manager, above): https://docs.fencer.dev/integrations/integration-gcp/
+    "logging.googleapis.com",
   ])
 
   service            = each.value
