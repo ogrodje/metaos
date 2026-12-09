@@ -27,7 +27,8 @@ jobs:
           testcontainers: true
       - uses: gradle/actions/setup-gradle@v5
         with:
-          # Without a key setup-gradle doesn't keep Gradle's configuration cache between runs
+          # Without a key setup-gradle doesn't keep Gradle's configuration cache between runs; GitHub's one secret of CI's
+          # (infra/README.md, CI's secrets)
           cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
 
       # The front-end's tests, type-check and build beside the app's tests, which take the longest; Testcontainers runs

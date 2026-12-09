@@ -21,6 +21,8 @@ name: Build and Deploy
 #                                                        change only MetaOS's objects in metaos-prod
 #                                                        (just elysium-deploy-credentials)
 # Each job names the secrets it can't do without (`needs`), so one that didn't load fails its secrets step, saying so.
+# And GitHub's one secret of CI's, GRADLE_ENCRYPTION_KEY, which setup-gradle encrypts Gradle's configuration cache with
+# (infra/README.md, CI's secrets).
 
 on:
   push:
@@ -59,7 +61,8 @@ jobs:
           testcontainers: true
       - uses: gradle/actions/setup-gradle@v5
         with:
-          # Without a key setup-gradle doesn't keep Gradle's configuration cache between runs
+          # Without a key setup-gradle doesn't keep Gradle's configuration cache between runs; GitHub's one secret of CI's
+          # (infra/README.md, CI's secrets)
           cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
       # With Gradle's build cache, which setup-gradle keeps between runs, what didn't change since isn't tested again,
       # e.g. after a change to fe/ only. Three test JVMs on the runner's four CPUs
@@ -159,11 +162,17 @@ jobs:
       - if: matrix.java
         uses: gradle/actions/setup-gradle@v5
         with:
-          # Without a key setup-gradle doesn't keep Gradle's configuration cache between runs
+          # Without a key setup-gradle doesn't keep Gradle's configuration cache between runs; GitHub's one secret of CI's
+          # (infra/README.md, CI's secrets)
           cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
+      # Gradle keeps what its tasks are given, their environment too, in its configuration cache, which setup-gradle keeps
+      # between runs, encrypted, where any pull request's run may fetch it: a Gradle build needs neither the registry's
+      # login nor Sentry's token (the front-end's does), so it doesn't get them
       - if: matrix.build && steps.sources.outputs.found != 'true'
         name: Build
-        run: ${{ matrix.build }}
+        run: |
+          ${{ matrix.java && 'unset VULTR_REGISTRY_USERNAME VULTR_REGISTRY_PASSWORD SENTRY_AUTH_TOKEN' || '' }}
+          ${{ matrix.build }}
 
       - name: Get version tag
         id: get-tag
