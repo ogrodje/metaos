@@ -1032,6 +1032,44 @@
     "uploading": "Uploading… {percent} %"
   },
   "pictures": {
+    "drafts": {
+      "about": "Drafts of the episode's pictures by an image model, Google's Nano Banana, from its guests' avatars, in the style of the latest episodes' pictures: each variant's thumbnails and cover are made from its web picture. Pick one and use it, or ask for more.",
+      "alt": "Draft of the {name}, variant {n}",
+      "cancel": "Cancel",
+      "cancelFailed": "It wasn't cancelled: {error}",
+      "form": {
+        "cost": "About {cost} for {n} picture | About {cost} for {n} pictures",
+        "failed": "It didn't start: {error}",
+        "kinds": "What to draft",
+        "label": "Draft pictures",
+        "note": "Note for the model",
+        "notePlaceholder": "e.g. the pink brackets, not the wordmark",
+        "start": "Draft",
+        "starting": "Starting…",
+        "variants": "Variants of each"
+      },
+      "fullSize": "Open it at full size",
+      "keep": "Keep it",
+      "none": "No drafts yet.",
+      "note": "Note: {note}",
+      "open": "Draft pictures",
+      "replace": "Replace",
+      "replaceAsk": "Replace the episode's current {name}?",
+      "status": {
+        "cancelled": "Cancelled · {n} draft | Cancelled · {n} drafts",
+        "done": "{n} draft | {n} drafts",
+        "failed": "Failed",
+        "failures": "{n} failed | {n} failed",
+        "generating": "Drafting: {made} of {total}",
+        "queued": "Waiting for its turn",
+        "queuedAt": "Waiting for its turn, number {place} in line"
+      },
+      "use": "Use",
+      "useAs": "Use as",
+      "useFailed": "It wasn't set: {error}",
+      "used": "Used as {name}",
+      "variant": "Variant {n}"
+    },
     "missing": {
       "cover": "Upload the cover",
       "thumbnail": "Upload thumbnail {letter}",
@@ -1067,6 +1105,7 @@
     },
     "tabs": {
       "artwork": "Artwork",
+      "drafts": "Drafts",
       "label": "Show",
       "photos": "Photos",
       "titles": "Titles and thumbnails"
@@ -1230,6 +1269,7 @@
     "descriptions": {
       "add_episode_distribution": "Log a post that promotes an episode, by its URL, e.g. on Discord, LinkedIn or Reddit; MetaOS fetches its preview",
       "assign_person_to_episode": "Give a person a role on an episode: host, co-host, guest, producer, consultant, designer, or candidate for someone who could be its guest",
+      "cancel_artwork_generation": "Stop drafting an episode's pictures; the drafts it made stay",
       "cancel_session": "Call off a session that won't happen, saying why; it stays, marked cancelled, and its episodes that weren't recorded are cancelled with it",
       "cancel_transcription": "Stop a transcription that's on, and the provider's with it",
       "cancel_youtube_upload": "Stop an upload to YouTube that's still on; a video that's on YouTube by then stays there, private",
@@ -1254,6 +1294,8 @@
       "delete_show": "Delete a show; its episodes are kept",
       "downvote_idea": "Vote an idea down as you, replacing your vote up if you had one",
       "edit_comment": "Change the text of one of your comments; it shows as edited",
+      "generate_episode_artwork": "Draft an episode's web picture, thumbnails and cover with an image model, from its guests' avatars, in the style of the latest episodes' pictures; a few variants of each, for the team to pick from",
+      "get_artwork_generation": "One generation of drafts, as it is now: queued, generating, done, failed or cancelled, with its drafts",
       "get_episode": "An episode by its code or ID, with its summaries",
       "get_episode_transcript": "An episode's transcripts, by each provider, with timestamps and speakers where told apart, and how its transcriptions that are on are going",
       "get_history": "Every change to an episode, person, session, show or organisation, its discussion too, with when and by whom",
@@ -1278,6 +1320,7 @@
       "link_session_dropbox_folder": "Link a Dropbox folder to a recording session",
       "link_session_koofr_folder": "Link a Koofr folder to a recording session",
       "list_accounts": "The accounts MetaOS has seen and the people they are, or only those not linked to anyone",
+      "list_artwork_generations": "Drafts of episodes' pictures, by generation, the latest first, each with how far it is and the drafts it made",
       "list_deleted": "The deleted episodes, people, sessions, shows and organisations, with when and by whom, to restore",
       "list_distributions": "Where every episode went out, the latest first, e.g. this week, or on LinkedIn",
       "list_drive_folder": "What is in a folder",
@@ -1389,6 +1432,8 @@
       "upload_koofr_file": "Upload a file; one of the same name is only replaced when asked",
       "upload_youtube_video": "Send an episode's full video, a bonus or a clip to YouTube, always as a private video, which a person publishes in YouTube Studio",
       "upvote_idea": "Vote an idea up as you, replacing your vote down if you had one",
+      "use_artwork_draft": "Set a draft as the episode's picture: published, saved in its Dropbox folder and in its history",
+      "view_artwork_draft": "Look at a draft of an episode's picture, e.g. to check its title letter for letter",
       "view_dropbox_image": "Look at a picture, e.g. artwork for an episode",
       "vote_on_idea": "Vote an idea up or down as you, or take your vote back",
       "whoami": "Who you're signed in as: your account and the person it's linked to; and the version of MetaOS's tools"

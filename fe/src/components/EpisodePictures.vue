@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import { faArrowUpFromBracket } from '@fortawesome/free-solid-svg-icons'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import { type ArtworkKind, slotLabel } from '@/artwork'
+import ArtworkDrafts from '@/components/ArtworkDrafts.vue'
 import ArtworkUpload from '@/components/ArtworkUpload.vue'
 import PhotoStrip from '@/components/PhotoStrip.vue'
 import RemoveAsked from '@/components/RemoveAsked.vue'
@@ -13,8 +14,8 @@ import { useLocale } from '@/useLocale'
 
 // An episode's pictures, the team's, behind the episode on its page: tabs of its titles with the thumbnails they're A/B
 // tested with, its web picture and its cover; its artwork (its Dropbox folders' pictures, each marked with what it's
-// used as); and its photos (its Koofr folders'). Upload artwork (ArtworkUpload), or a missing one from its place;
-// Remove one, asked on its place.
+// used as); its photos (its Koofr folders'); and drafts of its pictures by an image model (ArtworkDrafts). Upload
+// artwork (ArtworkUpload), or a missing one from its place; Remove one, asked on its place.
 const props = defineProps<{
   episode: EpisodeDetails
   artwork: DropboxPicture[]
@@ -34,13 +35,15 @@ function open(kind?: ArtworkKind) {
   upload.value?.open(kind)
 }
 
-type Tab = 'titles' | 'artwork' | 'photos'
+type Tab = 'titles' | 'artwork' | 'photos' | 'drafts'
 const tab = ref<Tab>('titles')
 
 const tabs = computed(() => [
   { id: 'titles' as Tab, title: t('pictures.tabs.titles'), count: all.value.filter((v) => v.title).length },
   ...(props.artwork.length ? [{ id: 'artwork' as Tab, title: t('pictures.tabs.artwork'), count: props.artwork.length }] : []),
   ...(props.photos.length ? [{ id: 'photos' as Tab, title: t('pictures.tabs.photos'), count: props.photos.length }] : []),
+  // How many there are shows once they're loaded, in the tab
+  { id: 'drafts' as Tab, title: t('pictures.tabs.drafts'), count: undefined },
 ])
 // A tab that's gone, e.g. as the artwork's folder was unlinked, leaves the titles
 const shown = computed(() => (tabs.value.some((it) => it.id === tab.value) ? tab.value : 'titles'))
@@ -92,7 +95,7 @@ const remove = (kind: ArtworkKind) => () => removeArtwork(props.episode.id, kind
     <div class="toolbar">
       <div v-if="tabs.length > 1" class="tabs" role="group" :aria-label="t('pictures.tabs.label')">
         <button v-for="it in tabs" :key="it.id" type="button" :aria-pressed="shown === it.id" @click="tab = it.id">
-          {{ it.title }}<span class="count">{{ it.count }}</span>
+          {{ it.title }}<span v-if="it.count !== undefined" class="count">{{ it.count }}</span>
         </button>
       </div>
       <button type="button" class="button upload" aria-haspopup="dialog" @click="open()">
@@ -156,7 +159,8 @@ const remove = (kind: ArtworkKind) => () => removeArtwork(props.episode.id, kind
 
     <PhotoStrip v-else-if="shown === 'artwork'" :title="t('pictures.tabs.artwork')" :photos="artwork" :folder="folder" service="Dropbox"
                 artwork :uses="uses" bare/>
-    <PhotoStrip v-else :title="t('pictures.tabs.photos')" :photos="photos" :folder="episode.koofrFolders[0]?.url" service="Koofr" bare/>
+    <PhotoStrip v-else-if="shown === 'photos'" :title="t('pictures.tabs.photos')" :photos="photos" :folder="episode.koofrFolders[0]?.url" service="Koofr" bare/>
+    <ArtworkDrafts v-else :episode="episode" @changed="emit('changed')"/>
 
     <ArtworkUpload ref="upload" :episode="episode" @changed="emit('changed')"/>
   </div>

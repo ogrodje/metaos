@@ -31,7 +31,7 @@ onMounted(() => {
       <header>
         <h1 id="policy">Politika zasebnosti</h1>
         <p class="meta">
-          Velja od 9. decembra 2026.
+          Velja od 10. decembra 2026.
           <RouterLink class="link" :to="switchLocalePath('en')" hreflang="en" lang="en" @click="rememberLocale('en')">
             In English
           </RouterLink>
@@ -142,13 +142,32 @@ onMounted(() => {
         shrani v MetaOS, so kot vsi drugi komentarji, z zabeleženim, da so bili napisani na Discordu.
       </p>
 
+      <h2>Slike epizod</h2>
+      <p>
+        Ekipa lahko osnutke slik epizode (sličic, spletne slike in naslovnice) pripravi z modelom za slike.
+      </p>
+      <p>
+        <strong>Kaj obdelujemo.</strong> Avatarje gostov epizode, ki so že na strani njihove osebe, ter naslov
+        epizode in imena gostov.
+      </p>
+      <p>
+        <strong>Zakaj.</strong> Da ekipa hitreje pripravi slike epizode. Osnutek objavimo šele, ko ga ekipa izbere za
+        sliko epizode.
+      </p>
+      <p>
+        <strong>Kje.</strong> Fotografije in besedilo obdela Googlov model Nano Banana prek OpenRouterja (OpenRouter,
+        Inc., ZDA). Osnutke hranimo v zasebnem vedru MetaOS pri Googlu v Frankfurtu, kjer jih vidi le ekipa. Če ne
+        želite, da vašo fotografijo uporabimo tako, nam pišite.
+      </p>
+
       <h2>Komu posredujemo podatke</h2>
       <p>
         Osebnih podatkov ne prodajamo in jih ne uporabljamo za oglaševanje. MetaOS in strežnik za prijavo tečeta na
         strežnikih, ki jih upravlja Ogrodje. Pri prijavi sodelujeta Google oziroma Discord, ki ju izberete sami;
         e-pošto Ogrodja in naše datoteke hrani Google, zahteve na stran gredo prek Cloudflara, podatke o delovanju
         strani pa hrani Sentry v ZDA. Kar napišete v Ogrodjevem strežniku na Discordu, hrani Discord, vprašanja Ivi (prek
-        OpenRouterja) in naloge za Elysium pa obdela ponudnik jezikovnega modela.
+        OpenRouterja) in naloge za Elysium pa obdela ponudnik jezikovnega modela. Ko ekipa pripravlja osnutke slik
+        epizode, fotografije gostov obdela Googlov model za slike prek OpenRouterja.
       </p>
 
       <h2>Hramba in vaše pravice</h2>
@@ -171,7 +190,7 @@ onMounted(() => {
       <header>
         <h1 id="policy">Privacy policy</h1>
         <p class="meta">
-          Effective 9 December 2026.
+          Effective 10 December 2026.
           <RouterLink class="link" :to="switchLocalePath('sl')" hreflang="sl" lang="sl" @click="rememberLocale('sl')">
             V slovenščini
           </RouterLink>
@@ -282,13 +301,32 @@ onMounted(() => {
         comments Iva saves in MetaOS are like any other comment, recorded as written in Discord.
       </p>
 
+      <h2>Episodes’ pictures</h2>
+      <p>
+        The team may draft an episode’s pictures (its thumbnails, web picture and cover) with an image model.
+      </p>
+      <p>
+        <strong>What we process.</strong> The avatars of the episode’s guests, which are on their person’s page
+        already, and the episode’s title and its guests’ names.
+      </p>
+      <p>
+        <strong>Why.</strong> So that the team makes the episode’s pictures sooner. A draft is published only once the
+        team picks it as the episode’s picture.
+      </p>
+      <p>
+        <strong>Where.</strong> Google’s Nano Banana model processes the photos and the text, through OpenRouter
+        (OpenRouter, Inc., United States). We keep the drafts in MetaOS’s private bucket at Google in Frankfurt, where
+        only the team sees them. If you’d rather your photo isn’t used this way, write to us.
+      </p>
+
       <h2>Who we share data with</h2>
       <p>
         We don’t sell personal data or use it for advertising. MetaOS and the sign-in server run on servers managed by
         Ogrodje. Google or Discord, whichever you choose, take part in signing in; Google stores Ogrodje’s email and our
         files, requests to the site go through Cloudflare, and Sentry stores the data on how the site works, in the
         United States. What you write in Ogrodje’s Discord server Discord stores, and a language model’s provider
-        processes questions to Iva (through OpenRouter) and tasks for Elysium.
+        processes questions to Iva (through OpenRouter) and tasks for Elysium. When the team drafts an episode’s
+        pictures, Google’s image model processes its guests’ photos, through OpenRouter.
       </p>
 
       <h2>Retention and your rights</h2>
