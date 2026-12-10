@@ -445,9 +445,11 @@ them (OG-64): the start of its CRM. Finance is to build on them.
   is there, from ogrodje.si's files in `resources/organisations` (Kaldi's SVG as a PNG): only to one nobody has
   changed, as its history has none, so a logo someone took off doesn't come back (`metaos.organisations.seed-logos`,
   off in tests).
-- On the front-end ([`fe/src/organisations.ts`](fe/src/organisations.ts)): the supporters and partners large at the
-  end of Home, and small in the footer of every other page (`SupporterLogos.vue`, rendered on the server), each leading
-  to its website, its name beside its logo but for a word mark (twice as wide as tall), which has it. Organisations'
+- On the front-end ([`fe/src/organisations.ts`](fe/src/organisations.ts)): the supporters and partners at the end of
+  Home, under their heading, the tiers in two columns with a rule between them (one under the other on phones), and
+  in a line in the footer of every other page (`SupporterLogos.vue`, rendered on the server), each leading to its
+  website. Logos only, in greyscale until hovered or focused, a word mark (twice as wide as tall) lower; the name is
+  the logo's alt text and tooltip, and one without a logo is its name. Organisations'
   pages are the team's, in the browser only: `/organizacije` in Slovenian and `/en/organisations` in English, the one
   page with another word in each language (`LOCAL_PATHS` in `router/index.ts`), so links to them go by route name
   (`organisationPath`, `path({ name })`); the list by tier (`OrganisationsView.vue`), and an organisation's workspace

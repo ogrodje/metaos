@@ -51,19 +51,19 @@ watch(() => props.member, loadMe)
 
     <ul class="points">
       <li>
-        <FontAwesomeIcon class="icon" :icon="faLightbulb"/>
-        <div>
-          <RouterLink v-if="member" class="name" :to="path('/ideas')">{{ t('join.vote') }}</RouterLink>
-          <strong v-else class="name">{{ t('join.vote') }}</strong>
-          <p>{{ t('join.voteText') }}</p>
-        </div>
-      </li>
-      <li>
         <FontAwesomeIcon class="icon" :icon="faMicrophone"/>
         <div>
           <RouterLink v-if="member" class="name" :to="path('/episodes')">{{ t('join.follow') }}</RouterLink>
           <strong v-else class="name">{{ t('join.follow') }}</strong>
           <p>{{ t('join.followText') }}</p>
+        </div>
+      </li>
+      <li>
+        <FontAwesomeIcon class="icon" :icon="faLightbulb"/>
+        <div>
+          <RouterLink v-if="member" class="name" :to="path('/ideas')">{{ t('join.vote') }}</RouterLink>
+          <strong v-else class="name">{{ t('join.vote') }}</strong>
+          <p>{{ t('join.voteText') }}</p>
         </div>
       </li>
       <li>
@@ -86,7 +86,7 @@ watch(() => props.member, loadMe)
   gap: 24px 56px;
   padding: 32px;
   border: 1px solid var(--hairline);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius);
   background: var(--surface);
 
   @media (max-width: 800px) {
