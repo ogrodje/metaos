@@ -7,9 +7,11 @@ import { byTier, isWordmark, siteName, SUPPORTER_FIELDS, type Supporter, tierNam
 import { useFirstLoad } from '@/ssr'
 import { useLocale } from '@/useLocale'
 
-// Ogrodje's supporters and partners, by tier, as ogrodje.si listed them: large on the home page, as icons in the footer
-// of the other pages. Each logo leads to the organisation's website, with its name beside it but for a word mark,
-// which has the name in it. Rendered on the server, as the page they're on is, once for both (the same key).
+// Ogrodje's supporters and partners, by tier, as ogrodje.si listed them: on the home page under a heading, the tiers in
+// two columns with a rule between them, and in the footer of the other pages in a line. Logos only, in greyscale until
+// hovered or focused, so they don't compete with the episodes; their names are their alt texts and tooltips, and one
+// without a logo is its name. Each leads to the organisation's website. Rendered on the server, as the page they're on
+// is, once for both (the same key).
 const props = defineProps<{ large?: boolean }>()
 
 const { t } = useLocale()
@@ -30,50 +32,80 @@ useLiveRefresh(async () => {
 
 const tiers = computed(() => byTier(supporters.value ?? []))
 
-// The logo's height, which its width follows: a word mark as tall as a square one would look too big
-const height = computed(() => (props.large ? 56 : 20))
+// The logo's height, which its width follows: a word mark is lower, as one as tall as a square logo would look too big
+function height(logo: NonNullable<Supporter['logo']>) {
+  const tall = props.large ? 44 : 22
+  return isWordmark(logo) ? Math.round(tall * 0.6) : tall
+}
 </script>
 
 <template>
-  <section v-if="tiers.length" class="supporters" :class="{ large }" :aria-label="t('organisations.supportersLabel')">
-    <div v-for="group in tiers" :key="group.tier" class="tier">
-      <component :is="large ? 'h2' : 'p'" class="tier-name">{{ tierName(group.tier, t) }}</component>
-      <ul>
-        <li v-for="organisation in group.organisations" :key="organisation.id">
-          <component :is="organisation.websiteUrl ? 'a' : 'span'" class="supporter" :href="organisation.websiteUrl ?? undefined"
-                     :title="organisation.websiteUrl ? t('organisations.visit', { name: organisation.name, site: siteName(organisation.websiteUrl) }) : undefined"
-                     :target="organisation.websiteUrl ? '_blank' : undefined" :rel="organisation.websiteUrl ? 'noopener' : undefined">
-            <img v-if="organisation.logo" :src="src(organisation.logo, large ? 320 : 160)" :srcset="srcset(organisation.logo)"
-                 :sizes="`${Math.ceil(height * organisation.logo.width / organisation.logo.height)}px`"
-                 :height="height" :width="Math.round(height * organisation.logo.width / organisation.logo.height)"
-                 :class="{ wordmark: isWordmark(organisation.logo) }" :alt="isWordmark(organisation.logo) ? organisation.name : ''">
-            <span v-if="!isWordmark(organisation.logo)" class="name">{{ organisation.name }}</span>
-          </component>
-        </li>
-      </ul>
+  <section v-if="tiers.length" class="supporters" :class="{ large }"
+           :aria-labelledby="large ? 'supporters-heading' : undefined"
+           :aria-label="large ? undefined : t('organisations.supportersLabel')">
+    <div v-if="large" class="heading">
+      <h2 id="supporters-heading">{{ t('organisations.supporters') }}</h2>
+    </div>
+    <div class="tiers">
+      <div v-for="group in tiers" :key="group.tier" class="tier">
+        <component :is="large ? 'h3' : 'p'" class="tier-name">{{ tierName(group.tier, t) }}</component>
+        <ul>
+          <li v-for="organisation in group.organisations" :key="organisation.id">
+            <component :is="organisation.websiteUrl ? 'a' : 'span'" class="supporter" :href="organisation.websiteUrl ?? undefined"
+                       :title="organisation.websiteUrl ? t('organisations.visit', { name: organisation.name, site: siteName(organisation.websiteUrl) }) : organisation.name"
+                       :target="organisation.websiteUrl ? '_blank' : undefined" :rel="organisation.websiteUrl ? 'noopener' : undefined">
+              <img v-if="organisation.logo" :src="src(organisation.logo, large ? 320 : 160)" :srcset="srcset(organisation.logo)"
+                   :sizes="`${Math.ceil(height(organisation.logo) * organisation.logo.width / organisation.logo.height)}px`"
+                   :height="height(organisation.logo)"
+                   :width="Math.round(height(organisation.logo) * organisation.logo.width / organisation.logo.height)"
+                   :class="{ wordmark: isWordmark(organisation.logo) }" :alt="organisation.name">
+              <span v-else class="name">{{ organisation.name }}</span>
+            </component>
+          </li>
+        </ul>
+      </div>
     </div>
   </section>
 </template>
 
 <style scoped lang="scss">
+@use '../assets/heading';
 
-// The footer's: a line for each tier, its name then its logos, quiet as the rest of the footer
-.supporters {
+// The footer's: a line, each tier's label then its logos, a rule between the tiers; a tier a line on phones
+.tiers {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px 32px;
+  align-items: center;
+  gap: 8px 20px;
 }
 
 .tier {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px 16px;
+  gap: 8px 16px;
+
+  & + & {
+    padding-left: 20px;
+    border-left: 1px solid var(--hairline);
+  }
+
+  @media (max-width: 640px) {
+    flex-basis: 100%;
+
+    & + & {
+      padding-left: 0;
+      border-left: 0;
+    }
+  }
 }
 
 .tier-name {
-  font-size: var(--text-caption);
-  line-height: 20px;
+  font-size: var(--text-micro);
+  line-height: 16px;
+  font-weight: 600;
+  letter-spacing: .06em;
+  text-transform: uppercase;
   color: var(--muted);
 }
 
@@ -81,85 +113,142 @@ ul {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px 16px;
+  gap: 8px 18px;
   padding: 0;
   list-style: none;
 }
 
 .supporter {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: var(--text-small);
-  line-height: 20px;
-  color: var(--secondary);
-  white-space: nowrap;
+  display: grid;
+  place-items: center;
+  height: 24px;
 
+  // In greyscale and faded until hovered or focused, then in its colours
   img {
     display: block;
     width: auto;
-    height: 20px;
-    max-width: 120px;
+    height: 22px;
+    max-width: 90px;
     object-fit: contain;
+    filter: grayscale(1);
+    opacity: .6;
+    transition: filter .2s, opacity .2s;
 
-    // A word mark has the name in it, so it's as tall as the names beside the others
     &.wordmark {
-      height: 16px;
+      height: 14px;
     }
+  }
+
+  // An organisation without a logo, by its name: grey too, readable as text
+  .name {
+    font-size: var(--text-caption);
+    line-height: 16px;
+    font-weight: 600;
+    color: var(--muted);
+    white-space: nowrap;
+    transition: color .2s;
   }
 }
 
-a.supporter:hover {
-  color: var(--ink);
+a.supporter:hover, a.supporter:focus-visible {
+  img {
+    filter: none;
+    opacity: 1;
+  }
+
+  .name {
+    color: var(--ink);
+  }
 }
 
-// The home page's: a section for each tier, under its heading, the logos large in a row that wraps
+@media (prefers-reduced-motion: reduce) {
+  .supporter img, .supporter .name {
+    transition: none;
+  }
+}
+
+// The home page's: a heading, then the tiers in two columns with a rule between them; one under the other on phones
 .large {
-  flex-direction: column;
-  gap: 32px;
+  .tiers {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+    gap: 0;
+    padding-top: 8px;
+  }
 
   .tier {
     flex-direction: column;
     align-items: stretch;
-    gap: 0;
-  }
+    gap: 16px;
+    padding: 4px 32px;
 
-  .tier-name {
-    padding-bottom: 12px;
-    border-bottom: 1px solid var(--rule);
-    font-size: var(--text-section);
-    line-height: 26px;
-    font-weight: 600;
-    color: var(--ink);
-  }
-
-  ul {
-    gap: 8px 40px;
-    padding-top: 20px;
-  }
-
-  .supporter {
-    gap: 12px;
-    padding: 4px 0;
-    font-size: var(--text-lead);
-    line-height: 24px;
-    font-weight: 500;
-    color: var(--ink);
-
-    img {
-      height: 56px;
-      max-width: 200px;
-
-      // A word mark has the name in it, so it's as tall as text beside a square logo
-      &.wordmark {
-        height: 36px;
-      }
+    &:first-child {
+      padding-left: 0;
     }
   }
 
-  a.supporter:hover .name {
-    text-decoration: underline;
-    text-underline-offset: 3px;
+  .tier + .tier {
+    border-left: 1px solid var(--hairline);
+  }
+
+  .tier-name {
+    font-size: var(--text-caption);
+  }
+
+  ul {
+    gap: 16px 32px;
+  }
+
+  .supporter {
+    height: 44px;
+
+    img {
+      height: 44px;
+      max-width: 130px;
+
+      &.wordmark {
+        height: 26px;
+      }
+    }
+
+    .name {
+      font-size: var(--text-small);
+      line-height: 18px;
+      white-space: normal;
+      max-width: 130px;
+    }
+  }
+
+  @media (max-width: 640px) {
+    .tiers {
+      grid-template-columns: 1fr;
+    }
+
+    .tier {
+      padding: 16px 0;
+    }
+
+    .tier + .tier {
+      border-left: 0;
+      border-top: 1px solid var(--hairline);
+    }
+
+    ul {
+      gap: 14px 26px;
+    }
+
+    .supporter {
+      height: 36px;
+
+      img {
+        height: 36px;
+        max-width: 100px;
+
+        &.wordmark {
+          height: 22px;
+        }
+      }
+    }
   }
 }
 </style>

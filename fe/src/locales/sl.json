@@ -637,11 +637,11 @@
   "join": {
     "follow": "Spremljajte, kaj nastaja",
     "followText": "Poglejte epizode, ki jih snemamo in pripravljamo, še preden izidejo.",
-    "lead": "Ogrodje so zgodbe, podcast in skupnost slovenskih tehnoloških strokovnjakov. Strokovnjaki za strokovnjake in skupaj z njimi: prijavite se kot član in soustvarjajte, kar nastaja.",
+    "lead": "Ogrodje so zgodbe, podcast in skupnost slovenskih tehnoloških strokovnjakov. Prijavite se in soustvarjajte.",
     "memberLead": "Kot član Ogrodja soustvarjate, kar nastaja: strokovnjaki za strokovnjake in skupaj z njimi.",
     "memberTitle": "Dobrodošli med člani",
     "profile": "Vaš profil",
-    "profileText": "Ko vas prepoznamo po preverjenem e-naslovu, sami uredite svoj opis, povezave in sliko.",
+    "profileText": "Prevzamite profil in se pridružite skupnosti!",
     "profileUnknown": "Vaš e-naslov še ni pri nobeni osebi v Ogrodju. Ko bo, boste tu urejali svoj opis, povezave in sliko.",
     "title": "Pridružite se strokovnjakom",
     "vision": "Vizija in poslanstvo Ogrodja",
@@ -942,6 +942,7 @@
     "signInTitle": "Prijavite se in poglejte organizacije",
     "since": "od {from}",
     "staffOnly": "Organizacije so za ekipo Ogrodja.",
+    "supporters": "Podporniki in partnerji",
     "supportersLabel": "Podporniki in partnerji Ogrodja",
     "tiers": {
       "NONE": "Druge organizacije",
