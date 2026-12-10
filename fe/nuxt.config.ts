@@ -62,6 +62,9 @@ export default defineNuxtConfig({
     strategy: 'prefix_except_default',
     detectBrowserLanguage: false,
     vueI18n: './i18n.config.ts',
+    // Messages are text, which Vue escapes: "can't have < or >" (channel.edit.brackets) isn't HTML. Without this, the
+    // dev server's message compiler refused the whole locale file in the browser, which then showed keys
+    compilation: { strictMessage: false },
   },
   // Inter, served with the app rather than from Google; Font Awesome's CSS comes with it too, rather than being added
   // at runtime (plugins/fontawesome.ts), so icons don't show unstyled first

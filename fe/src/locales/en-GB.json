@@ -637,11 +637,11 @@
   "join": {
     "follow": "Follow what's in the works",
     "followText": "See the episodes being recorded and produced, before they're out.",
-    "lead": "Ogrodje is stories, a podcast and a community of Slovenia's tech professionals. By professionals, for professionals and with them: sign in as a member and help shape what comes next.",
+    "lead": "Ogrodje is stories, a podcast and a community of Slovenia's tech professionals. Sign in and help shape it.",
     "memberLead": "As a member of Ogrodje you help shape what comes next: by professionals, for professionals and with them.",
     "memberTitle": "Welcome, member",
     "profile": "Your profile",
-    "profileText": "Once we know you by your verified email, you keep your own bio, links and picture.",
+    "profileText": "Claim your profile and join the community!",
     "profileUnknown": "Your email isn't any person's in Ogrodje yet. Once it is, you'll keep your bio, links and picture here.",
     "title": "Join the professionals",
     "vision": "Ogrodje's vision and mission",
@@ -942,6 +942,7 @@
     "signInTitle": "Sign in to see the organisations",
     "since": "since {from}",
     "staffOnly": "The organisations are for Ogrodje's staff.",
+    "supporters": "Supporters and partners",
     "supportersLabel": "Ogrodje's supporters and partners",
     "tiers": {
       "NONE": "Other organisations",
