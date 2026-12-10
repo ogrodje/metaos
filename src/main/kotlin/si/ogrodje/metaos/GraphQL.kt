@@ -41,6 +41,10 @@ const val MAX_RELEASED_EPISODES = 20
 const val SIGNED_IN = "@approval.reads(authentication)"
 const val WRITES = "@approval.writes(authentication)"
 
+// A member's token, staff's too, with metaos:read, and one with metaos:write: what members may see and do (Members.kt)
+const val MEMBER_READS = "@approval.memberReads(authentication)"
+const val MEMBER_WRITES = "@approval.memberWrites(authentication)"
+
 // When an episode is or will be recorded: its own date, or else its session's
 private val byRecordingDate = compareBy<Episode, LocalDate?>(nullsLast()) { it.recordingDate ?: it.session?.date }
     .thenBy(nullsLast()) { it.code }
@@ -73,14 +77,16 @@ class EpisodesGraphQL(
             listOf(EpisodeStatus.RECORDED, EpisodeStatus.IN_PRODUCTION, EpisodeStatus.READY, EpisodeStatus.EARLY_ACCESS)
         ).sortedWith(byRecordingDate)
 
-    // What's released is public; the rest is for signed-in users, but for the ideas, which are listed on their own
+    // What's released is public; what's in the works is members' too (without what's the team's of it, which its fields
+    // leave out), but for the ideas, which are listed on their own
     @QueryMapping("episodes")
     fun allEpisodes(): List<Episode> =
-        if (signedIn()) episodes.findLatestFirstByStatusNot(EpisodeStatus.IDEA)
+        if (memberReads()) episodes.findLatestFirstByStatusNot(EpisodeStatus.IDEA)
         else episodes.findLatestFirstByStatus(EpisodeStatus.PUBLISHED)
 
+    // Members vote on them
     @QueryMapping
-    @PreAuthorize(SIGNED_IN)
+    @PreAuthorize(MEMBER_READS)
     fun ideas(): List<Episode> = episodes.findByStatusOrderByAddedDateDescTitleAsc(EpisodeStatus.IDEA)
 
     @SchemaMapping(typeName = "Episode")
@@ -117,6 +123,9 @@ data class DocumentLinkDto(val fileId: String) {
 
 // Whether the caller may see what isn't public - what @PreAuthorize(SIGNED_IN) checks, for fields others get empty
 fun signedIn() = SecurityContextHolder.getContext().authentication.approvedFor(API_READ_SCOPE)
+
+// Whether the caller is a member, or staff, who may see what's in the works - what @PreAuthorize(MEMBER_READS) checks
+fun memberReads() = SecurityContextHolder.getContext().authentication.memberFor(API_READ_SCOPE)
 
 // Docs are the team's, so others get none
 @Controller
@@ -164,23 +173,27 @@ class DetailsGraphQL(
     private val peopleRepository: PeopleRepository,
     private val episodePeople: EpisodePeopleRepository,
     private val history: History,
+    private val accounts: Accounts,
 ) {
 
-    // A released episode's page is anyone's, as the Episodes page lists it; any other is the team's, and anyone else gets
-    // none, as for a code that isn't there, so it doesn't say that there is one
+    // A released episode's page is anyone's, as the Episodes page lists it; any other is members' (without what's the
+    // team's) and the team's, and anyone else gets none, as for a code that isn't there, so it doesn't say there is one
     @QueryMapping
     fun episode(@Argument ref: String): Episode? =
-        episodeRepository.findByRef(ref)?.takeIf { signedIn() || it.status == EpisodeStatus.PUBLISHED }
+        episodeRepository.findByRef(ref)?.takeIf { memberReads() || it.status == EpisodeStatus.PUBLISHED }
 
     @QueryMapping
     @PreAuthorize(SIGNED_IN)
     fun session(@Argument id: UUID): Session? = sessionRepository.findByIdOrNull(id)
 
-    // So is the page of someone on a released episode, as the People page lists them; anyone else's is the team's
+    // So is the page of someone on a released episode, as the People page lists them; a member's of someone on an
+    // episode in the works too, and their own; anyone else's is the team's
     @QueryMapping
     fun person(@Argument id: UUID): Person? =
         peopleRepository.findByIdOrNull(id)?.takeIf { person ->
-            signedIn() || episodePeople.findByPersonWithEpisode(person).any { it.isPublic() }
+            val member = memberReads()
+            signedIn() || member && accounts.signedInPerson()?.id == person.id ||
+                episodePeople.findByPersonWithEpisode(person).any { it.visible(member) }
         }
 
     @SchemaMapping(typeName = "Episode")
@@ -371,19 +384,22 @@ private val TITLE = Regex("^dr\\.\\s+", RegexOption.IGNORE_CASE)
 val peopleByName: Comparator<Person> =
     Collator.getInstance(Locale.forLanguageTag("sl")).let { collator -> compareBy(collator) { it.name.replace(TITLE, "") } }
 
-// What anyone may see of who's on an episode: anything but a candidate, on a released one
-private fun EpisodePerson.isPublic() = episode.status == EpisodeStatus.PUBLISHED && role != Role.CANDIDATE
+// What anyone may see of who's on an episode: anything but a candidate, on a released one; a member, on any episode
+// they may see, as they see those in the works (Members.kt)
+private fun EpisodePerson.visible(member: Boolean) =
+    role != Role.CANDIDATE && (episode.status == EpisodeStatus.PUBLISHED || member)
 
 // Everyone, for the People page. Who's on the released episodes, and as what, is public, with their bios and links;
-// those only on episodes still being made, or on none yet, and candidates, are the team's.
+// those only on episodes still being made are members' too; those on none yet, and candidates, are the team's.
 @Controller
 class PeopleGraphQL(private val people: PeopleRepository, private val episodePeople: EpisodePeopleRepository) {
 
     @QueryMapping("people")
     fun allPeople(): List<Person> {
         val everyone = people.findAll()
+        val member = memberReads()
         val listed = if (signedIn() || everyone.isEmpty()) everyone
-        else episodePeople.findByPeopleWithEpisode(everyone).filter { it.isPublic() }.map { it.person }.distinct()
+        else episodePeople.findByPeopleWithEpisode(everyone).filter { it.visible(member) }.map { it.person }.distinct()
         return listed.sortedWith(peopleByName)
     }
 
@@ -391,8 +407,9 @@ class PeopleGraphQL(private val people: PeopleRepository, private val episodePeo
     @BatchMapping(typeName = "Person", field = "episodes")
     fun episodes(people: List<Person>): Map<Person, List<EpisodeRolesDto>> {
         val signedIn = signedIn()
+        val member = memberReads()
         val byPerson = episodePeople.findByPeopleWithEpisode(people)
-            .filter { signedIn || it.isPublic() }
+            .filter { signedIn || it.visible(member) }
             .groupBy { it.person }
         return people.associateWith { person ->
             byPerson[person].orEmpty().groupBy { it.episode }

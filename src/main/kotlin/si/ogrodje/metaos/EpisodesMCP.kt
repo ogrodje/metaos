@@ -117,8 +117,11 @@ class EpisodesMCP(
     )
     fun list(
         @McpToolParam(description = "Only list episodes with this status", required = false) status: EpisodeStatus? = null,
-    ): List<EpisodeDto> =
-        (if (status == null) episodes.findLatestFirst() else episodes.findLatestFirstByStatus(status)).map { it.toDto() }
+    ): List<EpisodeDto> {
+        val listed = (if (status == null) episodes.findLatestFirst() else episodes.findLatestFirstByStatus(status)).map { it.toDto() }
+        // Who recommended an episode is the team's; members get the rest (Members.kt)
+        return if (teamView()) listed else listed.map { it.copy(recommendedById = null, recommendedBy = null) }
+    }
 
     @McpTool(
         name = "get_episode",
@@ -129,7 +132,11 @@ class EpisodesMCP(
         description = "Find an episode by its code (case-insensitive) or ID, with its summaries"
     )
     fun get(@McpToolParam(description = EPISODE_REF) code: String): EpisodeDetailsDto? =
-        episodes.findByRef(code)?.toDetailsDto()
+        episodes.findByRef(code)?.toDetailsDto()?.let { details ->
+            // The titles it's A/B tested with, who recommended it and the AI's summary are the team's (Members.kt)
+            if (teamView()) details
+            else details.copy(titleB = null, titleC = null, recommendedById = null, recommendedBy = null, machineSummary = null)
+        }
 
     private fun findPerson(id: UUID) = requireNotNull(people.findByIdOrNull(id)) { "Person $id not found" }
 

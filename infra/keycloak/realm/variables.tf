@@ -113,7 +113,7 @@ variable "smtp_password" {
 }
 
 variable "dev_user" {
-  description = "Whether the realm has the dev / dev user, for development only"
+  description = "Whether the realm has the dev / dev user (staff) and member / member (a member), for development only"
   type        = bool
   default     = false
 }

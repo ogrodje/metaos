@@ -23,4 +23,11 @@ class UsageToolsTest {
         assertEquals(listed.distinct(), listed, "Tools listed twice in fe/src/tools.ts")
         assertEquals(tools.sorted(), listed.sorted(), "The MCP tools, and those in fe/src/tools.ts")
     }
+
+    // Members use a few too (Members.kt), which the Usage page marks
+    @Test
+    fun `the Usage page marks the tools members use, and only those`() {
+        val marked = Regex("""name: '(\w+)', member: true""").findAll(File("fe/src/tools.ts").readText()).map { it.groupValues[1] }
+        assertEquals(MEMBER_TOOLS.sorted(), marked.toList().sorted(), "MEMBER_TOOLS, and those fe/src/tools.ts marks member")
+    }
 }

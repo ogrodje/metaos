@@ -62,7 +62,7 @@ class GraphQLTest @Autowired constructor(
 
     // Changes made through MCP tools by someone signed in, so the audit log has who made them and with which tool
     private fun <T> asMcpUser(block: () -> T): T {
-        val jwt = Jwt.withTokenValue("token").header("alg", "none")
+        val jwt = Jwt.withTokenValue("token").header("alg", "none").claim("realm_access", APPROVED)
             .subject("ana-id").claim("preferred_username", "ana").claim("azp", "claude-code").build()
         SecurityContextHolder.getContext().authentication = JwtAuthenticationToken(jwt)
         return try { block() } finally { SecurityContextHolder.clearContext() }

@@ -267,7 +267,7 @@ class DiscordTest @Autowired constructor(
 
         // A comment in MetaOS is told in the thread
         val before = auditLog.latestId()
-        signInAs("bor-sub")
+        signInAs("ana-sub")
         val comment = commentsMCP.commentOnEpisode("dc-501", "Odlična ideja!")
         SecurityContextHolder.clearContext()
         calls.clear()

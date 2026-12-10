@@ -112,15 +112,19 @@ class AccountsGraphQLTest @Autowired constructor(
             .andExpect(jsonPath("$.data.me.member").value(true))
             .andExpect(jsonPath("$.data.me.staff").value(true))
 
-        // None of the team's data, and no changes
+        // The ideas are members' too (MEMBERS.md), but none of the team's own data, and no changes but their votes and profile
         graphql("{ ideas { id } }", member("agq-maja", email = "maja.member@example.com"))
+            .andExpect(jsonPath("$.errors").doesNotExist())
+        graphql("{ upcomingRecordings { id } }", member("agq-maja", email = "maja.member@example.com"))
             .andExpect(jsonPath("$.errors[0].extensions.classification").value("FORBIDDEN"))
         graphql("{ accounts { id } }", member("agq-maja", email = "maja.member@example.com"))
             .andExpect(jsonPath("$.errors[0].extensions.classification").value("FORBIDDEN"))
         graphql("""mutation { createSession(date: "2026-12-01") { id } }""", member("agq-maja", email = "maja.member@example.com"))
             .andExpect(jsonPath("$.errors[0].extensions.classification").value("FORBIDDEN"))
-        // Not on a released episode, so not public: not even to herself
+        // Not on a released episode, so not public, but her own profile, to her
         graphql("""{ person(id: "${person.id}") { name } }""", member("agq-maja", email = "maja.member@example.com"))
+            .andExpect(jsonPath("$.data.person.name").value("Maja Član"))
+        graphql("""{ person(id: "${person.id}") { name } }""", member("agq-other", email = "other.member@example.com"))
             .andExpect(jsonPath("$.data.person").value(null as Any?))
     }
 

@@ -387,7 +387,11 @@ const matches = computed(() => {
           </h3>
           <dl class="tools">
             <div v-for="tool in group.tools" :key="tool.name" class="tool">
-              <dt><code><MarkedText :text="tool.name" :words="filterWords"/></code></dt>
+              <dt>
+                <code><MarkedText :text="tool.name" :words="filterWords"/></code>
+                <!-- Members' too; the rest are staff's (Members.kt) -->
+                <span v-if="tool.member" class="member">{{ t('usage.tools.member') }}</span>
+              </dt>
               <dd><MarkedText :text="tool.description" :words="filterWords"/></dd>
             </div>
           </dl>
@@ -883,6 +887,19 @@ section, .step {
     font-weight: 500;
     color: var(--ink);
     overflow-wrap: anywhere;
+  }
+
+  // A tool members use too, in the accent's wash, as a tag
+  .member {
+    margin-left: 8px;
+    padding: 0 6px;
+    border-radius: var(--radius-xs);
+    background: var(--accent-wash);
+    font-size: var(--text-micro);
+    line-height: 18px;
+    font-weight: 500;
+    color: var(--accent-text);
+    white-space: nowrap;
   }
 
   dd {

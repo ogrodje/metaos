@@ -32,15 +32,15 @@ const error = ref<unknown>()
 // Only the latest load counts: an earlier one may answer after it
 let loads = 0
 
-// Ideas are the team's, so they load only for staff. Quietly when MetaOS's data changes: what's shown stays
-// until the new ones are there, and stays if they don't come.
+// Ideas are members' and the team's, so they load only for them; who recommended one is the team's only (OG-109).
+// Quietly when MetaOS's data changes: what's shown stays until the new ones are there, and stays if they don't come.
 async function loadIdeas(quietly = false) {
   const load = ++loads
   if (!quietly) {
     ideas.value = undefined
     error.value = undefined
   }
-  if (!auth.team) return
+  if (!auth.member) return
   try {
     const data = await graphql<{ ideas: Idea[] }>(`{ ideas { ${EPISODE_FIELDS} addedDate recommendedBy { id name avatar { ${IMAGE_FIELDS} } } ${VOTE_FIELDS} } }`)
     if (load !== loads) return
@@ -54,7 +54,7 @@ async function loadIdeas(quietly = false) {
 }
 
 // Again when one signs in
-watch(() => auth.team, () => void loadIdeas(), { immediate: true })
+watch(() => [auth.member, auth.team], () => void loadIdeas(), { immediate: true })
 useLiveRefresh(() => loadIdeas(true))
 
 // Your vote, as it came back: the live updates would bring it too, a moment later
@@ -111,9 +111,10 @@ const groups = computed(() => {
   return [{ key: 'all', title: null, ideas: shown.value }]
 })
 
+// By who recommended them only for the team, who see it
 const GROUPINGS = computed(() => [
   { value: 'readiness' as const, title: t('ideas.grouping.readiness') },
-  { value: 'recommender' as const, title: t('ideas.grouping.recommender') },
+  ...(auth.team ? [{ value: 'recommender' as const, title: t('ideas.grouping.recommender') }] : []),
   { value: 'votes' as const, title: t('ideas.grouping.votes') },
   { value: 'none' as const, title: t('ideas.grouping.none') },
 ])
@@ -130,17 +131,17 @@ const GROUPINGS = computed(() => [
     <!-- Once planned, an idea has a code and is listed with the episodes instead -->
     <template v-else>
       <PageHeader :title="t('pages.ideas')" :count="ideas?.length" :shown="filtering && ideas ? shown.length : undefined">
-        {{ t('ideas.lede') }}
+        {{ auth.team ? t('ideas.lede') : t('ideas.ledeMember') }}
       </PageHeader>
 
-      <!-- Signed in as a member, not staff -->
-      <p v-if="auth.ready && !auth.team" class="note">{{ t('ideas.staffOnly') }}</p>
+      <!-- Signed in, but not a member yet: Keycloak hasn't verified their email -->
+      <p v-if="auth.ready && !auth.member" class="note">{{ t('ideas.membersOnly') }}</p>
 
       <template v-else>
         <FilterBar v-model:find="find" :placeholder="t('ideas.find')">
           <ChipGroup v-if="shows.length > 2" v-model="show" :label="t('lists.show')" :options="shows"/>
           <template #end>
-            <SelectFilter v-if="recommenders.length > 2" v-model="by" :label="t('ideas.recommender')" :options="recommenders"/>
+            <SelectFilter v-if="auth.team && recommenders.length > 2" v-model="by" :label="t('ideas.recommender')" :options="recommenders"/>
             <SelectFilter v-model="group" :label="t('ideas.groupBy')" :options="GROUPINGS"/>
           </template>
         </FilterBar>

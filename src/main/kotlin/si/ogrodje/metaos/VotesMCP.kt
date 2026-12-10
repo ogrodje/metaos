@@ -30,7 +30,7 @@ class VotesMCP(private val votes: Votes, private val episodes: EpisodesRepositor
             readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = false
         ),
         description = "An idea's votes: its score (ups minus downs), how many up and down, the signed-in user's own " +
-            "vote, and who voted which way, ups first. Episodes planned since keep the votes they had as ideas"
+            "vote, and, for the team, who voted which way, ups first. Episodes planned since keep the votes they had as ideas"
     )
     fun listIdeaVotes(@McpToolParam(description = EPISODE_REF) code: String): VotesOutDto = votes.of(findEpisode(code)).out()
 

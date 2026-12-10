@@ -7,8 +7,8 @@ import type { Image } from '@/images'
 import { IMAGE_TYPES, type PictureOf, type Progress, removePicture, stopped, uploadError, uploadPicture } from '@/uploads'
 import { useLocale } from '@/useLocale'
 
-// A person's avatar or an organisation's logo, the team's to change: Upload (or Change) a picture, PNG, JPEG, WebP or
-// GIF of any size, which goes straight to MetaOS's bucket (uploads.ts), and Remove, asked first
+// A person's avatar or an organisation's logo, the team's to change, and a member's own avatar too: Upload (or
+// Change) a picture, PNG, JPEG, WebP or GIF of any size, which goes straight to MetaOS's bucket (uploads.ts), and Remove, asked first
 const props = defineProps<{
   of: PictureOf
   image: Image | null

@@ -44,7 +44,8 @@ const val APPROVED_ROLE = "metaos-user"
 
 /**
  * The realm role every user has (one of the realm's default roles, infra/keycloak/realm/realm.tf), staff too: a member,
- * who signed in with an email Keycloak verified. It gives nothing yet but being signed in; staff have [APPROVED_ROLE].
+ * who signed in with an email Keycloak verified. Members see what's in the works and vote on ideas, use a few MCP tools
+ * ([MEMBER_TOOLS]) and keep their own profile (Members.kt); staff have [APPROVED_ROLE], and with it the rest.
  */
 const val MEMBER_ROLE = "metaos-member"
 
@@ -64,10 +65,22 @@ fun Authentication?.approvedFor(scope: String): Boolean {
     return token.authorities.any { it.authority == "SCOPE_$scope" } && APPROVED_ROLE in token.token.realmRoles
 }
 
+/** Whether this is a member's token with [scope]; staff's are members' too (Members.kt) */
+fun Authentication?.memberFor(scope: String): Boolean {
+    val token = this as? JwtAuthenticationToken ?: return false
+    return token.authorities.any { it.authority == "SCOPE_$scope" } && token.token.isMember
+}
+
 /** [approvedFor] for routes */
 private fun approved(scope: String) =
     AuthorizationManager<RequestAuthorizationContext> { authentication, _ ->
         AuthorizationDecision(authentication.get().approvedFor(scope))
+    }
+
+/** [memberFor] for routes */
+private fun members(scope: String) =
+    AuthorizationManager<RequestAuthorizationContext> { authentication, _ ->
+        AuthorizationDecision(authentication.get().memberFor(scope))
     }
 
 /** [approvedFor] for @PreAuthorize, e.g. `@approval.reads(authentication)` (GraphQL.kt) */
@@ -77,6 +90,11 @@ class Approval {
 
     // GraphQL's mutations (CommentsGraphQL.kt)
     fun writes(authentication: Authentication?) = authentication.approvedFor(API_WRITE_SCOPE)
+
+    // What members may read and do too, e.g. ideas and votes on them (Members.kt); staff are members too
+    fun memberReads(authentication: Authentication?) = authentication.memberFor(API_READ_SCOPE)
+
+    fun memberWrites(authentication: Authentication?) = authentication.memberFor(API_WRITE_SCOPE)
 }
 
 /** Keycloak access token of the user calling the MCP tools. */
@@ -111,7 +129,8 @@ class SecurityConfig {
             it.requestMatchers("/actuator/health/**", "/actuator/prometheus").permitAll()
             // The k8s probes, on the server port - public through the Ingress, but they only say UP or DOWN
             it.requestMatchers("/livez", "/readyz").permitAll()
-            it.requestMatchers("/mcp/**").access(approved(MCP_SCOPE))
+            // Members' too, who get only their own tools (MEMBER_TOOLS, Members.kt)
+            it.requestMatchers("/mcp/**").access(members(MCP_SCOPE))
             // Anyone may ask for what's public, e.g. the released episodes; the rest needs a token (GraphQL.kt)
             it.requestMatchers("/graphql").permitAll()
             // Which tables changed, for the front-end's pages to load again (Changes.kt)

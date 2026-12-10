@@ -122,7 +122,7 @@ async function fetchEpisodes() {
   return (await graphql<{ episodes: Episode[] }>(`{ episodes { ${EPISODE_FIELDS} ${LIST_PICTURE_FIELDS} } }`)).episodes
 }
 
-// Loads again when the user signs in or out, as on the team there's more, and quietly when MetaOS's data changes, when
+// Loads again when the user signs in or out, as members and the team get what's in the works, and quietly when MetaOS's data changes, when
 // what's shown stays if they don't come; only the latest load counts
 let loads = 0
 
@@ -145,7 +145,7 @@ const first = await useFirstLoad('episodes', fetchEpisodes)
 episodes.value = first.data
 error.value = first.error
 
-watch(() => auth.team, () => void loadEpisodes())
+watch(() => [auth.member, auth.team], () => void loadEpisodes())
 useLiveRefresh(() => loadEpisodes(true))
 
 usePageMeta(() => ({ description: t('lists.episodes.description') }))
@@ -154,7 +154,7 @@ usePageMeta(() => ({ description: t('lists.episodes.description') }))
 <template>
   <main class="content">
     <PageHeader :title="t('pages.episodes')" :count="episodes?.length" :shown="filtering && episodes ? shown.length : undefined">
-      <template v-if="auth.team">{{ t('lists.episodes.ledeTeam') }}</template>
+      <template v-if="auth.member">{{ t('lists.episodes.ledeTeam') }}</template>
       <template v-else-if="auth.ready && !auth.authenticated">{{ t('lists.episodes.ledeGuest') }}</template>
       <template v-else>{{ t('lists.episodes.lede') }}</template>
     </PageHeader>

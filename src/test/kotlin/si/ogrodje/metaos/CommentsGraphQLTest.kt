@@ -52,7 +52,7 @@ class CommentsGraphQLTest @Autowired constructor(
 
     // Comments written through MCP by someone signed in
     private fun <T> asMcpUser(username: String, block: () -> T): T {
-        val jwt = Jwt.withTokenValue("token").header("alg", "none")
+        val jwt = Jwt.withTokenValue("token").header("alg", "none").claim("realm_access", APPROVED)
             .subject("$username-id").claim("preferred_username", username).claim("azp", "claude-code").build()
         SecurityContextHolder.getContext().authentication = JwtAuthenticationToken(jwt)
         return try { block() } finally { SecurityContextHolder.clearContext() }

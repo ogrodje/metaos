@@ -3,14 +3,17 @@ import type { Translate } from '@/i18n'
 // MetaOS's MCP tools, for the Usage page, by what they work on. A tool that's added, renamed, removed or does
 // something else changes here too (CLAUDE.md), and so do its description and its group's in the messages, in both
 // languages (tools.descriptions.<name>, tools.groups.<id>, usage.spec.ts checks they're there); UsageToolsTest checks the
-// names, but not the descriptions. The names are the tools' own, in every language.
+// names, but not the descriptions. The names are the tools' own, in every language. `member` marks those members use too,
+// as MEMBER_TOOLS in Members.kt, which UsageToolsTest also checks; the rest are staff's.
 
 /** The tools' version, as MetaOS gives it to assistants, which `just mcp-tools` writes (McpToolsTest) */
-export const TOOLS_VERSION = '1.14.0'
+export const TOOLS_VERSION = '1.14.1'
 
 export interface Tool {
   name: string
   description: string
+  // Members use it too, not only staff (MEMBER_TOOLS in Members.kt)
+  member?: boolean
 }
 
 export interface ToolGroup {
@@ -21,7 +24,7 @@ export interface ToolGroup {
 }
 
 /** The groups and their tools, by name: what they're called and what they do are in the messages */
-export const TOOL_GROUPS: { id: string, tools: { name: string }[] }[] = [
+export const TOOL_GROUPS: { id: string, tools: { name: string, member?: boolean }[] }[] = [
   {
     id: 'search',
     tools: [
@@ -31,8 +34,8 @@ export const TOOL_GROUPS: { id: string, tools: { name: string }[] }[] = [
   {
     id: 'episodes',
     tools: [
-      { name: 'list_episodes' },
-      { name: 'get_episode' },
+      { name: 'list_episodes', member: true },
+      { name: 'get_episode', member: true },
       { name: 'create_episode' },
       { name: 'set_episode_recommended_by' },
       { name: 'update_episode' },
@@ -69,8 +72,8 @@ export const TOOL_GROUPS: { id: string, tools: { name: string }[] }[] = [
       { name: 'remove_person_from_episode' },
       { name: 'confirm_guest' },
       { name: 'list_person_episodes' },
-      { name: 'whoami' },
-      { name: 'my_episodes' },
+      { name: 'whoami', member: true },
+      { name: 'my_episodes', member: true },
       { name: 'list_accounts' },
       { name: 'link_account' },
       { name: 'unlink_account' },
@@ -99,7 +102,7 @@ export const TOOL_GROUPS: { id: string, tools: { name: string }[] }[] = [
   {
     id: 'events',
     tools: [
-      { name: 'list_events' },
+      { name: 'list_events', member: true },
       { name: 'create_event' },
       { name: 'update_event' },
       { name: 'refresh_events' },
@@ -128,17 +131,17 @@ export const TOOL_GROUPS: { id: string, tools: { name: string }[] }[] = [
       { name: 'comment_on_session' },
       { name: 'edit_comment' },
       { name: 'delete_comment' },
-      { name: 'list_idea_votes' },
-      { name: 'vote_on_idea' },
-      { name: 'upvote_idea' },
-      { name: 'downvote_idea' },
+      { name: 'list_idea_votes', member: true },
+      { name: 'vote_on_idea', member: true },
+      { name: 'upvote_idea', member: true },
+      { name: 'downvote_idea', member: true },
     ],
   },
   {
     id: 'shows',
     tools: [
-      { name: 'list_shows' },
-      { name: 'get_show' },
+      { name: 'list_shows', member: true },
+      { name: 'get_show', member: true },
       { name: 'create_show' },
       { name: 'update_show' },
       { name: 'delete_show' },
@@ -290,6 +293,6 @@ export function toolGroups(t: Translate): ToolGroup[] {
     id: group.id,
     title: t(`tools.groups.${group.id}.title`),
     about: t(`tools.groups.${group.id}.about`),
-    tools: group.tools.map(({ name }) => ({ name, description: t(`tools.descriptions.${name}`) })),
+    tools: group.tools.map(({ name, member }) => ({ name, description: t(`tools.descriptions.${name}`), member: member === true })),
   }))
 }

@@ -62,6 +62,8 @@ class EventsMCP(private val events: Events, private val organisations: Organisat
         @McpToolParam(description = "Only those that start before then: $TIME; a day is to its end, so from and to the same day list that day's, those still on from before included", required = false) to: String? = null,
         @McpToolParam(description = "Only those in this region: $REGION", required = false) region: String? = null,
     ): List<EventDto> {
+        // The hidden ones are the team's: members get the Events page's (Members.kt)
+        val withHidden = hidden == true && teamView()
         val wanted = region?.trim()?.ifEmpty { null }?.let(Region::parse)
         val start = from?.let { Events.time(it, "from")?.first?.toInstant() }
         val until = to?.let { Events.time(it, "to") }
@@ -71,9 +73,9 @@ class EventsMCP(private val events: Events, private val organisations: Organisat
         val listed = if (organisationId != null) {
             val organisation = organisations.find(organisationId)
             events.of(listOf(organisation)).getValue(organisation).filter {
-                (hidden == true || it.hiddenAt == null) && (start == null || it.upcoming(start)) && it.startsBefore(end)
+                (withHidden || it.hiddenAt == null) && (start == null || it.upcoming(start)) && it.startsBefore(end)
             }
-        } else events.between(start, end, hidden = hidden == true)
+        } else events.between(start, end, hidden = withHidden)
         return listed.filter { wanted == null || it.region() == wanted }.map { it.toDto() }
     }
 

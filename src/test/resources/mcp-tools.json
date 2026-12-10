@@ -1903,7 +1903,7 @@
       "readOnlyHint" : true,
       "title" : "List idea votes"
     },
-    "description" : "An idea's votes: its score (ups minus downs), how many up and down, the signed-in user's own vote, and who voted which way, ups first. Episodes planned since keep the votes they had as ideas",
+    "description" : "An idea's votes: its score (ups minus downs), how many up and down, the signed-in user's own vote, and, for the team, who voted which way, ups first. Episodes planned since keep the votes they had as ideas",
     "inputSchema" : {
       "$schema" : "https://json-schema.org/draft/2020-12/schema",
       "properties" : {

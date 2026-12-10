@@ -140,3 +140,23 @@ resource "keycloak_user_roles" "dev" {
   # Keeps default-roles-metaos, which every user has
   exhaustive = false
 }
+
+# member / member, beside dev: a member who isn't staff, only the realm's default roles, to see MetaOS as members do
+# (OG-109). Their email is verified, as Keycloak verifies a member's, and is preview/seed.sql's person's, whose profile
+# is theirs
+resource "keycloak_user" "member" {
+  count = var.dev_user ? 1 : 0
+
+  realm_id       = keycloak_realm.metaos.id
+  username       = "member"
+  email          = "member@metaos.local"
+  email_verified = true
+  first_name     = "Meta"
+  last_name      = "Member"
+  enabled        = true
+
+  initial_password {
+    value     = "member"
+    temporary = false
+  }
+}

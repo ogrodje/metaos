@@ -72,8 +72,9 @@ onMounted(() => {
       <p>
         Prijavite se prek našega strežnika za prijavo
         (<a class="link" href="https://metaos-auth.ogrodje.si">metaos-auth.ogrodje.si</a>), z Google ali Discord
-        računom. Kdor se prijavi, postane član Ogrodja. Dostop do dela ekipe, do epizod v pripravi, idej in podobnega,
-        članu ročno odobri skrbnik.
+        računom. Kdor se prijavi s preverjenim e-poštnim naslovom, postane član Ogrodja: vidi epizode v pripravi in
+        ideje, glasuje o idejah in ureja svoj profil. Dostop do dela ekipe, do razprav, datotek, zgodovine in
+        podobnega, članu ročno odobri skrbnik.
       </p>
       <p>
         <strong>Kaj prejmemo.</strong> Ob prijavi z Google računom prejmemo vaše ime, e-poštni naslov in identifikator
@@ -86,9 +87,11 @@ onMounted(() => {
       </p>
       <p>
         <strong>Kaj hranimo o članih.</strong> Vaš račun pri strežniku za prijavo (ime, uporabniško ime, e-poštni
-        naslov in identifikatorje računov, s katerimi se prijavljate) in, ko imate dostop do dela ekipe, isti račun v
-        MetaOS, povezan z vašo osebo. Prijava velja 30 dni brez uporabe in največ 90 dni. Članom ekipe zabeležimo
-        vsako spremembo v MetaOS skupaj s tem, kdo jo je naredil, in komentarje, ki jih napišejo.
+        naslov in identifikatorje računov, s katerimi se prijavljate) in isti račun v MetaOS, povezan z vašo osebo,
+        ko je ta v naši evidenci. Hranimo vaše glasove o idejah, pri katerih vidi, kdo je glasoval, le ekipa, in kar
+        sami spremenite na svojem profilu: opis, povezave in sliko, ki so javni na strani vaše osebe. Prijava velja 30
+        dni brez uporabe in največ 90 dni. Vsako spremembo v MetaOS, tudi glas ali spremembo profila, zabeležimo skupaj
+        s tem, kdo jo je naredil, in komentarje, ki jih napiše ekipa.
       </p>
       <p>
         <strong>Google Drive.</strong> Do vašega Google Drive, e-pošte ali drugih podatkov v vašem Google računu ne
@@ -231,8 +234,9 @@ onMounted(() => {
       <p>
         You sign in through our sign-in server
         (<a class="link" href="https://metaos-auth.ogrodje.si">metaos-auth.ogrodje.si</a>), with a Google or Discord
-        account. Anyone who signs in becomes a member of Ogrodje. Access to the team’s work, the episodes in the works,
-        the ideas and the like, an admin grants members by hand.
+        account. Anyone who signs in with a verified email address becomes a member of Ogrodje: they see the episodes
+        in the works and the ideas, vote on the ideas and keep their own profile. Access to the team’s work, its
+        discussions, files, history and the like, an admin grants members by hand.
       </p>
       <p>
         <strong>What we receive.</strong> Signing in with Google gives us your name, email address and Google account
@@ -244,9 +248,11 @@ onMounted(() => {
       </p>
       <p>
         <strong>What we keep about members.</strong> Your account at the sign-in server (name, username, email address
-        and the IDs of the accounts you sign in with) and, once you have the team’s access, the same account in
-        MetaOS, linked to the person you are. A sign-in lasts 30 days without use and 90 days at most. For the team, we
-        record every change in MetaOS together with who made it, and the comments they write.
+        and the IDs of the accounts you sign in with) and the same account in MetaOS, linked to the person you are,
+        once they’re in our records. We keep your votes on ideas, whose voters only the team sees, and what you change
+        on your profile yourself: your bio, links and picture, which are public on your person’s page. A sign-in lasts
+        30 days without use and 90 days at most. We record every change in MetaOS, a vote or a change to a profile too,
+        together with who made it, and the comments the team writes.
       </p>
       <p>
         <strong>Google Drive.</strong> We don’t access your Google Drive, email or any other data in your Google

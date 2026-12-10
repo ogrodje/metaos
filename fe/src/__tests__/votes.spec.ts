@@ -35,6 +35,12 @@ describe('votersText', () => {
     expect(votersText(votes(), t)).toBe('No votes yet')
     expect(votersText(votes(), tSl)).toBe('Glasov še ni')
   })
+
+  // Members get how many, not who (OG-109)
+  it('says how many each way to a member, who isn\'t told who voted', () => {
+    expect(votersText(votes({ score: 1, up: 2, down: 1 }), t)).toBe('▲ 2 · ▼ 1')
+    expect(votersText(votes({ score: -1, down: 1 }), t)).toBe('▼ 1')
+  })
 })
 
 describe('byVotes', () => {
