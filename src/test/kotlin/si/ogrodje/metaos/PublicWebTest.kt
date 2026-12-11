@@ -7,6 +7,7 @@ import java.net.ServerSocket
 import java.util.concurrent.CountDownLatch
 import kotlin.concurrent.thread
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class PublicWebTest {
@@ -29,6 +30,18 @@ class PublicWebTest {
                     }
                 }
             }
+        }
+    }
+
+    @Test
+    fun `fetches from the web over its https port only, from no private address and with no login in the address`() {
+        val public = PublicWeb(allowLocal = false, bodySeconds = 1)
+        listOf(
+            "http://example.com/", "https://example.com:8443/", "https://example.com:80/", "https://user:secret@example.com/",
+            "https://127.0.0.1/", "https://[::1]/", "https://169.254.169.254/latest", "https://[64:ff9b::a9fe:a9fe]/", "file:///etc/passwd",
+        ).forEach { url ->
+            val e = assertThrows<PreviewUnavailable>(url) { public.get(url, "*/*", 1_000) }
+            assertFalse(e.message!!.contains("secret"), e.message)
         }
     }
 

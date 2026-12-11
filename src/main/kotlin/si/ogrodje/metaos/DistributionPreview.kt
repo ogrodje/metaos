@@ -75,7 +75,8 @@ class WebPage(val url: URI, val status: Int, val contentType: String?, val body:
 
 /**
  * Whether MetaOS may fetch from an address: not its own or its network's (loopback, private, link-local, e.g. Google's
- * metadata server at 169.254.169.254, the tailnet's 100.64.0.0/10, IPv6's unique local addresses), so a URL someone
+ * metadata server at 169.254.169.254, the tailnet's 100.64.0.0/10, IPv6's unique local addresses, and IPv6 addresses
+ * that carry an IPv4 one, e.g. NAT64's 64:ff9b::a9fe:a9fe, which are as public as what they carry), so a URL someone
  * adds can't make it ask what's inside the cluster
  */
 fun isPublicAddress(address: InetAddress): Boolean {
@@ -87,12 +88,31 @@ fun isPublicAddress(address: InetAddress): Boolean {
         is Inet4Address -> {
             val (a, b) = bytes[0].toInt() and 0xff to (bytes[1].toInt() and 0xff)
             // 0.0.0.0/8, carrier-grade NAT (Tailscale's), and the benchmarking and reserved ranges
-            !(a == 0 || (a == 100 && b in 64..127) || (a == 198 && b in 18..19) || a >= 240)
+            !(a == 0 || (a == 100 && b in 64..127) || (a == 192 && b == 0 && (bytes[2].toInt() and 0xff) == 0) ||
+                (a == 198 && b in 18..19) || a >= 240)
         }
-        // Unique local addresses, fc00::/7
-        is Inet6Address -> (bytes[0].toInt() and 0xfe) != 0xfc
+        is Inet6Address -> when {
+            // Unique local addresses, fc00::/7
+            (bytes[0].toInt() and 0xfe) == 0xfc -> false
+            // Teredo, 2001::/32: a tunnel to wherever its server says
+            bytes[0].toInt() == 0x20 && bytes[1].toInt() == 0x01 && bytes[2].toInt() == 0 && bytes[3].toInt() == 0 -> false
+            else -> embeddedIpv4(bytes)?.let(::isPublicAddress) ?: true
+        }
         else -> false
     }
+}
+
+// The IPv4 address an IPv6 one carries: IPv4-compatible (::a.b.c.d), NAT64's (64:ff9b::/96) and 6to4's (2002::/16)
+private fun embeddedIpv4(bytes: ByteArray): InetAddress? {
+    fun zeros(range: IntRange) = range.all { bytes[it].toInt() == 0 }
+    val at = when {
+        zeros(0..11) -> 12
+        bytes[0].toInt() == 0 && bytes[1].toInt() == 0x64 && (bytes[2].toInt() and 0xff) == 0xff &&
+            (bytes[3].toInt() and 0xff) == 0x9b && zeros(4..11) -> 12
+        (bytes[0].toInt() and 0xff) == 0x20 && bytes[1].toInt() == 0x02 -> 2
+        else -> return null
+    }
+    return InetAddress.getByAddress(bytes.copyOfRange(at, at + 4))
 }
 
 /**
@@ -158,6 +178,10 @@ class PublicWeb(
         val local = allowLocal && uri.scheme == "http"
         if (uri.scheme != "https" && !local) throw PreviewUnavailable("MetaOS fetches from the web over https only, not $uri")
         val host = uri.host ?: throw PreviewUnavailable("$uri has no host")
+        // A page on the web is on its https port, with no login in its address; any other port asks what else a host runs
+        if (!allowLocal && (uri.userInfo != null || uri.port !in listOf(-1, 443))) {
+            throw PreviewUnavailable("MetaOS fetches from $host's https port only, and from an address with no login in it")
+        }
         val addresses = try {
             InetAddress.getAllByName(host)
         } catch (e: IOException) {
