@@ -1,6 +1,6 @@
 # Every Canvas' settings that Elysium gives it (elysium/canvas-settings/settings.ts): the LLMs, Elysium's identity in
-# GitHub and Linear, MetaOS' and Sentry's MCP servers, the previews' manager and its agents' memory (agent-memory.md, a skill on its
-# volume), through Canvas' API. A CronJob, weekly, as Linear's
+# GitHub and Linear, MetaOS', Sentry's and Fencer's MCP servers, the previews' manager and its agents' memory
+# (agent-memory.md, a skill on its volume), through Canvas' API. A CronJob, weekly, as Linear's
 # token lasts 30 days; `just canvas-settings` runs it now (after a new Canvas, or a token changing in set_secrets.sh).
 # From what the cluster has already: the Canvases and their session keys (the bridge's CANVASES), LiteLLM's key, the
 # bridge's GitHub token and Linear client secret, the previews' token, and canvas-secrets (set_secrets.sh): what it
@@ -121,6 +121,18 @@ resource "kubernetes_cron_job_v1" "canvas_settings" {
                   secret_key_ref {
                     name     = "canvas-secrets"
                     key      = "DISCORD_EVENTS_DAILY_WEBHOOK"
+                    optional = true
+                  }
+                }
+              }
+
+              # Fencer's service account's token, the Canvases' fencer MCP server's (../README.md, Fencer): off without it
+              env {
+                name = "FENCER_MCP_TOKEN"
+                value_from {
+                  secret_key_ref {
+                    name     = "canvas-secrets"
+                    key      = "FENCER_MCP_TOKEN"
                     optional = true
                   }
                 }

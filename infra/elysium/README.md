@@ -301,7 +301,7 @@ as follows, and the team's becomes nobody's for Linear, GitHub and Discord, whos
 |---|---|---|
 | Who gets in | everyone in `FACTORY_USERS` | only them |
 | Conversations | everyone's to see and continue | their own |
-| MCP servers | service identities only: GitHub and Linear as Elysium, MetaOS' and Sentry's through the bridge | the same, and their own accounts, which they connect themselves: e.g. MetaOS' (`https://ogrodje.si/mcp`), signed in as them |
+| MCP servers | service identities only: GitHub and Linear as Elysium, MetaOS' and Sentry's through the bridge, Fencer's | the same, and their own accounts, which they connect themselves: e.g. MetaOS' (`https://ogrodje.si/mcp`), signed in as them |
 | Automations | the team's | their own |
 | Linear | — | the sessions they start (below) |
 
@@ -406,8 +406,15 @@ The agents are **Elysium** wherever they act, not whoever started them:
   bridge's `/mcp/sentry`, passed on to `https://mcp.sentry.dev/mcp/ogrodje?disable-skills=project-management`, all of
   the organization's tools except those that manage projects and teams. Its token, which doesn't run out, is
   `ELYSIUM_SENTRY_TOKEN`; without it the route is off.
-- **In Canvas**, all four as MCP servers (GitHub's and Linear's hosted ones, `github` and `linear`, `metaos` and
-  `sentry`) and
+- **Fencer: the service account "Elysium"** (https://app.fencer.dev, Settings > Service Accounts, with Enable MCP
+  access, which is off by default), bound to its organization: Fencer's hosted MCP server,
+  `https://app.fencer.dev/mcp/`, which only reads (vulnerabilities, their assets, the Terraform to fix a cloud
+  finding). It takes the token as a plain `Authorization: Bearer fcr_...`, which Canvas sends itself, as GitHub's, so
+  not through the bridge: the token is in each Canvas' MCP settings, never an agent's secret. Its token is
+  `ELYSIUM_FENCER_TOKEN` (canvas-secrets); without it no Canvas gets the server. Choose no expiration when you make
+  it, or make a new one before it runs out.
+- **In Canvas**, all five as MCP servers (GitHub's and Linear's hosted ones, `github` and `linear`, `metaos`,
+  `sentry` and `fencer`) and
   the secrets above, set through Canvas' API by the CronJob `canvas-settings` (`factory/canvas_settings.tf`,
   `elysium/canvas-settings`): **weekly**, as Linear's token lasts 30 days, and at once with `just canvas-settings`.
 
@@ -426,6 +433,14 @@ Sentry's, with a personal token (User Settings > Personal Tokens > Create New To
 secretspec set ELYSIUM_SENTRY_TOKEN    # after `just infra gcp apply`, which makes the secret
 infra/elysium/factory/set_secrets.sh   # the bridge gets it, and restarts
 just canvas-settings                   # Canvas gets the sentry MCP server
+```
+
+Fencer's, with its service account's token (copied once, as it's made):
+
+```sh
+secretspec set ELYSIUM_FENCER_TOKEN    # after `just infra gcp apply`, which makes the secret
+infra/elysium/factory/set_secrets.sh   # canvas-secrets gets it
+just canvas-settings                   # Canvas gets the fencer MCP server
 ```
 
 ### The bridge: Elysium in Linear and on pull requests
