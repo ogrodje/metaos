@@ -45,18 +45,39 @@ RUN f=tflint_linux_amd64.zip \
     | grep " $f\$" | sha256sum -c - \
  && unzip -q "$f" tflint -d /out
 
+# buildx, rebuilt: Canvas' own (the docker-buildx-plugin package) vendors go-archive 0.2.0 and x/crypto 0.58.0, and
+# docker/docker 28.5.2, which has no fixed release; v0.39.1 does too (Fencer's VULN-A4R, OG-116). So the same release,
+# at its commit, with go-archive and x/crypto raised, and docker/docker out of it: buildx uses nothing of it but
+# pkg/namesgenerator, which is copied in as it is. Dropped once buildx's own release has them.
+FROM golang:1.26-trixie AS buildx
+ARG BUILDX=v0.39.1 BUILDX_COMMIT=334b63fe2bb0f0e89a8fd067704a0d113f57ec25
+SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
+WORKDIR /src
+RUN git clone -q --branch "$BUILDX" https://github.com/docker/buildx.git . \
+ && [ "$(git rev-parse HEAD)" = "$BUILDX_COMMIT" ] \
+ && mkdir store/internal \
+ && cp -r vendor/github.com/docker/docker/pkg/namesgenerator store/internal/ \
+ && sed -i 's#github.com/docker/docker/pkg/namesgenerator#github.com/docker/buildx/store/internal/namesgenerator#' store/util.go \
+ && GOFLAGS=-mod=mod go get github.com/moby/go-archive@v0.3.3 golang.org/x/crypto@v0.61.0 \
+ && GOFLAGS=-mod=mod go mod tidy \
+ && go mod vendor \
+ && [ -z "$(go list -mod=vendor -deps ./cmd/buildx | grep '^github.com/docker/docker/' || true)" ] \
+ && mkdir /out \
+ && CGO_ENABLED=0 go build -mod=vendor -trimpath -o /out/docker-buildx \
+    -ldflags "-s -w -X github.com/docker/buildx/version.Package=github.com/docker/buildx -X github.com/docker/buildx/version.Version=$BUILDX -X github.com/docker/buildx/version.Revision=$BUILDX_COMMIT" \
+    ./cmd/buildx
+
 FROM ${CANVAS}
 LABEL org.opencontainers.image.source="https://github.com/ogrodje/metaos" \
       org.opencontainers.image.description="Elysium's Agent Canvas, with MetaOS' development tools"
 USER root
 
-# docker-buildx-plugin goes: Canvas ships it with Docker's CLI, but the agents have no Docker daemon to build with (README,
-# "Docker in the agents' builds"), and every buildx release (v0.39.1 too) vendors go-archive 0.2.0 and docker/docker 28.5.2,
-# whose CVEs have no fix there (Fencer's VULN-A4R, OG-116)
 RUN apt-get update \
  && apt-get install -y --no-install-recommends postgresql-client ffmpeg unzip \
  && apt-get purge -y docker-buildx-plugin \
  && rm -rf /var/lib/apt/lists/*
+
+COPY --from=buildx /out/docker-buildx /usr/libexec/docker/cli-plugins/docker-buildx
 
 COPY --from=tools /out/ /usr/local/bin/
 
