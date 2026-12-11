@@ -51,9 +51,20 @@ class LinkPreviewsTest {
 
     @Test
     fun `fetches only from public addresses`() {
-        listOf("127.0.0.1", "10.1.2.3", "172.16.0.1", "192.168.1.1", "169.254.169.254", "100.100.1.1", "0.0.0.0", "::1", "fd12::1", "fe80::1")
+        listOf("127.0.0.1", "10.1.2.3", "172.16.0.1", "192.168.1.1", "169.254.169.254", "100.100.1.1", "0.0.0.0", "::1", "fd12::1", "fe80::1", "192.0.0.8")
             .forEach { assertFalse(isPublicAddress(InetAddress.getByName(it)), it) }
         listOf("1.1.1.1", "34.107.1.1", "100.128.0.1", "2a00:1450:4001::1").forEach { assertTrue(isPublicAddress(InetAddress.getByName(it)), it) }
+    }
+
+    @Test
+    fun `fetches from no public address that carries a private one`() {
+        listOf(
+            "::ffff:127.0.0.1", "::7f00:1", "::a9fe:a9fe", "64:ff9b::7f00:1", "64:ff9b::a9fe:a9fe", "64:ff9b::a00:1",
+            "2002:7f00:1::", "2002:a00:1::1", "2002:a9fe:a9fe::", "2001::1", "2001:0:4136:e378:8000:63bf:3fff:fdd2",
+        ).forEach { assertFalse(isPublicAddress(InetAddress.getByName(it)), it) }
+        listOf("64:ff9b::808:808", "2002:808:808::1", "2001:db8::1", "2606:4700::1111").forEach {
+            assertTrue(isPublicAddress(InetAddress.getByName(it)), it)
+        }
     }
 
     @Test
