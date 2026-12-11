@@ -4,6 +4,8 @@ MetaOS is an autonomous, agentic framework for managing and operating media orga
 
 MetaOS was designed for scaling, optimising and helping grow the [Ogrodje] organisation.
 
+[![Protected by Fencer](https://app.fencer.dev/trust/QHXGa0gSjIX5WooGU5qw5ROisXeNsSga.svg)](https://app.fencer.dev/trust/QHXGa0gSjIX5WooGU5qw5ROisXeNsSga/)
+
 ## Architecture Overview
 
 ![MetaOS's architecture: the browser and MCP clients, Keycloak, MetaOS, Postgres and the outside services](architecture.png)
@@ -12,7 +14,7 @@ People use MetaOS through its web front-end or from an AI assistant over MCP. Th
 own, which renders the pages anyone may see from MetaOS's API, so search engines and link previews get them whole, and
 Cloudflare caches them; the browser then carries on as a single-page app. Both sign in with [Keycloak], and MetaOS
 checks their tokens with Keycloak's keys. MetaOS keeps its data in Postgres, where every change is logged, and works
-with Google Drive, Koofr and Dropbox as Ogrodje's bot account. As the bot it also knows Ogrodje's YouTube channel: it
+with Google Drive, Koofr and Dropbox as Ogrodje's bot account. As the bot, it also knows Ogrodje's YouTube channel: it
 keeps what's on it, looking every hour, and sends an episode's video there from its bucket, in a workflow, always as a
 private video, which a person publishes. It also lists Slovenia's tech, developer and startup events,
 as the old ogrodje.si's Dogodki page did, which it gathers every hour from the pages of the organisations that hold
