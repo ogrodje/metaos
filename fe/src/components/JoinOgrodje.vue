@@ -5,6 +5,7 @@ import { faDiscord, faGoogle } from '@fortawesome/free-brands-svg-icons'
 import { faArrowRight, faIdBadge, faLightbulb, faMicrophone } from '@fortawesome/free-solid-svg-icons'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import { graphql } from '@/graphql'
+import { DISCORD_INVITE } from '@/links'
 import { personPath } from '@/people'
 import { useAuthStore } from '@/stores/auth'
 import { useLocale } from '@/useLocale'
@@ -75,6 +76,17 @@ watch(() => props.member, loadMe)
         </div>
       </li>
     </ul>
+
+    <div class="community">
+      <FontAwesomeIcon class="icon" :icon="faDiscord"/>
+      <div class="text">
+        <strong class="name">{{ t('join.discord') }}</strong>
+        <p>{{ t('join.discordText') }}</p>
+      </div>
+      <a class="button" :href="DISCORD_INVITE" target="_blank" rel="noopener">
+        <FontAwesomeIcon :icon="faDiscord"/>{{ t('join.discordJoin') }}
+      </a>
+    </div>
   </section>
 </template>
 
@@ -133,6 +145,41 @@ watch(() => props.member, loadMe)
 
   &:hover {
     text-decoration: underline;
+  }
+}
+
+.community {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding-top: 24px;
+  border-top: 1px solid var(--rule);
+
+  .icon {
+    align-self: start;
+    margin-top: 3px;
+    color: #5865F2;
+  }
+
+  .name {
+    font-weight: 600;
+    color: var(--ink);
+  }
+
+  p {
+    margin-top: 2px;
+    color: var(--secondary);
+  }
+
+  @media (max-width: 800px) {
+    grid-template-columns: 20px minmax(0, 1fr);
+
+    .button {
+      grid-column: 1 / -1;
+      justify-content: center;
+    }
   }
 }
 

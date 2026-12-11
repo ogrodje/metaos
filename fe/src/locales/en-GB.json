@@ -635,6 +635,9 @@
     "description": "Guidelines and preparation for Ogrodje's guests: how a recording goes and what's good to know before it."
   },
   "join": {
+    "discord": "Ogrodje on Discord",
+    "discordJoin": "Join our Discord",
+    "discordText": "Chat with Slovenia's tech professionals, share what you're working on and hear about new episodes and events first.",
     "follow": "Follow what's in the works",
     "followText": "See the episodes being recorded and produced, before they're out.",
     "lead": "Ogrodje is stories, a podcast and a community of Slovenia's tech professionals. Sign in and help shape it.",
