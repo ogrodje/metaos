@@ -106,6 +106,7 @@ function configFor(canvases: { name: string; url: string }[], linearUrl: string,
     previews: { url: "http://manager.previews:8080", token: "pv-token" },
     metaosMcpUrl: "http://linear-bridge:8080/mcp/metaos",
     sentryMcpUrl: "http://linear-bridge:8080/mcp/sentry",
+    fencer: { mcpUrl: "https://app.fencer.dev/mcp/", token: "fcr_elysium" },
     memorySkill: configFromEnv(fullEnv).memorySkill,
     discordEventsWebhook: "https://discord.example/api/webhooks/1/daily",
     skills: configFromEnv(fullEnv).skills,
@@ -115,7 +116,7 @@ function configFor(canvases: { name: string; url: string }[], linearUrl: string,
 const close = (...servers: Server[]) => servers.forEach((s) => s.close());
 
 describe("a Canvas' settings", () => {
-  it("a new Canvas: the LLMs, Sonnet active, an agent profile, Elysium's secrets, and the three MCP servers added", async () => {
+  it("a new Canvas: the LLMs, Sonnet active, an agent profile, Elysium's secrets, and the MCP servers added", async () => {
     const linear = await fakeLinear();
     const canvas = await fakeCanvas({ mcp: new Set() });
     try {
@@ -173,10 +174,13 @@ describe("a Canvas' settings", () => {
         ["linear", { strategy: "bearer", value: "lin-token" }],
         ["metaos", { strategy: "none" }],
         ["sentry", { strategy: "none" }],
+        ["fencer", { strategy: "bearer", value: "fcr_elysium" }],
       ]);
       // Sentry's through the bridge, which holds its token: no agent does
       const sentry = added.find((c) => c.path.endsWith("/sentry"));
       assert.equal(sentry?.body.url, "http://linear-bridge:8080/mcp/sentry");
+      // Fencer's straight from Canvas, which sends its token as a Bearer; not an agent's secret
+      assert.equal(added.find((c) => c.path.endsWith("/fencer"))?.body.url, "https://app.fencer.dev/mcp/");
     } finally {
       close(linear.server, canvas.server);
     }
@@ -185,7 +189,7 @@ describe("a Canvas' settings", () => {
   it("again: the model and profile a person chose stay active, and the MCP servers it has are updated, not added twice", async () => {
     const linear = await fakeLinear();
     const canvas = await fakeCanvas({
-      mcp: new Set(["github", "linear", "metaos", "sentry"]),
+      mcp: new Set(["github", "linear", "metaos", "sentry", "fencer"]),
       active: "ap-9",
       secretsGone: true,
       llms: new Set(["claude-sonnet-5-5", "claude-fable-5-2"]),
@@ -197,7 +201,7 @@ describe("a Canvas' settings", () => {
       assert.ok(!paths.some((p) => p.endsWith("/activate")));
       assert.ok(!paths.some((p) => p.includes("agent-profiles")));
       assert.ok(!paths.some((p) => p.startsWith("POST /api/settings/mcp/")));
-      assert.equal(paths.filter((p) => p.startsWith("PATCH /api/settings/mcp/")).length, 4);
+      assert.equal(paths.filter((p) => p.startsWith("PATCH /api/settings/mcp/")).length, 5);
     } finally {
       close(linear.server, canvas.server);
     }
@@ -317,5 +321,13 @@ describe("a Canvas' settings", () => {
     } finally {
       close(linear.server, canvas.server);
     }
+  });
+
+  it("Fencer's only with its token, at its hosted server unless told another", () => {
+    assert.equal(configFromEnv(fullEnv).fencer, undefined);
+    assert.deepEqual(configFromEnv({ ...fullEnv, FENCER_MCP_TOKEN: "fcr_x" }).fencer, {
+      mcpUrl: "https://app.fencer.dev/mcp/",
+      token: "fcr_x",
+    });
   });
 });

@@ -12,7 +12,8 @@
 //                                   with a new client-credentials token each run; metaos, MetaOS' (Ogrodje's) as
 //                                   Keycloak's service account elysium, through the bridge, which holds its token;
 //                                   sentry, Sentry's (organization ogrodje) with the Sentry token Elysium Canvas
-//                                   MCP, through the bridge too
+//                                   MCP, through the bridge too; fencer, Fencer's (read only) with its service
+//                                   account's token, from Canvas itself, as GitHub's, while the cluster has one
 //   Memory (user skills, on its     agent-memory, how its agents keep what they learned (agent-memory.md, written
 //   volume, in ~/.openhands):       again each run, in place of OpenHands' own skill by that name), and its index,
 //                                   agent-memory-index, made once and then the agents'; the memories in memory/
@@ -49,6 +50,8 @@ export interface Config {
   metaosMcpUrl?: string;
   /** The bridge's route to Sentry's MCP server, which holds Elysium's Sentry token */
   sentryMcpUrl?: string;
+  /** Fencer's MCP server and its service account's token (fcr_), which Canvas sends as a Bearer itself */
+  fencer?: { mcpUrl: string; token: string };
   /** The memory skill's text (agent-memory.md), `~/` for the Canvas' home */
   memorySkill?: string;
   /** The Discord webhook the daily event summary posts to (set_secrets.sh's canvas-secrets) */
@@ -134,6 +137,9 @@ export function configFromEnv(env: NodeJS.ProcessEnv): Config {
     previews: env.PREVIEWS_URL && env.PREVIEWS_TOKEN ? { url: env.PREVIEWS_URL, token: env.PREVIEWS_TOKEN } : undefined,
     metaosMcpUrl: env.METAOS_MCP_URL || undefined,
     sentryMcpUrl: env.SENTRY_MCP_URL || undefined,
+    fencer: env.FENCER_MCP_TOKEN
+      ? { mcpUrl: env.FENCER_MCP_URL ?? "https://app.fencer.dev/mcp/", token: env.FENCER_MCP_TOKEN }
+      : undefined,
     memorySkill: existsSync(memorySkillFile) ? readFileSync(memorySkillFile, "utf8") : undefined,
     discordEventsWebhook: env.DISCORD_EVENTS_DAILY_WEBHOOK || undefined,
     skills: SKILLS.flatMap((name) => {
@@ -295,6 +301,7 @@ export async function settle(canvas: Canvas, config: Config, linear: string): Pr
   ];
   if (config.metaosMcpUrl) servers.push(["metaos", config.metaosMcpUrl, null]);
   if (config.sentryMcpUrl) servers.push(["sentry", config.sentryMcpUrl, null]);
+  if (config.fencer) servers.push(["fencer", config.fencer.mcpUrl, config.fencer.token]);
   for (const [name, url, token] of servers) {
     const body = {
       url,

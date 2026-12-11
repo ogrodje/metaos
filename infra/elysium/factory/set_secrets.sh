@@ -23,6 +23,8 @@
 #   GOOGLE_STORAGE_KEY             optional, development's buckets' key (secretspec's dev): the previews' uploads
 #   DISCORD_EVENTS_TEST_WEBHOOK    optional, the Discord test channel's webhook: the team Canvas' automation "Daily
 #                                  event summary" posts there (canvas-secrets); without it, it stops posting
+#   ELYSIUM_FENCER_TOKEN           optional, Fencer's service account Elysium's token (fcr_, MCP access on): the
+#                                  Canvases' fencer MCP server (canvas-secrets); without it, they don't get one
 #   VULTR_API_KEY                  the Vultr registry's read-only login, vultr-registry, which the Canvas' image is
 #                                  pulled with: made once, as one lasts as long as the registry
 set -euo pipefail
@@ -52,10 +54,12 @@ kubectl create secret generic linear-bridge-linear -n "$NS" \
   --from-literal=DISCORD_BOT_TOKEN="${ELYSIUM_DISCORD_BOT_TOKEN:-}" \
   --dry-run=client -o yaml | kubectl apply -f -
 
-# What canvas-settings gives the Canvases as their secrets, and nothing else reads (canvas_settings.tf): the Discord
-# webhook the daily event summary posts to, the test channel's. Empty, the next `just canvas-settings` takes it out
+# What canvas-settings gives the Canvases, and nothing else reads (canvas_settings.tf): the Discord webhook the daily
+# event summary posts to, the test channel's, as their secret (empty, the next `just canvas-settings` takes it out);
+# Fencer's token, as their fencer MCP server's
 kubectl create secret generic canvas-secrets -n "$NS" \
   --from-literal=DISCORD_EVENTS_DAILY_WEBHOOK="${DISCORD_EVENTS_TEST_WEBHOOK:-}" \
+  --from-literal=FENCER_MCP_TOKEN="${ELYSIUM_FENCER_TOKEN:-}" \
   --dry-run=client -o yaml | kubectl apply -f -
 
 # The previews' (previews.tf): development's buckets, which are for this, and their key, so a preview takes uploads as
