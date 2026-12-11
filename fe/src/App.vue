@@ -9,6 +9,7 @@ import {FontAwesomeIcon} from '@fortawesome/vue-fontawesome'
 import {NuxtPage} from '#components'
 import {useHead, useRuntimeConfig, useSwitchLocalePath} from '#imports'
 import {keepUnchanged, useLiveRefresh} from '@/changes'
+import {DISCORD_INVITE} from '@/links'
 import LanguageSwitch from '@/components/LanguageSwitch.vue'
 import LeetToggle from '@/components/LeetToggle.vue'
 import SearchPalette from '@/components/SearchPalette.vue'
@@ -194,7 +195,7 @@ function reload() {
           <a class="icon-link" href="https://github.com/ogrodje/metaos" :title="t('app.github')" :aria-label="t('app.github')">
             <FontAwesomeIcon :icon="faGithub"/>
           </a>
-          <a class="icon-link" href="https://discord.gg/xV2Xc4VX9W" :title="t('app.discord')" :aria-label="t('app.discord')">
+          <a class="icon-link" :href="DISCORD_INVITE" :title="t('app.discord')" :aria-label="t('app.discord')">
             <FontAwesomeIcon :icon="faDiscord"/>
           </a>
           <LeetToggle/>

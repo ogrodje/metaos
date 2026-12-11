@@ -191,7 +191,7 @@ yarn test       # the tests in src/**/__tests__, with vitest (also ./gradlew feT
   with Try again (`LoadError.vue`); `graphql.ts` words errors so they say what to do, e.g. that it's for staff, as message keys (`UserError`) that `errorMessage(error, t)` says in the page's language. Dates are in the page's language (`dateLocale`), whatever the browser's.
 - Home is what's being made for the team, and the latest releases for everyone (as a grid of `EpisodeCard`s, two rows
   of four, with "Join the professionals" under them, `JoinOgrodje.vue`: what a member does and the sign-ins, or for a
-  member the same as links, OG-109), and at its end, for everyone, Ogrodje's supporters and
+  member the same as links, OG-109, and for both a link to Ogrodje's Discord, `DISCORD_INVITE` in `links.ts`, as the footer's and Events' have), and at its end, for everyone, Ogrodje's supporters and
   partners, large (`SupporterLogos.vue`'s `large`; see Organisations). Signed in, two columns: first what needs attention
   ([`fe/src/attention.ts`](fe/src/attention.ts): recording dates that passed, recordings in the next two weeks with no
   confirmed guest or doc, episodes recorded 60 days ago that aren't out, and episodes released 3 days ago that aren't on

@@ -19,7 +19,8 @@ import kotlin.test.assertTrue
 
 class MPIKKoroskaParserTest {
 
-    private val today = LocalDate.now(LJUBLJANA)
+    // Pinned, not the day the tests run: the fixtures write a range's days as one month's, so a range must not cross one
+    private val today = LocalDate.of(2026, 11, 3)
     private val icon =
         """<svg role="img" class="icon calendar" title="Datum" aria-labelledby="title"><title>Datum</title><use xlink:href="/images/sprite.134.svg#calendar"></use> </svg>"""
     private val clock =
@@ -70,7 +71,14 @@ class MPIKKoroskaParserTest {
         )
     )
 
-    private fun events(home: String) = MPIKKoroskaParser.parse(context(web), URI(home))
+    @Suppress("UNUSED_PARAMETER")
+    private fun events(home: String) = MPIKKoroskaParser.events(web.document(MPIKKoroskaParser.listing), today) { card ->
+        try {
+            detailsIn(web.document(MPIKKoroskaParser.site.at(card.path)))
+        } catch (e: WebException) {
+            Details(null, null)
+        }
+    }
 
     private fun local(instant: java.time.Instant) = instant.atZone(LJUBLJANA)
 

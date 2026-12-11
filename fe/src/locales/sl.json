@@ -635,6 +635,9 @@
     "description": "Navodila in priprava gosta Ogrodja: kako poteka snemanje in kaj je dobro vedeti pred njim."
   },
   "join": {
+    "discord": "Ogrodje na Discordu",
+    "discordJoin": "Pridruži se na Discordu",
+    "discordText": "Poklepetajte s slovenskimi tehnološkimi strokovnjaki, delite, na čem delate, in prvi izvedite za nove epizode in dogodke.",
     "follow": "Spremljajte, kaj nastaja",
     "followText": "Poglejte epizode, ki jih snemamo in pripravljamo, še preden izidejo.",
     "lead": "Ogrodje so zgodbe, podcast in skupnost slovenskih tehnoloških strokovnjakov. Prijavite se in soustvarjajte.",

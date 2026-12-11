@@ -23,6 +23,7 @@ import {
 import { useEventsRefresh } from '@/eventsRefresh'
 import { graphql } from '@/graphql'
 import { matches } from '@/lists'
+import { DISCORD_INVITE } from '@/links'
 import { useClearQuery, useQueryState } from '@/query'
 import { usePageMeta } from '@/seo'
 import { useFirstLoad } from '@/ssr'
@@ -143,13 +144,13 @@ const picks = computed(() => (show.value === 'all' && !find.value.trim() ? picke
       <I18nT v-if="organisers" keypath="events.intro" :plural="organisers" scope="global">
         <template #n>{{ organisers }}</template>
         <template #discord>
-          <a class="link" href="https://discord.com/invite/xV2Xc4VX9W" target="_blank" rel="noopener">{{ t('events.discord') }}</a>
+          <a class="link" :href="DISCORD_INVITE" target="_blank" rel="noopener">{{ t('events.discord') }}</a>
         </template>
         <template #channel><strong>#🗓-dogodki</strong></template>
       </I18nT>
       <I18nT v-else keypath="events.introNoCount" scope="global">
         <template #discord>
-          <a class="link" href="https://discord.com/invite/xV2Xc4VX9W" target="_blank" rel="noopener">{{ t('events.discord') }}</a>
+          <a class="link" :href="DISCORD_INVITE" target="_blank" rel="noopener">{{ t('events.discord') }}</a>
         </template>
         <template #channel><strong>#🗓-dogodki</strong></template>
       </I18nT>
