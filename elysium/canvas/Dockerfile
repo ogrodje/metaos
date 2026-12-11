@@ -50,8 +50,12 @@ LABEL org.opencontainers.image.source="https://github.com/ogrodje/metaos" \
       org.opencontainers.image.description="Elysium's Agent Canvas, with MetaOS' development tools"
 USER root
 
+# docker-buildx-plugin goes: Canvas ships it with Docker's CLI, but the agents have no Docker daemon to build with (README,
+# "Docker in the agents' builds"), and every buildx release (v0.39.1 too) vendors go-archive 0.2.0 and docker/docker 28.5.2,
+# whose CVEs have no fix there (Fencer's VULN-A4R, OG-116)
 RUN apt-get update \
  && apt-get install -y --no-install-recommends postgresql-client ffmpeg unzip \
+ && apt-get purge -y docker-buildx-plugin \
  && rm -rf /var/lib/apt/lists/*
 
 COPY --from=tools /out/ /usr/local/bin/
