@@ -72,8 +72,8 @@ class ImageUploadsTest @Autowired constructor(
     private fun sha256(bytes: ByteArray) = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes))
 
     // As the browser does: asks where to send a picture, and sends it there
-    private fun upload(bytes: ByteArray, contentType: String = "image/png"): String {
-        val answer = graphql("""mutation { imageUpload(contentType: "$contentType", size: ${bytes.size}) { id url headers { name value } } }""")
+    private fun upload(bytes: ByteArray, contentType: String = "image/png", size: Int = bytes.size): String {
+        val answer = graphql("""mutation { imageUpload(contentType: "$contentType", size: $size) { id url headers { name value } } }""")
             .andExpect(jsonPath("$.errors").doesNotExist())
             .andExpect(jsonPath("$.data.imageUpload.url", startsWith("https://storage.example.com/fake/uploads/")))
             .andReturn().response.contentAsString
@@ -294,6 +294,34 @@ class ImageUploadsTest @Autowired constructor(
         assertEquals("x.png isn't a picture MetaOS can read: PNG, JPEG, WebP or GIF", refused(data = Base64.getEncoder().encodeToString("hello".toByteArray())))
         assertEquals("A picture is PNG, JPEG, WebP or GIF: image/png, image/jpeg, image/webp or image/gif",
             assertFailsWith<IllegalArgumentException> { imagesMCP.startImageUpload("image/svg+xml", 100) }.message)
+    }
+
+    @Test
+    fun `lets a member start 20 uploads an hour, and staff any number`() {
+        val member = jwt().jwt {
+            it.subject("mia-uploads").claim("preferred_username", "mia").claim("azp", "metaos-ui").claim("realm_access", MEMBER)
+                .claim("email", "mia@example.com").claim("email_verified", true).claim("scope", "$API_READ_SCOPE $API_WRITE_SCOPE")
+        }
+        val start = """mutation { imageUpload(contentType: "image/png", size: 1000) { id } }"""
+
+        repeat(20) { graphql(start, member).andExpect(jsonPath("$.errors").doesNotExist()) }
+        graphql(start, member)
+            .andExpect(jsonPath("$.data.imageUpload").value(null as Any?))
+            .andExpect(jsonPath("$.errors[0].message").value("You've started 20 picture uploads in the last hour, as many as a member may; try again later"))
+
+        repeat(25) { graphql(start).andExpect(jsonPath("$.errors").doesNotExist()) }
+    }
+
+    @Test
+    fun `refuses an upload bigger than it said it was, and lets it go`() {
+        val person = people.saveAndFlush(Person(name = "Oversized", email = null))
+        val avatar = picture(64, 64, "png")
+        val id = upload(avatar, size = avatar.size - 1)
+
+        graphql("""mutation { setPersonAvatar(personId: "${person.id}", upload: "$id", name: "big.png") { sha256 } }""")
+            .andExpect(jsonPath("$.errors[0].message").value("big.png is bigger than its upload said (${avatar.size} bytes, not ${avatar.size - 1}); upload it again"))
+        assertNull(bucket.file("uploads/$id"))
+        assertNull(people.findById(checkNotNull(person.id)).get().avatarImageId)
     }
 
     private fun graphql(query: String, auth: RequestPostProcessor? = writer): ResultActions {
