@@ -29,15 +29,16 @@ import tools.jackson.databind.json.JsonMapper
 import java.io.ByteArrayInputStream
 import java.io.IOException
 import java.io.InputStream
+import java.net.HttpURLConnection
 import java.net.Inet4Address
 import java.net.Inet6Address
 import java.net.InetAddress
+import java.net.Socket
 import java.net.URI
 import java.net.URLEncoder
-import java.net.http.HttpClient
-import java.net.http.HttpRequest
-import java.net.http.HttpResponse
 import java.nio.charset.Charset
+import javax.net.ssl.HttpsURLConnection
+import javax.net.ssl.SSLSocketFactory
 import java.time.Duration
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
@@ -116,8 +117,58 @@ private fun embeddedIpv4(bytes: ByteArray): InetAddress? {
 }
 
 /**
- * The web, as MetaOS fetches previews from it: https only, from public addresses only ([isPublicAddress], checked again
- * at every redirect, of which it follows a few), within seconds, and only so much of a page. [allowLocal] (tests only,
+ * An [SSLSocketFactory] that validates every resolved address with [isPublicAddress] before connecting, so a DNS
+ * rebinding between a prior check and the actual connection cannot redirect the request to a private address. Wraps
+ * the JVM's default factory for TLS; the hostname goes through as-is, so SNI and certificate verification work
+ * normally.
+ */
+private class PublicAddressSSLSocketFactory(private val delegate: SSLSocketFactory) : SSLSocketFactory() {
+    override fun getDefaultCipherSuites(): Array<String> = delegate.defaultCipherSuites
+    override fun getSupportedCipherSuites(): Array<String> = delegate.supportedCipherSuites
+
+    override fun createSocket(host: String, port: Int): Socket {
+        validateHost(host)
+        return delegate.createSocket(host, port)
+    }
+
+    override fun createSocket(host: String, port: Int, localHost: InetAddress, localPort: Int): Socket {
+        validateHost(host)
+        return delegate.createSocket(host, port, localHost, localPort)
+    }
+
+    override fun createSocket(address: InetAddress, port: Int): Socket {
+        validateAddress(address)
+        return delegate.createSocket(address, port)
+    }
+
+    override fun createSocket(address: InetAddress, port: Int, localAddress: InetAddress, localPort: Int): Socket {
+        validateAddress(address)
+        return delegate.createSocket(address, port, localAddress, localPort)
+    }
+
+    override fun createSocket(socket: Socket, host: String, port: Int, autoClose: Boolean): Socket =
+        delegate.createSocket(socket, host, port, autoClose)
+
+    private fun validateHost(host: String) {
+        val addresses = InetAddress.getAllByName(host)
+        for (addr in addresses) {
+            if (!isPublicAddress(addr)) {
+                throw IOException("$host resolves to a private address (${addr.hostAddress}), which MetaOS doesn't fetch from")
+            }
+        }
+    }
+
+    private fun validateAddress(address: InetAddress) {
+        if (!isPublicAddress(address)) {
+            throw IOException("${address.hostAddress} is a private address, which MetaOS doesn't fetch from")
+        }
+    }
+}
+
+/**
+ * The web, as MetaOS fetches previews from it: https only, from public addresses only ([isPublicAddress], checked at
+ * connect time by a validating [SSLSocketFactory] that rejects private addresses during DNS resolution, closing the
+ * DNS-rebinding window), within seconds, and only so much of a page. [allowLocal] (tests only,
  * `metaos.previews.allow-local`) lets it fetch from a stand-in server on this machine, over http too.
  */
 @Component
@@ -126,40 +177,43 @@ class PublicWeb(
     @Value("\${metaos.previews.body-seconds:30}") private val bodySeconds: Long,
 ) {
 
-    private val http = HttpClient.newBuilder()
-        .connectTimeout(Duration.ofSeconds(10))
-        .followRedirects(HttpClient.Redirect.NEVER)
-        .build()
+    private val sslSocketFactory = PublicAddressSSLSocketFactory(
+        HttpsURLConnection.getDefaultSSLSocketFactory()
+    )
 
     fun get(url: String, accept: String, maxBytes: Int): WebPage {
         var current = runCatching { URI(url) }.getOrElse { throw PreviewUnavailable("$url is not a URL") }
         repeat(MAX_REDIRECTS + 1) {
-            val validatedAddress = check(current)
-            // Connect to the validated IP address directly so a DNS rebinding between check() and the connection
-            // cannot redirect the request to a private address. The original host is kept in the Host header and
-            // the returned WebPage, so the caller and TLS (SNI via the original URI) work as before.
-            val targetUri = toIpUri(current, validatedAddress)
-            val request = HttpRequest.newBuilder(targetUri)
-                .header("Host", current.host + portSuffix(current))
-                .header("User-Agent", USER_AGENT)
-                .header("Accept", accept)
-                .header("Accept-Language", "sl,en;q=0.8")
-                .timeout(Duration.ofSeconds(20))
-                .GET()
-                .build()
-            val response = try {
-                http.send(request, HttpResponse.BodyHandlers.ofInputStream())
-            } catch (e: IOException) {
-                throw IOException("${current.host} can't be reached: ${e.message ?: e.javaClass.simpleName}", e)
+            check(current)
+            val connection = current.toURL().openConnection() as HttpURLConnection
+            try {
+                connection.instanceFollowRedirects = false
+                connection.connectTimeout = CONNECT_TIMEOUT_MS
+                connection.readTimeout = READ_TIMEOUT_MS
+                connection.setRequestProperty("User-Agent", USER_AGENT)
+                connection.setRequestProperty("Accept", accept)
+                connection.setRequestProperty("Accept-Language", "sl,en;q=0.8")
+                // Validate resolved addresses at connect time, preventing DNS rebinding
+                if (connection is HttpsURLConnection && !allowLocal) {
+                    connection.sslSocketFactory = sslSocketFactory
+                }
+                val status = try {
+                    connection.responseCode
+                } catch (e: IOException) {
+                    throw IOException("${current.host} can't be reached: ${e.message ?: e.javaClass.simpleName}", e)
+                }
+                val location = connection.getHeaderField("Location")
+                if (status in 300..399 && location != null) {
+                    current = runCatching { current.resolve(location.trim()) }.getOrElse { throw PreviewUnavailable("${current.host} redirects to $location") }
+                    return@repeat
+                }
+                val contentType = connection.contentType
+                val stream = if (status in 400..599) (connection.errorStream ?: connection.inputStream) else connection.inputStream
+                val body = readWithin(stream, current.host, maxBytes)
+                return WebPage(current, status, contentType, body)
+            } finally {
+                connection.disconnect()
             }
-            val location = response.headers().firstValue("Location").orElse(null)
-            if (response.statusCode() in 300..399 && location != null) {
-                response.body().close()
-                current = runCatching { current.resolve(location.trim()) }.getOrElse { throw PreviewUnavailable("${current.host} redirects to $location") }
-                return@repeat
-            }
-            val body = readWithin(response.body(), current.host, maxBytes)
-            return WebPage(current, response.statusCode(), response.headers().firstValue("Content-Type").orElse(null), body)
         }
         throw PreviewUnavailable("${current.host} redirects more than $MAX_REDIRECTS times")
     }
@@ -179,8 +233,7 @@ class PublicWeb(
         }
     }
 
-    /** Validates the URI and returns a resolved [InetAddress] that passed the public-address check */
-    private fun check(uri: URI): InetAddress {
+    private fun check(uri: URI) {
         val local = allowLocal && uri.scheme == "http"
         if (uri.scheme != "https" && !local) throw PreviewUnavailable("MetaOS fetches from the web over https only, not $uri")
         val host = uri.host ?: throw PreviewUnavailable("$uri has no host")
@@ -196,22 +249,12 @@ class PublicWeb(
         if (!allowLocal && addresses.any { !isPublicAddress(it) }) {
             throw PreviewUnavailable("$host is a private address, which MetaOS doesn't fetch from")
         }
-        return addresses.first()
     }
-
-    /** Builds a URI that connects to [address] instead of re-resolving the hostname, closing the DNS-rebinding window */
-    private fun toIpUri(original: URI, address: InetAddress): URI {
-        val hostLiteral = if (address is Inet6Address) "[${address.hostAddress}]" else address.hostAddress
-        val port = if (original.port == -1) "" else ":${original.port}"
-        return URI("${original.scheme}://$hostLiteral$port${original.rawPath.orEmpty()}${original.rawQuery?.let { "?$it" } ?: ""}${original.rawFragment?.let { "#$it" } ?: ""}")
-    }
-
-    private fun portSuffix(uri: URI): String =
-        if (uri.port == -1 || (uri.scheme == "https" && uri.port == 443) || (uri.scheme == "http" && uri.port == 80)) ""
-        else ":${uri.port}"
 
     private companion object {
         const val MAX_REDIRECTS = 4
+        const val CONNECT_TIMEOUT_MS = 10_000
+        const val READ_TIMEOUT_MS = 20_000
         val watchdogs: ScheduledExecutorService = Executors.newSingleThreadScheduledExecutor { r ->
             Thread(r, "public-web-watchdog").apply { isDaemon = true }
         }
