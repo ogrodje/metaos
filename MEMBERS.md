@@ -83,7 +83,8 @@ They change, on their page:
 - their bio (up to 1,000 characters) and where they're online (website, LinkedIn, X, Instagram, Facebook, GitHub, as
   `set_person_link` checks them), with Edit profile (`ProfileEdit.vue`, `updateProfile`);
 - their picture, with Upload and Remove (`PictureEdit.vue`), as the team does: `imageUpload` signs an upload to the
-  private bucket, deleted in a day unless `setPersonAvatar` makes it theirs.
+  private bucket, deleted in a day unless `setPersonAvatar` makes it theirs; at most 20 an hour, as uploads cost storage
+  (staff, any number).
 
 Their name and email stay the team's: the episodes credit them by their name, and their email is what links their
 account. Every change is in the person's history, as whoever made it.
