@@ -51,6 +51,8 @@ dependencies {
     implementation("org.jsoup:jsoup:1.24.1")
     implementation("org.mnode.ical4j:ical4j:4.4.0")
     implementation("com.microsoft.playwright:playwright:$playwrightVersion")
+    // Fetching, with a Dns of its own that is the address it connects to (Web.kt); the version MetaOS has
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
 
     // Scraping is an activity of MetaOS's events workflow (EventsSync.kt in MetaOS), which the scrapers work on
     // (Activities.kt); as MetaOS's, whose version this has to stay at

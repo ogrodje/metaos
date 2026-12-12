@@ -4,17 +4,24 @@ import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import tools.jackson.databind.JsonNode
 import tools.jackson.databind.json.JsonMapper
+import okhttp3.Dns
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
 import java.io.InputStream
 import java.net.Inet4Address
 import java.net.Inet6Address
 import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.Proxy
+import java.net.Socket
+import java.net.SocketAddress
 import java.net.URI
-import java.net.http.HttpClient
-import java.net.http.HttpRequest
-import java.net.http.HttpResponse
 import java.nio.charset.Charset
 import java.time.Duration
+import javax.net.SocketFactory
 
 /** A site answered with something other than a page, e.g. 404 or 503 */
 class WebException(val status: Int, message: String) : IOException(message)
@@ -44,52 +51,80 @@ interface Web {
  * most [MAX_REDIRECTS] redirects; and a body over [MAX_BODY_BYTES] is refused, not cut short. `webcal://` is
  * `https://`. A refusal is an [IllegalArgumentException], which the activity doesn't try again.
  *
- * ponytail: the check resolves a host and the client resolves it again, so a DNS answer that changes in between gets
- * through; the pod's egress NetworkPolicy (deployment-scrapers.yaml) is the second wall.
+ * OkHttp connects to what its Dns answered, so a host is looked up and checked once, and the socket checks the very
+ * address it connects to too, as an IP address in the URL skips the Dns; TLS still verifies the host's name and sends
+ * it (SNI). No proxy, which would look the host up itself.
  */
-class HttpWeb(private val timeout: Duration = Duration.ofSeconds(20)) : Web {
-    private val http = HttpClient.newBuilder()
-        .followRedirects(HttpClient.Redirect.NEVER)
+class HttpWeb(
+    private val timeout: Duration = Duration.ofSeconds(20),
+    // DNS, which tests answer themselves
+    private val lookup: (String) -> List<InetAddress> = { InetAddress.getAllByName(it).toList() },
+    // Tests only: a stand-in server on this machine
+    private val allowLocal: Boolean = false,
+) : Web {
+    private val http = OkHttpClient.Builder()
+        .dns(object : Dns {
+            // A host that doesn't resolve is an IOException, which is tried again; one that isn't public isn't
+            override fun lookup(hostname: String): List<InetAddress> = this@HttpWeb.lookup(hostname).also { addresses ->
+                require(allowLocal || addresses.all(::isPublicAddress)) { "$hostname isn't a public address, which the scrapers don't fetch from" }
+            }
+        })
+        .socketFactory(object : SocketFactory() {
+            override fun createSocket() = object : Socket() {
+                override fun connect(endpoint: SocketAddress, timeout: Int) {
+                    val address = (endpoint as InetSocketAddress).address
+                    require(allowLocal || (address != null && isPublicAddress(address))) { "$endpoint isn't a public address, which the scrapers don't fetch from" }
+                    super.connect(endpoint, timeout)
+                }
+            }
+            override fun createSocket(host: String, port: Int) = throw UnsupportedOperationException()
+            override fun createSocket(host: String, port: Int, local: InetAddress, localPort: Int) = throw UnsupportedOperationException()
+            override fun createSocket(host: InetAddress, port: Int) = throw UnsupportedOperationException()
+            override fun createSocket(host: InetAddress, port: Int, local: InetAddress, localPort: Int) = throw UnsupportedOperationException()
+        })
+        .proxy(Proxy.NO_PROXY)
+        .followRedirects(false)
+        .followSslRedirects(false)
         .connectTimeout(Duration.ofSeconds(10))
+        .readTimeout(timeout)
+        .writeTimeout(timeout)
         .build()
 
-    override fun get(url: URI, headers: Map<String, String>): String = send(url, headers) { it.GET() }
+    override fun get(url: URI, headers: Map<String, String>): String = send(url, headers, null)
 
     override fun post(url: URI, body: String, contentType: String, headers: Map<String, String>): String =
-        send(url, headers) { it.header("Content-Type", contentType).POST(HttpRequest.BodyPublishers.ofString(body)) }
+        send(url, headers, contentType to body)
 
-    private fun request(url: URI, headers: Map<String, String>) = HttpRequest.newBuilder(url).timeout(timeout).apply {
-        header("User-Agent", USER_AGENT)
-        header("Accept-Language", "sl-SI,sl;q=0.9,en;q=0.8")
-        if ("Accept" !in headers) header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
-        headers.forEach { (name, value) -> header(name, value) }
-    }
-
-    private fun send(url: URI, headers: Map<String, String>, method: (HttpRequest.Builder) -> HttpRequest.Builder): String {
+    private fun send(url: URI, headers: Map<String, String>, post: Pair<String, String>?): String {
         var current = fetchable(url)
-        var build = method
+        var body = post
         repeat(MAX_REDIRECTS + 1) {
-            requirePublic(current)
-            val response = http.send(build(request(current, headers)).build(), HttpResponse.BodyHandlers.ofInputStream())
-            response.body().use { body ->
-                val location = response.headers().firstValue("Location").orElse(null)
-                if (response.statusCode() in 300..399 && location != null) {
+            http.newCall(request(current, headers, body)).execute().use { response ->
+                val location = response.header("Location")
+                if (response.code in 300..399 && location != null) {
                     current = fetchable(current.resolve(location.trim()))
-                    // As browsers and Redirect.NORMAL do: a POST goes on as a GET, but for 307 and 308
-                    if (response.statusCode() !in setOf(307, 308)) build = { it.GET() }
+                    // As browsers do: a POST goes on as a GET, but for 307 and 308
+                    if (response.code !in setOf(307, 308)) body = null
                     return@repeat
                 }
-                if (response.statusCode() !in 200..299) {
-                    throw WebException(response.statusCode(), "$current answered ${response.statusCode()}")
-                }
-                // As BodyHandlers.ofString read it: the Content-Type's charset, else UTF-8
-                val charset = response.headers().firstValue("Content-Type").orElse("").let { CHARSET.find(it)?.groupValues?.get(1) }
+                if (response.code !in 200..299) throw WebException(response.code, "$current answered ${response.code}")
+                // The Content-Type's charset, else UTF-8
+                val charset = response.header("Content-Type").orEmpty().let { CHARSET.find(it)?.groupValues?.get(1) }
                     ?.let { runCatching { Charset.forName(it) }.getOrNull() }
-                return readCapped(body, MAX_BODY_BYTES, current, charset ?: Charsets.UTF_8)
+                return readCapped(response.body!!.byteStream(), MAX_BODY_BYTES, current, charset ?: Charsets.UTF_8)
             }
         }
         throw IOException("$url redirects more than $MAX_REDIRECTS times")
     }
+
+    private fun request(url: URI, headers: Map<String, String>, post: Pair<String, String>?) = Request.Builder().url(url.toString()).apply {
+        header("User-Agent", USER_AGENT)
+        header("Accept-Language", "sl-SI,sl;q=0.9,en;q=0.8")
+        if ("Accept" !in headers) header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+        headers.forEach { (name, value) -> header(name, value) }
+        // The type as given, with no charset added
+        post?.let { (type, body) -> post(body.toByteArray().toRequestBody(type.toMediaTypeOrNull())) }
+    }.build()
 
     companion object {
         const val USER_AGENT = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) " +
@@ -105,12 +140,6 @@ internal fun fetchable(url: URI): URI {
     val fetched = if (url.scheme.equals("webcal", ignoreCase = true)) URI("https:${url.rawSchemeSpecificPart}") else url
     require(fetched.scheme?.lowercase() in setOf("http", "https") && !fetched.host.isNullOrEmpty()) { "$url isn't a web address" }
     return fetched
-}
-
-private fun requirePublic(url: URI) {
-    // A host that doesn't resolve is an IOException, which is tried again; one that isn't public isn't
-    val addresses = InetAddress.getAllByName(url.host)
-    require(addresses.all(::isPublicAddress)) { "${url.host} isn't a public address, which the scrapers don't fetch from" }
 }
 
 /** What [body] says as text, whole: over [max] bytes is refused */
@@ -135,12 +164,20 @@ internal fun isPublicAddress(address: InetAddress): Boolean {
     return when (address) {
         is Inet4Address -> {
             val (a, b) = bytes[0].toInt() and 0xff to (bytes[1].toInt() and 0xff)
-            // 0.0.0.0/8, carrier-grade NAT (Tailscale's), and the benchmarking and reserved ranges
-            !(a == 0 || (a == 100 && b in 64..127) || (a == 198 && b in 18..19) || a >= 240)
+            // 0.0.0.0/8, carrier-grade NAT (Tailscale's), IETF protocol assignments (192.0.0.0/24), and the
+            // benchmarking and reserved ranges
+            !(a == 0 || (a == 100 && b in 64..127) || (a == 192 && b == 0 && (bytes[2].toInt() and 0xff) == 0) ||
+                (a == 198 && b in 18..19) || a >= 240)
         }
-        // Unique local, fc00::/7; NAT64, 64:ff9b::/96, and 6to4, 2002::/16, which hide an IPv4 address that isn't looked at
-        is Inet6Address -> (bytes[0].toInt() and 0xfe) != 0xfc && !bytes.copyOf(12).contentEquals(NAT64) &&
-            !(bytes[0] == 0x20.toByte() && bytes[1] == 0x02.toByte())
+        // Unique local, fc00::/7; NAT64, 64:ff9b::/96, and 6to4, 2002::/16, which hide an IPv4 address that isn't looked
+        // at; Teredo, 2001::/32, a tunnel to wherever its server says; and IPv4-compatible ::a.b.c.d, as public as the
+        // address it carries
+        is Inet6Address -> when {
+            bytes.copyOf(12).all { it.toInt() == 0 } -> isPublicAddress(InetAddress.getByAddress(bytes.copyOfRange(12, 16)))
+            else -> (bytes[0].toInt() and 0xfe) != 0xfc && !bytes.copyOf(12).contentEquals(NAT64) &&
+                !(bytes[0] == 0x20.toByte() && bytes[1] == 0x02.toByte()) &&
+                !(bytes[0] == 0x20.toByte() && bytes[1] == 0x01.toByte() && bytes[2].toInt() == 0 && bytes[3].toInt() == 0)
+        }
         else -> false
     }
 }

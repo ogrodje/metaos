@@ -98,6 +98,8 @@ dependencies {
     implementation("com.twelvemonkeys.imageio:imageio-webp:3.15.3")
     // Posts' OpenGraph tags, for their previews (DistributionPreview.kt)
     implementation("org.jsoup:jsoup:1.24.1")
+    // ... fetched by OkHttp, whose Dns is the address it connects to (PublicWeb); Spring AI's OpenAI client has it already
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
 
     // Koofr, as Ogrodje's bot account (Koofr.kt)
     implementation("com.github.koofr:java-koofr:3.8.10")
