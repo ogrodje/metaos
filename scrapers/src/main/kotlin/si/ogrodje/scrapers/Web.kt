@@ -135,12 +135,20 @@ internal fun isPublicAddress(address: InetAddress): Boolean {
     return when (address) {
         is Inet4Address -> {
             val (a, b) = bytes[0].toInt() and 0xff to (bytes[1].toInt() and 0xff)
-            // 0.0.0.0/8, carrier-grade NAT (Tailscale's), and the benchmarking and reserved ranges
-            !(a == 0 || (a == 100 && b in 64..127) || (a == 198 && b in 18..19) || a >= 240)
+            // 0.0.0.0/8, carrier-grade NAT (Tailscale's), IETF protocol assignments (192.0.0.0/24), and the
+            // benchmarking and reserved ranges
+            !(a == 0 || (a == 100 && b in 64..127) || (a == 192 && b == 0 && (bytes[2].toInt() and 0xff) == 0) ||
+                (a == 198 && b in 18..19) || a >= 240)
         }
-        // Unique local, fc00::/7; NAT64, 64:ff9b::/96, and 6to4, 2002::/16, which hide an IPv4 address that isn't looked at
-        is Inet6Address -> (bytes[0].toInt() and 0xfe) != 0xfc && !bytes.copyOf(12).contentEquals(NAT64) &&
-            !(bytes[0] == 0x20.toByte() && bytes[1] == 0x02.toByte())
+        // Unique local, fc00::/7; NAT64, 64:ff9b::/96, and 6to4, 2002::/16, which hide an IPv4 address that isn't looked
+        // at; Teredo, 2001::/32, a tunnel to wherever its server says; and IPv4-compatible ::a.b.c.d, as public as the
+        // address it carries
+        is Inet6Address -> when {
+            bytes.copyOf(12).all { it.toInt() == 0 } -> isPublicAddress(InetAddress.getByAddress(bytes.copyOfRange(12, 16)))
+            else -> (bytes[0].toInt() and 0xfe) != 0xfc && !bytes.copyOf(12).contentEquals(NAT64) &&
+                !(bytes[0] == 0x20.toByte() && bytes[1] == 0x02.toByte()) &&
+                !(bytes[0] == 0x20.toByte() && bytes[1] == 0x01.toByte() && bytes[2].toInt() == 0 && bytes[3].toInt() == 0)
+        }
         else -> false
     }
 }
