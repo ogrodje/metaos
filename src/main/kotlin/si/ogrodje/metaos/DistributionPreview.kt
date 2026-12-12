@@ -134,8 +134,13 @@ class PublicWeb(
     fun get(url: String, accept: String, maxBytes: Int): WebPage {
         var current = runCatching { URI(url) }.getOrElse { throw PreviewUnavailable("$url is not a URL") }
         repeat(MAX_REDIRECTS + 1) {
-            check(current)
-            val request = HttpRequest.newBuilder(current)
+            val validatedAddress = check(current)
+            // Connect to the validated IP address directly so a DNS rebinding between check() and the connection
+            // cannot redirect the request to a private address. The original host is kept in the Host header and
+            // the returned WebPage, so the caller and TLS (SNI via the original URI) work as before.
+            val targetUri = toIpUri(current, validatedAddress)
+            val request = HttpRequest.newBuilder(targetUri)
+                .header("Host", current.host + portSuffix(current))
                 .header("User-Agent", USER_AGENT)
                 .header("Accept", accept)
                 .header("Accept-Language", "sl,en;q=0.8")
@@ -174,7 +179,8 @@ class PublicWeb(
         }
     }
 
-    private fun check(uri: URI) {
+    /** Validates the URI and returns a resolved [InetAddress] that passed the public-address check */
+    private fun check(uri: URI): InetAddress {
         val local = allowLocal && uri.scheme == "http"
         if (uri.scheme != "https" && !local) throw PreviewUnavailable("MetaOS fetches from the web over https only, not $uri")
         val host = uri.host ?: throw PreviewUnavailable("$uri has no host")
@@ -190,7 +196,19 @@ class PublicWeb(
         if (!allowLocal && addresses.any { !isPublicAddress(it) }) {
             throw PreviewUnavailable("$host is a private address, which MetaOS doesn't fetch from")
         }
+        return addresses.first()
     }
+
+    /** Builds a URI that connects to [address] instead of re-resolving the hostname, closing the DNS-rebinding window */
+    private fun toIpUri(original: URI, address: InetAddress): URI {
+        val hostLiteral = if (address is Inet6Address) "[${address.hostAddress}]" else address.hostAddress
+        val port = if (original.port == -1) "" else ":${original.port}"
+        return URI("${original.scheme}://$hostLiteral$port${original.rawPath.orEmpty()}${original.rawQuery?.let { "?$it" } ?: ""}${original.rawFragment?.let { "#$it" } ?: ""}")
+    }
+
+    private fun portSuffix(uri: URI): String =
+        if (uri.port == -1 || (uri.scheme == "https" && uri.port == 443) || (uri.scheme == "http" && uri.port == 80)) ""
+        else ":${uri.port}"
 
     private companion object {
         const val MAX_REDIRECTS = 4
