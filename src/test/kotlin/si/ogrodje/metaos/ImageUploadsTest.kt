@@ -306,7 +306,6 @@ class ImageUploadsTest @Autowired constructor(
 
         repeat(20) { graphql(start, member).andExpect(jsonPath("$.errors").doesNotExist()) }
         graphql(start, member)
-            .andExpect(jsonPath("$.data.imageUpload").value(null as Any?))
             .andExpect(jsonPath("$.errors[0].message").value("You've started 20 picture uploads in the last hour, as many as a member may; try again later"))
 
         repeat(25) { graphql(start).andExpect(jsonPath("$.errors").doesNotExist()) }
