@@ -86,6 +86,22 @@ object FRIParser : Parser {
                     null
                 }
             }
+            .let(::withoutTitleVariants)
+    }
+
+    // A corrected title can give the same FRI page a second slug. Only collapse a missing
+    // letter at a word ending when the complete description and time also agree.
+    private fun withoutTitleVariants(events: List<ScrapedEvent>): List<ScrapedEvent> {
+        val slots = events.groupBy { Triple(it.start, it.end, it.description) }
+        return events.filterNot { event ->
+            !event.description.isNullOrBlank() && slots.getValue(Triple(event.start, event.end, event.description)).any {
+                val title = it.title
+                if (title.length != event.title.length + 1) return@any false
+                val index = title.commonPrefixWith(event.title).length
+                title[index].isLetter() && (index == title.lastIndex || title[index + 1].isWhitespace()) &&
+                    title.removeRange(index, index + 1) == event.title
+            }
+        }
     }
 
     private fun event(url: URI, today: LocalDate, card: Element): ScrapedEvent {

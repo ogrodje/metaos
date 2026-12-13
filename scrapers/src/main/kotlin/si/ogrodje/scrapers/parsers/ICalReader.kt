@@ -4,6 +4,7 @@ import net.fortuna.ical4j.data.CalendarBuilder
 import net.fortuna.ical4j.model.Component
 import net.fortuna.ical4j.model.Property
 import net.fortuna.ical4j.model.component.VEvent
+import org.jsoup.Jsoup
 import java.io.StringReader
 import java.net.URI
 import java.time.Instant
@@ -42,7 +43,7 @@ object ICalReader {
     private val offsetFormat = DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmssXXXXX")
     private val localFormat = DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss")
     private val offset = Regex(""".*[+-]\d{2}:?\d{2}$""")
-    private val href = Regex("""href=["']([^"']+)["']""")
+    private val html = Regex("""(?i)<(?:a|br|div|p|span|strong|b|i|ul|li)\b[^>]*>""")
     private val plainUrl = Regex("""(https?://[^\s"'<>()]+)""")
 
     /** Goo kept the events of the last two months on */
@@ -61,26 +62,36 @@ object ICalReader {
         val uid = event.uid.orElseThrow().value.replace("@google.com", "")
         val (start, hasStartTime) = time(requireNotNull(event.getDateTimeStart<Temporal>()).value, beginning = true)
         val end = event.getEndDate<Temporal>(true).map { time(it.value, beginning = false) }.orElse(null)
-        val details = event.description?.value?.trim()
+        val raw = event.description?.value?.trim()
+        val body = raw?.takeIf(html::containsMatchIn)?.let { Jsoup.parseBodyFragment(it).body() }
+        val links = body?.select("a[href]")?.eachAttr("href").orEmpty().filter {
+            it.startsWith("http://") || it.startsWith("https://")
+        }
         val eventUrl = runCatching { event.url!!.uri.toString() }.getOrNull()
-        val link = (listOfNotNull(eventUrl) + urls(details)).distinct().firstOrNull()
+        val link = eventUrl ?: links.firstOrNull() ?: plainUrl.find(raw.orEmpty())?.value
+        // Keep secondary links such as registration forms when stripping markup.
+        body?.select("a[href]")?.forEach { anchor ->
+            val url = anchor.attr("href")
+            if (url in links && url != link && url != anchor.text()) anchor.appendText(" ($url)")
+        }
+        val details = if (body == null) raw else EventText.description(body)
+        val venue = Locations.parse(event.getProperty<Property>(Property.LOCATION).map { it.value }.orElse(null))
+        val location = venue.withOnlineFallback(details)
+        // Some calendars give a timed webinar the same clock time the next day.
+        // Leave the end unknown instead of guessing how long the session lasts.
+        val unknownEnd = hasStartTime && end?.second == true && end.first == start.plusSeconds(86400) &&
+            location == Location.ONLINE && Location.isWebinar(details)
         return ICalEvent(
             id = uid,
             title = requireNotNull(event.summary).value.trim(),
             start = start,
             description = details,
             eventUrl = link?.takeIf { runCatching { URI(it) }.isSuccess },
-            end = end?.first,
+            end = end?.first?.takeUnless { unknownEnd },
             hasStartTime = hasStartTime,
-            hasEndTime = end?.second ?: false,
-            location = Locations.parse(event.getProperty<Property>(Property.LOCATION).map { it.value }.orElse(null)),
+            hasEndTime = !unknownEnd && end?.second == true,
+            location = location,
         )
-    }
-
-    private fun urls(details: String?): List<String> {
-        if (details == null) return emptyList()
-        val hrefs = href.findAll(details).map { it.groupValues[1] }.filter { it.startsWith("http://") || it.startsWith("https://") }
-        return (hrefs + plainUrl.findAll(details).map { it.value }).distinct().toList()
     }
 
     /** An iCal date or time, and whether it has a time of day */

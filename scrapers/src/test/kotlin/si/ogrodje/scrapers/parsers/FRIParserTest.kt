@@ -180,4 +180,21 @@ class FRIParserTest {
         assertTrue(FRIParser.accepts(SourceField.WEBSITE, URI("https://www.fri.uni-lj.si/sl")))
         assertFalse(FRIParser.accepts(SourceField.WEBSITE, URI("https://datascience.fri.uni-lj.si")))
     }
+
+    @Test
+    fun `a corrected word ending on a second slug does not duplicate a presentation`() {
+        val listing = listOf(
+            single("15.", "dec", "old", "Predstavitev študij na KNU", "ob 15:00"),
+            single("15.", "dec", "new", "Predstavitev študija na KNU", "ob 15:00"),
+            single("15.", "dec", "later", "Predstavitev študij na KNU", "ob 16:00"),
+            single("15.", "dec", "other", "Predstavitev študija na TU", "ob 15:00"),
+        ).joinToString("")
+        val web = FakeWeb(mapOf(
+            "https://fri.uni-lj.si/sl/koledar-dogodkov" to "<div id=vsi-dogodki>$listing</div>",
+            "https://fri.uni-lj.si/sl/dogodek/" to "<div id=eventOpis>Vabljeni v P21.</div>",
+        ))
+        assertEquals(listOf("new", "later", "other"), FRIParser.parse(context(web), today).map {
+            it.eventUrl!!.substringAfterLast('/')
+        })
+    }
 }

@@ -120,4 +120,24 @@ END:VCALENDAR
         assertTrue(ICalParser.accepts(SourceField.ICAL, URI("https://sasainkubator.si/dogodki/seznam/?ical=1")))
         assertTrue(!ICalParser.accepts(SourceField.WEBSITE, URI("https://sasainkubator.si/dogodki/seznam/?ical=1")))
     }
+
+    @Test
+    fun `webinar links are decoded and a full day placeholder does not block the calendar`() {
+        val feed = calendar.replace("SUMMARY:Meetup", "SUMMARY:Webinar")
+            .replace("URL:https://example.si/meetup", """DESCRIPTION:Na brezplačnem spletnem seminarju <a href="https://example.si/?a=1&amp;b=2">NIL</a>""")
+            .replace("20991101T190000Z", "20991102T170000Z")
+        fun webinar(raw: String) = ICalReader.read(raw, Instant.EPOCH).single { it.id == "def456" }
+        val event = webinar(feed)
+        assertEquals("Na brezplačnem spletnem seminarju NIL", event.description)
+        assertEquals("https://example.si/?a=1&b=2", event.eventUrl)
+        assertEquals(Location.ONLINE, event.location)
+        assertNull(event.end)
+        assertFalse(event.hasEndTime)
+        val extra = webinar(feed.replace("</a>", """</a> <a href="https://example.si/signup">Prijava</a>"""))
+        assertTrue(extra.description!!.endsWith("Prijava (https://example.si/signup)"))
+        val physical = webinar(feed.replace("SUMMARY:Webinar", "LOCATION:Hotel Union\r\nSUMMARY:Webinar"))
+        assertEquals("Hotel Union", physical.location.name)
+        assertEquals(physical.start.plusSeconds(86400), physical.end)
+        assertEquals(event.start.plusSeconds(3600), webinar(feed.replace("20991102T170000Z", "20991101T180000Z")).end)
+    }
 }
