@@ -31,6 +31,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.time.format.DateTimeFormatter
+import java.util.UUID
 import java.util.concurrent.TimeUnit
 
 internal fun digestWeek(now: Instant): LocalDate? {
@@ -51,7 +52,7 @@ private fun OffsetDateTime.digestTime(timed: Boolean): String {
     return if (timed) local.format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")) else local.toLocalDate().toString()
 }
 
-private fun weekEvents(monday: LocalDate, upcoming: List<Event>): List<Event> {
+internal fun weekEvents(monday: LocalDate, upcoming: List<Event>): List<Event> {
     val from = monday.atStartOfDay(LJUBLJANA).toInstant()
     val end = monday.plusWeeks(1).atStartOfDay(LJUBLJANA).toInstant()
     val (new, ongoing) = upcoming.filter {
@@ -109,21 +110,43 @@ private fun previewLocation(event: Event): String {
 
 private fun String.escapedForDiscord() = map { if (it in """\[]*_~`|<>#""") "\\$it" else it.toString() }.joinToString("")
 
-private fun String.previewText(limit: Int) = replace(Regex("""\s+"""), " ").take(limit).escapedForDiscord()
+internal fun String.previewText(limit: Int) = replace(Regex("""\s+"""), " ").take(limit).escapedForDiscord()
 
-internal fun previewMessages(monday: LocalDate, upcoming: List<Event>): List<DigestMessage> {
+internal fun previewMessages(
+    monday: LocalDate, upcoming: List<Event>, threads: Map<UUID, String> = emptyMap(),
+): List<DigestMessage> {
     val events = weekEvents(monday, upcoming)
     if (events.isEmpty()) return digestMessages(monday, emptyList())
     val heading = "Dogodki za obdobje **$monday** do **${monday.plusDays(6)}**."
     val posts = mutableListOf<DigestMessage>()
     var content = heading
     val days = linkedMapOf<String, MutableList<String>>()
+    val threadCounts = events.filter { it.organisation.id in threads }.groupingBy {
+        it.organisation.id to it.startsAt.atZoneSameInstant(LJUBLJANA).toLocalDate().coerceAtLeast(monday.minusDays(1))
+    }.eachCount()
+    val shownThreads = mutableSetOf<Pair<UUID?, LocalDate>>()
     val dayFormat = DateTimeFormatter.ofPattern("EEEE d.M.", java.util.Locale.forLanguageTag("sl"))
     for (event in events) {
         val start = event.startsAt.atZoneSameInstant(LJUBLJANA)
         val ongoing = start.toLocalDate() < monday
         val day = if (ongoing) "Še traja" else start.format(dayFormat).replaceFirstChar { it.titlecase() }
         val time = if (!ongoing && event.hasStartTime) start.format(DateTimeFormatter.ofPattern("HH:mm ")) else ""
+        val thread = threads[event.organisation.id]
+        if (thread != null) {
+            val key = event.organisation.id to start.toLocalDate().coerceAtLeast(monday.minusDays(1))
+            if (shownThreads.add(key)) {
+                val count = threadCounts.getValue(key)
+                val label = when (count) {
+                    1 -> "dogodek"
+                    2 -> "dogodka"
+                    3, 4 -> "dogodki"
+                    else -> "dogodkov"
+                }
+                days.getOrPut(day) { mutableListOf() }
+                    .add("${event.organisation.name.previewText(160)} · $count $label v niti <#$thread>")
+            }
+            continue
+        }
         val title = event.title.previewText(240)
         val organiser = event.organisation.name.previewText(160)
         val link = event.url?.takeIf { url ->
@@ -161,6 +184,7 @@ internal fun previewMessages(monday: LocalDate, upcoming: List<Event>): List<Dig
 interface DigestActivities {
     fun prepareDigest(monday: String): List<DigestMessage>
     fun preparePreview(monday: String): List<DigestMessage>
+    fun publishBotPreview(monday: String, runId: String): Boolean
     /** Milliseconds before a rejected, rate-limited request may be retried, or zero on success. */
     fun postDigest(message: DigestMessage, sample: Boolean): Long
 }
@@ -169,7 +193,7 @@ interface DigestActivities {
 @ConditionalOnTemporal
 @ActivityImpl(taskQueues = [WORKFLOWS_QUEUE])
 class DigestActivitiesImpl(
-    private val events: Events, private val discord: DigestWebhook,
+    private val events: Events, private val discord: DigestWebhook, private val bot: DiscordEventsPreview,
     @Value("\${DISCORD_EVENTS_WEBHOOK:}") private val liveUrl: String,
     @Value("\${DISCORD_EVENTS_TEST_WEBHOOK:}") private val testUrl: String,
 ) : DigestActivities {
@@ -182,6 +206,9 @@ class DigestActivitiesImpl(
         val week = LocalDate.parse(monday)
         return previewMessages(week, events.upcoming(week.atStartOfDay(LJUBLJANA).toInstant()))
     }
+
+    override fun publishBotPreview(monday: String, runId: String): Boolean =
+        bot.publish(LocalDate.parse(monday), runId)
 
     override fun postDigest(message: DigestMessage, sample: Boolean): Long {
         val url = if (sample) testUrl else liveUrl
@@ -258,6 +285,12 @@ class EventsDigestWorkflowImpl : EventsDigestWorkflow {
         val cutoff = week.atTime(12, 0).atZone(LJUBLJANA).toInstant().toEpochMilli()
         fun remaining() = Duration.ofMillis((cutoff - Workflow.currentTimeMillis()).coerceAtLeast(0))
         if (!sample && remaining().isZero) return
+        if (sample && Workflow.getVersion("discord-bot-preview", Workflow.DEFAULT_VERSION, 1) == 1) {
+            val bot = Workflow.newActivityStub(DigestActivities::class.java, ActivityOptions.newBuilder()
+                .setStartToCloseTimeout(Duration.ofMinutes(8)).setScheduleToCloseTimeout(Duration.ofMinutes(10))
+                .setRetryOptions(RetryOptions.newBuilder().setMaximumAttempts(1).build()).build())
+            if (bot.publishBotPreview(monday, Workflow.getInfo().workflowId)) return
+        }
         val lookup = activities(if (sample) 5 else 0, if (sample) Duration.ofMinutes(10) else remaining())
         // Histories created before the compact layout replay their original lookup.
         val compact = Workflow.getVersion("compact-preview", Workflow.DEFAULT_VERSION, 1) == 1
@@ -296,7 +329,7 @@ class EventsDigestWorkflowImpl : EventsDigestWorkflow {
 
 @Component
 class EventsDigests(
-    private val client: ObjectProvider<WorkflowClient>,
+    private val client: ObjectProvider<WorkflowClient>, private val bot: DiscordEventsPreview,
     @Value("\${DISCORD_EVENTS_WEBHOOK:}") private val liveUrl: String,
     @Value("\${DISCORD_EVENTS_TEST_WEBHOOK:}") private val testUrl: String,
 ) {
@@ -309,7 +342,7 @@ class EventsDigests(
 
     @Scheduled(fixedDelay = 5, timeUnit = TimeUnit.MINUTES)
     fun dailyPreview() {
-        if (testUrl.isBlank()) return
+        if (testUrl.isBlank() && !bot.enabled) return
         val now = Instant.now().atZone(LJUBLJANA)
         if (now.hour < 9) return
         val today = now.toLocalDate()
