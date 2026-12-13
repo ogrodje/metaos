@@ -167,12 +167,21 @@ jobs:
           cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
       # Gradle keeps what its tasks are given, their environment too, in its configuration cache, which setup-gradle keeps
       # between runs, encrypted, where any pull request's run may fetch it: a Gradle build needs neither the registry's
-      # login nor Sentry's token (the front-end's does), so it doesn't get them
+      # login nor Sentry's token (the front-end's does), so it doesn't get them. Nor does a build run with the registry's
+      # login on disk (~/.docker/config.json), where any dependency's install script could read it: it's logged out first,
+      # and in again once the build's done
       - if: matrix.build && steps.sources.outputs.found != 'true'
         name: Build
         run: |
-          ${{ matrix.java && 'unset VULTR_REGISTRY_USERNAME VULTR_REGISTRY_PASSWORD SENTRY_AUTH_TOKEN' || '' }}
+          docker logout "$VULTR_REGISTRY"
+          unset VULTR_REGISTRY_USERNAME VULTR_REGISTRY_PASSWORD ${{ matrix.java && 'SENTRY_AUTH_TOKEN' || '' }}
           ${{ matrix.build }}
+      - if: matrix.build && steps.sources.outputs.found != 'true'
+        uses: docker/login-action@v4
+        with:
+          registry: ${{ env.VULTR_REGISTRY }}
+          username: ${{ env.VULTR_REGISTRY_USERNAME }}
+          password: ${{ env.VULTR_REGISTRY_PASSWORD }}
 
       - name: Get version tag
         id: get-tag

@@ -7,6 +7,10 @@ on:
   pull_request:
   workflow_dispatch:
 
+# Its token reads, whatever the organisation's default: a pull request's code runs here
+permissions:
+  contents: read
+
 # A newer push to the pull request replaces the run in progress
 concurrency:
   group: test-${{ github.event.pull_request.number || github.ref }}
