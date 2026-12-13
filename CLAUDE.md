@@ -392,6 +392,8 @@ nothing that's the team's own.
   bio and links (`updateProfile`) and their picture (`imageUpload`, `setPersonAvatar`, `removePersonAvatar`), through
   `Profiles.editable` (staff anyone's). Their name and email stay the team's. On their page, This is your profile, Edit
   profile (`ProfileEdit.vue`) and the picture's Upload and Remove (`PictureEdit.vue`).
+- A member who isn't staff starts at most 20 picture uploads an hour (`metaos.images.member-uploads-per-hour`, counted in
+  `image_uploads`, so across pods); staff any number.
 - `MembersTest` has the rules over MCP and GraphQL; development and previews have `member` / `member`.
 
 ### Organisations
@@ -831,7 +833,9 @@ are kept as `ImageSource.UPLOAD`, by their file's name.
 - Uploads: `imageUpload` (GraphQL) and `start_image_upload` (MCP, with the `curl` commands that send it) give a signed
   URL in the private bucket (`uploads/<id>`, PNG, JPEG, WebP or GIF up to 50 MB), where the browser or the agent sends
   the file itself; then `setEpisodeImage`, `setPersonAvatar` or `setOrganisationLogo` (and the MCP tools' `from: UPLOAD`
-  with `upload`) publish it, an episode's refused at another size, and the upload goes either way. GraphQL's
+  with `upload`) publish it, an episode's refused at another size, and the upload goes either way. A file bigger than
+  the size its upload started with is refused there (`image_uploads`, V49), as the signed URL doesn't hold it to it, and
+  a member who isn't staff starts 20 an hour (Members). GraphQL's
   `setEpisodeImage` replaces a picture the episode has only with `replace`; MCP's always does. `artworkUpload`, the
   episode's page's before (OG-70), is deprecated. An episode's uploaded picture (an upload or `data`) is saved in the
   episode's first Dropbox folder too, unless the same content (Dropbox's content hash) is right in it or in a folder

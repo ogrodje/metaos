@@ -2,8 +2,10 @@ package si.ogrodje.metaos
 
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.ObjectProvider
+import org.springframework.beans.factory.annotation.Value
 import org.springframework.data.repository.findByIdOrNull
 import org.springframework.graphql.data.method.annotation.Argument
+import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.graphql.data.method.annotation.MutationMapping
 import org.springframework.security.access.prepost.PreAuthorize
 import org.springframework.stereotype.Component
@@ -55,6 +57,8 @@ class ImageUploads(
     private val organisations: Organisations,
     private val dropboxFolders: EpisodeDropboxFoldersRepository,
     private val dropbox: ObjectProvider<Dropbox>,
+    private val jdbc: JdbcTemplate,
+    @Value("\${metaos.images.member-uploads-per-hour:20}") private val memberUploadsPerHour: Int,
     transactionManager: PlatformTransactionManager,
 ) {
 
@@ -74,8 +78,34 @@ class ImageUploads(
         require(contentType in IMAGE_TYPES) { "A picture is PNG, JPEG, WebP or GIF: image/png, image/jpeg, image/webp or image/gif" }
         require(size in 1..MAX_IMAGE_BYTES) { "A picture is up to ${MAX_IMAGE_BYTES / 1024 / 1024} MB" }
         val id = UUID.randomUUID()
+        transaction.executeWithoutResult { started(id, size) }
         val upload = storage().uploadUrl(uploadPath(id), contentType, UPLOAD_FOR)
         return ImageUploadDto(id, upload.url.toString(), upload.headers.map { (name, value) -> HeaderDto(name, value) }, upload.expires.toString())
+    }
+
+    // Kept, so a member who isn't staff starts only so many an hour, whichever pod they ask (one at a time, by a lock on
+    // them), and so the file keeps to its size when it's set ([withinSize])
+    private fun started(id: UUID, size: Int) {
+        val user = currentJwt()?.subject
+        if (user != null && !teamView()) {
+            jdbc.queryForList("select pg_advisory_xact_lock(hashtext('image_uploads'), hashtext(?))", user)
+            val lately = jdbc.queryForObject(
+                "select count(*) from image_uploads where user_id = ? and created_at > now() - interval '1 hour'", Int::class.java, user,
+            ) ?: 0
+            require(lately < memberUploadsPerHour) {
+                "You've started $memberUploadsPerHour picture uploads in the last hour, as many as a member may; try again later"
+            }
+        }
+        jdbc.update("delete from image_uploads where created_at < now() - interval '2 days'")
+        jdbc.update("insert into image_uploads (id, user_id, size) values (?, ?, ?)", id, user, size)
+    }
+
+    // The signed URL doesn't hold an upload to the size it started with, so a bigger one is refused here (and goes, as a
+    // refused one does); one started before they were kept, only by MAX_IMAGE_BYTES, in Images
+    private fun withinSize(from: PictureFrom.Upload) {
+        val declared = jdbc.queryForList("select size from image_uploads where id = ?", Long::class.java, from.id).singleOrNull() ?: return
+        val size = storage().file(from.path)?.size ?: return
+        require(size <= declared) { "${PictureFrom.fileName(from.name)} is bigger than its upload said ($size bytes, not $declared); upload it again" }
     }
 
     /** A place for one of the episode's pictures, PNG or JPEG, as [upload] is: what artworkUpload was, before uploads were for any picture */
@@ -148,6 +178,7 @@ class ImageUploads(
 
     // An upload goes once it's published, or refused
     private fun <T> uploaded(from: PictureFrom, set: () -> T): T = try {
+        if (from is PictureFrom.Upload) withinSize(from)
         set()
     } finally {
         if (from is PictureFrom.Upload) {
