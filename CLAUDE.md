@@ -4,6 +4,9 @@ MetaOS is a autonomous, agentic framework for managing and operating media organ
 
 MetaOS was designed for scaling, optimising and helping grow the [Ogrodje] organisation.
 
+For live event corrections and importer changes, follow [the event workflow](scrapers/AGENTS.md).
+Verify live fixes first, update Linear and request independent verification for importer changes.
+
 ## Development && Infrastructure notes
 
 - This project uses Nix and devenv for dependency isolation and reproducability.
