@@ -15,6 +15,8 @@ export interface PageMeta {
   description?: string | null
   image?: Image | null
   structured?: Record<string, unknown> | null
+  // How X and others show the picture, large where it's wide enough (a square logo isn't); large when it has one by default
+  card?: 'summary' | 'summary_large_image'
 }
 
 // How long a description may be: about what search results show of it
@@ -74,7 +76,7 @@ export function usePageMeta(meta: () => PageMeta) {
     ogImage: () => preview()?.url,
     ogImageWidth: () => preview()?.width,
     ogImageHeight: () => preview()?.height,
-    twitterCard: () => (meta().image ? 'summary_large_image' : 'summary'),
+    twitterCard: () => meta().card ?? (meta().image ? 'summary_large_image' : 'summary'),
   })
   useHead({
     link: () => {

@@ -338,7 +338,9 @@ yarn test       # the tests in src/**/__tests__, with vitest (also ./gradlew feT
   paragraphs as written (`paragraphs`). Under where it's announced, Add to calendar adds it alone, unless it's over or
   hidden (`CalendarMenu.vue` with `eventLinks`): Google Calendar's, Outlook on the web's two and Yahoo's own pages that
   make an event of what their address says (`googleEventUrl`, `outlookEventUrl`, `yahooEventUrl`: when it is as the
-  calendar has it, `eventSpan`, and the start of its description), or its file (`/dogodki.ics?event=<ID>`). The sitemap has the upcoming ones'. The Events page itself stays the upcoming
+  calendar has it, `eventSpan`, and the start of its description), or its file (`/dogodki.ics?event=<ID>`). The sitemap has the upcoming ones'. For link previews (OG-128) it has its title, a description (when, who by, where, then its
+  own), its organisation's logo as `og:image` (the X card is large only for a wide one, `PageMeta.card`) and schema.org's
+  `Event` (`eventData`). The Events page itself stays the upcoming
   ones.
 - The People page, `/people`, lists everyone by name (Slovenian order, past a "dr."), from the `people` query: who they
   are, and links to their website and social profiles (`PersonCard.vue`). The team first, under rules as the rest, with

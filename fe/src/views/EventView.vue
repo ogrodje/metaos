@@ -16,10 +16,10 @@ import MeetupBadge from '@/components/MeetupBadge.vue'
 import NotFound from '@/components/NotFound.vue'
 import OrganisationLogo from '@/components/OrganisationLogo.vue'
 import SocialLinks from '@/components/SocialLinks.vue'
-import { EVENT_PAGE, type EventDetails, eventPath, eventSchedule, eventTime, isPast, mapUrl, paragraphs, placeLine } from '@/events'
+import { EVENT_PAGE, type EventDetails, eventData, eventPath, eventSchedule, eventTime, isPast, mapUrl, paragraphs, placeLine } from '@/events'
 import { errorMessage, graphql } from '@/graphql'
 import { organisationPath } from '@/organisations'
-import { shorten, usePageMeta } from '@/seo'
+import { shorten, usePageMeta, useSiteUrl } from '@/seo'
 import { useFirstLoad } from '@/ssr'
 import { useAuthStore } from '@/stores/auth'
 import { usePageTitle } from '@/title'
@@ -80,11 +80,19 @@ watch(() => auth.team, () => {
 useLiveRefresh(() => loadEvent(true))
 
 usePageTitle(() => event.value?.title)
+const publicUrl = useSiteUrl()
 usePageMeta(() => {
   const shown = event.value
   if (!shown) return {}
   const about = [eventTime(shown, dateLocale.value), shown.meetup?.name, placeLine(shown.place)].filter(Boolean).join(' · ')
-  return { description: shorten(shown.description ? `${about}. ${shown.description.replace(/\s+/g, ' ')}` : about) }
+  // Its organiser's logo is its picture, as it has none of its own; most are squarish, which X shows small
+  const image = shown.organisation.logo
+  return {
+    description: shorten(shown.description ? `${about}. ${shown.description.replace(/\s+/g, ' ')}` : about),
+    image,
+    card: image && image.width / image.height >= 1.5 ? 'summary_large_image' : 'summary',
+    structured: eventData(shown, publicUrl),
+  }
 })
 
 const schedule = computed(() => (event.value ? eventSchedule(event.value, dateLocale.value) : null))
