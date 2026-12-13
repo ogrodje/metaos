@@ -1,6 +1,6 @@
 import type { DateLocale, Translate } from '@/i18n'
 import { TIME_ZONE } from '@/i18n'
-import { type Image, IMAGE_FIELDS } from '@/images'
+import { type Image, IMAGE_FIELDS, src } from '@/images'
 
 // Slovenia's tech, developer and startup events, as MetaOS's scrapers gather them from organisations' links, and the
 // team adds them (Events.kt), as ogrodje.si's Dogodki page listed them when Goo gathered them: by week, Monday to Sunday,
@@ -441,6 +441,46 @@ export interface EventDetails extends ListedEvent {
 export const EVENT_PAGE = `query ($id: ID!) { event(id: $id) { ${EVENT_FIELDS} description hidden
   organisation { id name description logo { ${IMAGE_FIELDS} } websiteUrl linkedinUrl twitterUrl instagramUrl facebookUrl }
   moreFromOrganiser { ${EVENT_FIELDS} } } }`
+
+/**
+ * An event as schema.org's Event, for search engines and link previews: when and where it is, who it's by, with its
+ * organiser's logo as its picture. [url] gives a path's public address.
+ */
+export function eventData(event: EventDetails, url: (path: string) => string) {
+  const when = (at: string, hasTime: boolean) => (hasTime ? at : dayOf(at))
+  const place = event.place ?? { name: event.locationName, address: event.locationAddress }
+  const online = isOnline(place)
+  const where = placeLine(place)
+  const logo = event.organisation.logo ? src(event.organisation.logo, 640) : null
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'Event',
+    name: event.title,
+    url: url(eventPath(event)),
+    startDate: when(event.start, event.hasStartTime),
+    ...(event.end && event.end !== event.start ? { endDate: when(event.end, event.hasEndTime) } : {}),
+    ...(event.description ? { description: event.description.replace(/\s+/g, ' ').trim() } : {}),
+    ...(logo ? { image: logo } : {}),
+    ...(online
+      ? { eventAttendanceMode: 'https://schema.org/OnlineEventAttendanceMode', location: { '@type': 'VirtualLocation', url: event.url ?? url(eventPath(event)) } }
+      : where
+        ? {
+            eventAttendanceMode: 'https://schema.org/OfflineEventAttendanceMode',
+            location: {
+              '@type': 'Place',
+              name: place.name ?? where,
+              ...(place.address ? { address: place.address } : {}),
+            },
+          }
+        : {}),
+    organizer: {
+      '@type': 'Organization',
+      name: event.organisation.name,
+      ...(event.organisation.websiteUrl ? { url: event.organisation.websiteUrl } : {}),
+      ...(logo ? { logo } : {}),
+    },
+  }
+}
 
 /** Whether [event] is over at [now]: it ended, or started when it has no end, as Events.kt's upcoming */
 export function isPast(event: Pick<ListedEvent, 'start' | 'end'>, now: number) {

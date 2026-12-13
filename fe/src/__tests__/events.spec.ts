@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ALL_REGIONS, eventText, inRegion, regionName, regionOptions, regionSlug, shownOptions, bucketTitle, byBucket, firstEvents, nextDay, pickWhen, rowWhen } from '@/events'
-import { badgeColors, byWeek, colorOf, dayOf, eventPath, eventSchedule, eventTime, isPast, paragraphs, formTime, inputTime, isManual, isOnline, mapUrl, placeLine, shortDay, sourceName, weekdayName, weekOf, weekRange } from '@/events'
+import { type EventDetails, eventData, badgeColors, byWeek, colorOf, dayOf, eventPath, eventSchedule, eventTime, isPast, paragraphs, formTime, inputTime, isManual, isOnline, mapUrl, placeLine, shortDay, sourceName, weekdayName, weekOf, weekRange } from '@/events'
 import { t, tSl } from './i18n'
 
 const at = (start: string, end: string | null, hasStartTime = true, hasEndTime = true) => ({ start, end, hasStartTime, hasEndTime })
@@ -272,5 +272,47 @@ describe('when an event is, on its row and on a pick\'s card', () => {
     expect(pickWhen(talk, '2026-11-20', tSl, 'sl-SI')).toBe('Danes, 20. 11. · 18:00')
     expect(pickWhen(talk, '2026-11-19', tSl, 'sl-SI')).toBe('Jutri, 20. 11. · 18:00')
     expect(pickWhen({ ...talk, hasStartTime: false }, '2026-11-10', t, 'en-GB')).toBe('Friday, 20 Nov')
+  })
+})
+
+describe('an event as schema.org data', () => {
+  const logo = { name: 'logo.png', url: 'https://x/o.png', width: 800, height: 800, sizes: [{ width: 320, url: 'https://x/320.png' }, { width: 640, url: 'https://x/640.png' }], sha256: 'a' }
+  const event = {
+    id: 'abc', title: 'Meetup', description: 'Pridite\n\nna pico', url: 'https://meetup.com/e', start: '2026-11-10T17:00:00Z', end: '2026-11-10T19:30:00Z',
+    hasStartTime: true, hasEndTime: true, locationName: 'Kovačnica', locationAddress: 'Trubarjeva 5, Ljubljana', place: null,
+    organisation: { id: 'o', name: 'Goo', logo, websiteUrl: 'https://goo.si' },
+  } as unknown as EventDetails
+  const url = (path: string) => `https://metaos.ogrodje.si${path}`
+
+  it("has its times, place, organiser and its organiser's logo as its picture", () => {
+    expect(eventData(event, url)).toEqual({
+      '@context': 'https://schema.org',
+      '@type': 'Event',
+      name: 'Meetup',
+      url: 'https://metaos.ogrodje.si/dogodki/abc',
+      startDate: '2026-11-10T17:00:00Z',
+      endDate: '2026-11-10T19:30:00Z',
+      description: 'Pridite na pico',
+      image: 'https://x/640.png',
+      eventAttendanceMode: 'https://schema.org/OfflineEventAttendanceMode',
+      location: { '@type': 'Place', name: 'Kovačnica', address: 'Trubarjeva 5, Ljubljana' },
+      organizer: { '@type': 'Organization', name: 'Goo', url: 'https://goo.si', logo: 'https://x/640.png' },
+    })
+  })
+
+  it('has days where it has no times, a virtual location where it is online, and no picture without a logo', () => {
+    const online = eventData({
+      ...event, hasStartTime: false, hasEndTime: false, start: '2026-11-22T23:00:00Z', end: '2026-11-24T23:00:00Z',
+      locationName: 'Zoom', locationAddress: null, organisation: { ...event.organisation, logo: null, websiteUrl: null },
+    }, url)
+    expect(online).toMatchObject({
+      startDate: '2026-11-23',
+      endDate: '2026-11-25',
+      eventAttendanceMode: 'https://schema.org/OnlineEventAttendanceMode',
+      location: { '@type': 'VirtualLocation', url: 'https://meetup.com/e' },
+      organizer: { '@type': 'Organization', name: 'Goo' },
+    })
+    expect(online).not.toHaveProperty('image')
+    expect(online.organizer).not.toHaveProperty('logo')
   })
 })
