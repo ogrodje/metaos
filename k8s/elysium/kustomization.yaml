@@ -28,6 +28,10 @@ images:
   - name: registry.folk-decibel.ts.net/metaos/scrapers
     newName: ams.vultrcr.com/ogrodje/scrapers
     digest: sha256:a0f4e8ad26e74619df17ebf08426692c25f72d01b574990c6eb2741d8e0bab03
+  # Clipper came after, so it has no digest of that day: master's latest, which CI's deploy sets by digest as the others
+  - name: registry.folk-decibel.ts.net/metaos/clipper
+    newName: ams.vultrcr.com/ogrodje/clipper
+    newTag: latest
 
 patches:
   # Pod Security's restricted profile, as Elysium's other namespaces have it (pg, tunnel)

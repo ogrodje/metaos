@@ -18,6 +18,7 @@ Status (2026-10-19): everything is written and verified locally. Nothing is depl
 | Keycloak                    | `https://metaos-auth.ogrodje.si`              | Own instance, realm `metaos` baked into the image and imported on first start           |
 | Postgres                    | `main-cluster` in namespace `pg`              | Databases `metaos` and `metaos_keycloak`, each owned by a role of the same name         |
 | Images                      | `registry.folk-decibel.ts.net/metaos/...`     | `metaos`, `metaos-web`, `keycloak`, `patreon-gateway`; deployed by digest               |
+| Workers                     | `scrapers`, `clipper`, one pod each           | Temporal's workers on queues of their own, no Ingress; `clipper` ranked below the rest   |
 | Actuator and metrics        | Port 9090                                     | Never routed by the Ingress; Prometheus scrapes it through a ServiceMonitor             |
 | Probes                      | `/livez`, `/readyz` on port 8080              | Public through the Ingress, but they only answer UP or DOWN                             |
 
@@ -392,3 +393,41 @@ dev scope (`DISCORD_BOT_TOKEN`, and `METAOS_DISCORD_CLIENT_SECRET` from
 (`DISCORD_APPLICATION_ID`, `DISCORD_PUBLIC_KEY`, `DISCORD_GUILD_ID`, the channels). Its Gateway and feed work from a laptop; its commands need a public address for the
 Interactions Endpoint URL, e.g. a quick tunnel (`cloudflared tunnel --url http://localhost:8080`, then
 `https://<its name>.trycloudflare.com/discord/interactions`); not a preview, which is behind Cloudflare Access. Never production's token outside production: two MetaOSes on one bot would both answer.
+
+## Clipper
+
+Clipper's worker (CLAUDE.md, "Clipper") is `deployment-clipper.yaml`: one pod in `metaos-prod`, on the platform nodes,
+polling Temporal's queue `clipper`, image `clipper` (`docker/clipper.Dockerfile`), which CI tests, builds and rolls out
+with the rest (`deploy.yml`'s matrix; `test.yml` runs `./gradlew -p clipper test`).
+
+**Before its first deploy**, its PriorityClass: `just infra elysium/platform apply`
+(`infra/elysium/platform/priority.tf`, `metaos-background`). Kubernetes makes no pod that names a PriorityClass it
+hasn't got, so a deploy before it would wait out the rollout's five minutes on `clipper` and fail. It's cluster-wide, so Terraform's, applied by hand as the
+rest of `elysium/platform`; `metaos-deployer` couldn't make it, and doesn't need to. Then the flag `clipper` in Unleash,
+off in production until the team turns it on (the front-end's tab and pages wait for it).
+
+What it's given, and why:
+
+- **Ranked below everything else** (`metaos-background`, value −100, `preemptionPolicy: Never`): a pod without a
+  PriorityClass is at 0, so when a node needs room for MetaOS, Postgres or a rollout, the scheduler evicts the render,
+  and Temporal runs it again once there's room; Clipper never evicts anything itself.
+- **Small requests, firm limits**: 250m and 1 GiB reserved, so idle it takes little of the platform nodes (at 37% of
+  their CPU and 55% of their memory requested on 2026-12-04), and 2 CPUs and 3 GiB at most, which a render can't pass:
+  the one place in `k8s/base` with a CPU limit, as ffmpeg's encode would take every core it finds. Both until the
+  spike's numbers (a 60 s vertical final in about its own length on 2 CPUs).
+- **A render finishes across a deploy**: `terminationGracePeriodSeconds: 900`, with the worker's graceful shutdown
+  waiting for its activity; the new pod starts polling meanwhile (`maxSurge: 1`), so the deploy doesn't wait for it, and
+  MetaOS's slot `clipper` keeps a second render from starting. One cut off after that times out its heartbeat
+  (2 minutes) and runs again on the new pod.
+- **Scratch on an emptyDir** at `/scratch` (`CLIPPER_SCRATCH`), 20 GiB at most, gone with the pod; past it the pod is
+  evicted, and the render runs again.
+- **No secrets**: it reads the source and sends its renders through URLs MetaOS signs, so it holds no bucket key;
+  Sentry's DSN comes from `metaos-config`, as the scrapers'.
+- **Its NetworkPolicy**: out to DNS, Temporal's 7233 and 443 on public addresses (Cloud Storage, Sentry), as the
+  scrapers', IPv4 only; in, nothing but the kubelet's probes and, once Elysium has one, Prometheus on 8092.
+- **One pod, no autoscaling** for now. If one isn't enough: KEDA, which scales a Deployment by a Temporal queue's
+  backlog, from none while idle, at the cost of an operator to keep; or a node pool of its own, tainted as the
+  factory's is (about $48 a month a node, as Vultr's autoscaler can't start an empty pool).
+
+Checking it: `kubectl -n metaos-prod get pods -l app=clipper`, `just clipper-logs`, the `clipper` health check in
+MetaOS's (`metaos_clipper_connected`: a worker polls the queue), and its workflows in Temporal's UI.

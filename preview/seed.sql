@@ -299,4 +299,75 @@ INSERT INTO youtube_uploads (id, episode_id, media_id, media_name, title, status
    'S01E02 BONUS.mp4', 'Konsenz za vsakogar (bonus)', 'FAILED', NULL, 'YouTube turned it down as a duplicate of a video on the channel', NULL,
    'youtube-upload-7d000000-0000-4000-8000-000000000002', 'dev', now() - interval '5 days', now() - interval '5 days', now() - interval '5 days' + interval '3 minutes');
 
+-- Clips (V46): S01E02's full video, its transcript by Soniox (a minute of it), its cameras as the clipper would have
+-- found them, and two clips of it, a draft and one whose render failed; a preview has no clipper (nor Temporal), so
+-- nothing renders, and the video isn't in the bucket
+INSERT INTO episode_media (id, episode_id, kind, name, path, content_type, size, uploader_id, uploader, duration, bitrate,
+                           container, video_codec, width, height, frame_rate, audio_codec, sample_rate, channels,
+                           audio_tracks) VALUES
+  ('7d000000-0000-4000-8000-000000000003', 'e0000000-0000-4000-8000-000000000002', 'FULL_VIDEO', 'S01E02.mp4',
+   'episode-media/7d000000-0000-4000-8000-000000000003/S01E02.mp4', 'video/mp4', 4200000000, 'dev', 'dev', 5980.0, 5600000, 'MP4', 'h264',
+   1920, 1080, 25.0, 'aac', 48000, 2, 1);
+
+INSERT INTO transcripts (id, episode_id, media_id, media_name, language, spoken_language, provider, model, path, duration,
+                         segments, words, speakers, workflow_id, requester) VALUES
+  ('7e000000-0000-4000-8000-000000000001', 'e0000000-0000-4000-8000-000000000002', '7d000000-0000-4000-8000-000000000003', 'S01E02.mp4', 'sl-SI', 'sl-SI',
+   'soniox', 'stt-async-v5', 'transcripts/7d000000-0000-4000-8000-000000000003/preview/transcript.json', 5980.0, 5, 55,
+   '[{"label": "1", "name": "Maja Kovač", "personId": "9e000000-0000-4000-8000-000000000002"},
+     {"label": "2", "name": "dr. Ana Zupan", "personId": "9e000000-0000-4000-8000-000000000004"}]',
+   'transcribe-7d000000-0000-4000-8000-000000000003-soniox', 'dev');
+
+INSERT INTO transcript_contents (transcript_id, content) VALUES
+  ('7e000000-0000-4000-8000-000000000001', '{"provider":"soniox","model":"stt-async-v5","language":"sl-SI","segments":[
+   {"speaker":"1","start":750.0,"end":752.46,"text":"Ana, zakaj pravite, da so ure lažnive?","words":[{"start":750.0,"end":750.3,"text":"Ana,"},{"start":750.36,"end":750.66,"text":"zakaj"},{"start":750.72,"end":751.02,"text":"pravite,"},{"start":751.08,"end":751.38,"text":"da"},{"start":751.44,"end":751.74,"text":"so"},{"start":751.8,"end":752.1,"text":"ure"},{"start":752.16,"end":752.46,"text":"lažnive?"}]},
+   {"speaker":"2","start":753.5,"end":758.84,"text":"Ker vsak strežnik misli, da ve, koliko je ura, pa se med seboj ne strinjajo.","words":[{"start":753.5,"end":753.8,"text":"Ker"},{"start":753.86,"end":754.16,"text":"vsak"},{"start":754.22,"end":754.52,"text":"strežnik"},{"start":754.58,"end":754.88,"text":"misli,"},{"start":754.94,"end":755.24,"text":"da"},{"start":755.3,"end":755.6,"text":"ve,"},{"start":755.66,"end":755.96,"text":"koliko"},{"start":756.02,"end":756.32,"text":"je"},{"start":756.38,"end":756.68,"text":"ura,"},{"start":756.74,"end":757.04,"text":"pa"},{"start":757.1,"end":757.4,"text":"se"},{"start":757.46,"end":757.76,"text":"med"},{"start":757.82,"end":758.12,"text":"seboj"},{"start":758.18,"end":758.48,"text":"ne"},{"start":758.54,"end":758.84,"text":"strinjajo."}]},
+   {"speaker":"2","start":760.0,"end":765.34,"text":"Razlika je lahko nekaj milisekund, in to je dovolj, da se vrstni red dogodkov podre.","words":[{"start":760.0,"end":760.3,"text":"Razlika"},{"start":760.36,"end":760.66,"text":"je"},{"start":760.72,"end":761.02,"text":"lahko"},{"start":761.08,"end":761.38,"text":"nekaj"},{"start":761.44,"end":761.74,"text":"milisekund,"},{"start":761.8,"end":762.1,"text":"in"},{"start":762.16,"end":762.46,"text":"to"},{"start":762.52,"end":762.82,"text":"je"},{"start":762.88,"end":763.18,"text":"dovolj,"},{"start":763.24,"end":763.54,"text":"da"},{"start":763.6,"end":763.9,"text":"se"},{"start":763.96,"end":764.26,"text":"vrstni"},{"start":764.32,"end":764.62,"text":"red"},{"start":764.68,"end":764.98,"text":"dogodkov"},{"start":765.04,"end":765.34,"text":"podre."}]},
+   {"speaker":"1","start":767.0,"end":768.38,"text":"In tu pride raft?","words":[{"start":767.0,"end":767.3,"text":"In"},{"start":767.36,"end":767.66,"text":"tu"},{"start":767.72,"end":768.02,"text":"pride"},{"start":768.08,"end":768.38,"text":"raft?"}]},
+   {"speaker":"2","start":768.5,"end":773.48,"text":"Tako je. Raft se ne zanaša na ure, ampak na to, kdo je vodja.","words":[{"start":768.5,"end":768.8,"text":"Tako"},{"start":768.86,"end":769.16,"text":"je."},{"start":769.22,"end":769.52,"text":"Raft"},{"start":769.58,"end":769.88,"text":"se"},{"start":769.94,"end":770.24,"text":"ne"},{"start":770.3,"end":770.6,"text":"zanaša"},{"start":770.66,"end":770.96,"text":"na"},{"start":771.02,"end":771.32,"text":"ure,"},{"start":771.38,"end":771.68,"text":"ampak"},{"start":771.74,"end":772.04,"text":"na"},{"start":772.1,"end":772.4,"text":"to,"},{"start":772.46,"end":772.76,"text":"kdo"},{"start":772.82,"end":773.12,"text":"je"},{"start":773.18,"end":773.48,"text":"vodja."}]}
+  ]}');
+
+INSERT INTO clip_analyses (id, episode_id, media_id, media_name, transcript_id, status, width, height, angles,
+                           workflow_id, requester, started_at, ended_at) VALUES
+  ('7f000000-0000-4000-8000-000000000001', 'e0000000-0000-4000-8000-000000000002', '7d000000-0000-4000-8000-000000000003', 'S01E02.mp4',
+   '7e000000-0000-4000-8000-000000000001', 'DONE', 1920, 1080,
+   '[{"id": "A1", "share": 0.62, "signature": [0.31, 0.42, 0.18, 0.27], "seats": [
+       {"id": 1, "x": 0.18, "y": 0.22, "w": 0.12, "h": 0.24, "speaker": "1", "confidence": 0.91, "personId": null, "manual": false},
+       {"id": 2, "x": 0.66, "y": 0.2, "w": 0.12, "h": 0.25, "speaker": "2", "confidence": 0.87, "personId": null, "manual": false}]},
+     {"id": "A2", "share": 0.38, "signature": [0.52, 0.36, 0.22, 0.4], "seats": [
+       {"id": 1, "x": 0.4, "y": 0.18, "w": 0.2, "h": 0.36, "speaker": "2", "confidence": 0.93, "personId": null, "manual": false}]}]',
+   'clip-cameras-7d000000-0000-4000-8000-000000000003', 'dev', now() - interval '3 days', now() - interval '3 days' + interval '4 minutes');
+
+INSERT INTO clips (id, episode_id, media_id, media_name, transcript_id, title, spec, status, quality, formats, error,
+                   creator_id, creator, requester_id, requester, created_at, queued_at, rendered_at) VALUES
+  ('7a000000-0000-4000-8000-000000000001', 'e0000000-0000-4000-8000-000000000002', '7d000000-0000-4000-8000-000000000003', 'S01E02.mp4',
+   '7e000000-0000-4000-8000-000000000001', 'S01E02: Zakaj so ure lažnive',
+   '{"pieces": [{"start": 750.0, "end": 773.6}], "tight": 0.45, "style": "BOLD", "formats": ["VERTICAL", "SQUARE"],
+     "headline": "Zakaj so ure lažnive", "sticker": {"text": "Raft!", "word": "raft"}, "focus": null, "who": [],
+     "fixes": [{"word": "raft", "replacement": "Raft"}], "endCard": true}',
+   'DRAFT', NULL, '{}', NULL, 'dev', 'dev', NULL, NULL, now() - interval '2 days', NULL, NULL),
+  ('7a000000-0000-4000-8000-000000000002', 'e0000000-0000-4000-8000-000000000002', '7d000000-0000-4000-8000-000000000003', 'S01E02.mp4',
+   '7e000000-0000-4000-8000-000000000001', 'S01E02: Raft in vodja',
+   '{"pieces": [{"start": 767.0, "end": 773.6}], "tight": 0.45, "style": "CHILL", "formats": ["VERTICAL"],
+     "headline": "Raft in vodja", "sticker": null, "focus": "2", "who": [], "fixes": [], "endCard": true}',
+   'FAILED', 'PREVIEW', '{VERTICAL}', 'The clipper couldn''t read S01E02.mp4: 403 Forbidden', 'dev', 'dev', 'dev', 'dev',
+   now() - interval '1 day', now() - interval '1 day', now() - interval '1 day' + interval '2 minutes');
+
+-- Finding moments (V47): a run an agent finished, and the moment it suggested, which nobody has accepted or dismissed;
+-- a preview has no agents, so Find moments says they're off there
+INSERT INTO clip_suggestion_runs (id, episode_id, media_id, media_name, transcript_id, status, count, notes, model, found,
+                                  workflow_id, requester_id, requester, created_at, started_at, finished_at) VALUES
+  ('6f000000-0000-4000-8000-000000000001', 'e0000000-0000-4000-8000-000000000002', '7d000000-0000-4000-8000-000000000003', 'S01E02.mp4',
+   '7e000000-0000-4000-8000-000000000001', 'DONE', 5, 'Kratki, za Shorts', 'anthropic/claude-sonnet-5.5', 1,
+   'clip-suggest-7d000000-0000-4000-8000-000000000003', 'dev', 'dev', now() - interval '6 hours',
+   now() - interval '6 hours' + interval '1 minute', now() - interval '6 hours' + interval '3 minutes');
+
+INSERT INTO clips (id, episode_id, media_id, media_name, transcript_id, title, spec, status, quality, formats, error,
+                   creator_id, creator, requester_id, requester, created_at, queued_at, rendered_at, suggestion) VALUES
+  ('7a000000-0000-4000-8000-000000000003', 'e0000000-0000-4000-8000-000000000002', '7d000000-0000-4000-8000-000000000003', 'S01E02.mp4',
+   '7e000000-0000-4000-8000-000000000001', 'S01E02: Ure se ne strinjajo',
+   '{"pieces": [{"start": 753.5, "end": 765.34}], "tight": 0.45, "style": "CHILL", "formats": ["VERTICAL", "SQUARE"],
+     "headline": "Ure se ne strinjajo", "sticker": null, "focus": "2", "who": [], "fixes": [], "endCard": true}',
+   'SUGGESTED', NULL, '{}', NULL, 'dev', 'dev', NULL, NULL, now() - interval '6 hours' + interval '3 minutes', NULL, NULL,
+   '{"runId": "6f000000-0000-4000-8000-000000000001", "rank": 1, "reason": "Preprosta razlaga, zakaj se strežniki ne strinjajo o času, s poanto na koncu.", "score": 84}');
+
 COMMIT;

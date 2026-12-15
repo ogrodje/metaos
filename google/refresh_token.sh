@@ -4,6 +4,7 @@
 #   google/refresh_token.sh [drive]  Drive, where the bot has edit access to the "Ogrodje" folder
 #   google/refresh_token.sh gmail    the bot's Gmail
 #   google/refresh_token.sh youtube  Ogrodje's YouTube channel, which the bot is an owner or manager of
+#   google/refresh_token.sh portability  Google's export of the channel's public and unlisted uploads, their files
 #
 # A token each, because Google revokes tokens with Gmail access when the account's password changes, and that shouldn't
 # take the others down too; and because YouTube's is for a channel: Google asks which one as the bot signs in ("Choose
@@ -14,6 +15,11 @@
 # revokes a token (access removed at https://myaccount.google.com/connections; MetaOS uses both hourly, so they don't go
 # unused for the six months after which Google drops them). Each run gets a new token and leaves the older ones working,
 # but Google keeps only 100 per account and client and then drops the oldest.
+#
+# portability is the Data Portability API's (infra/gcp turns it on), which exports the original files of the channel's
+# uploads, as the YouTube Data API never hands them out. Its consent is for a time: pick 180 days, as a one-time access
+# exports once only. Pick Ogrodje's channel as you sign in, as for youtube. Its token stops working when that time is
+# up, so it's re-run then; and the token says nothing of the channel, so only an export shows whose videos it has.
 #
 # Sign in as the bot, not as yourself. Google then redirects to a port nothing listens on, so the browser shows an
 # error page: copy the URL from its address bar back into the terminal.
@@ -32,7 +38,11 @@ case ${1:-drive} in
   gmail) SCOPE=https://www.googleapis.com/auth/gmail.modify VARIABLE=GOOGLE_GMAIL_REFRESH_TOKEN ;;
   # The channel's videos: listing them, private ones too, uploading, and changing their details and thumbnails
   youtube) SCOPE=https://www.googleapis.com/auth/youtube VARIABLE=GOOGLE_YOUTUBE_REFRESH_TOKEN ;;
-  *) echo "Usage: $0 [drive|gmail|youtube]" >&2; exit 2 ;;
+  # Public and unlisted: episodes are, and their early access may be; private ones are a restricted scope
+  portability)
+    SCOPE="https://www.googleapis.com/auth/dataportability.youtube.public_videos https://www.googleapis.com/auth/dataportability.youtube.unlisted_videos"
+    VARIABLE=GOOGLE_PORTABILITY_REFRESH_TOKEN ;;
+  *) echo "Usage: $0 [drive|gmail|youtube|portability]" >&2; exit 2 ;;
 esac
 REDIRECT=http://127.0.0.1:8765
 
@@ -64,8 +74,9 @@ TOKENS=$(curl -sS https://oauth2.googleapis.com/token \
   --data-urlencode "client_id=$GOOGLE_CLIENT_ID" --data-urlencode "client_secret=$GOOGLE_CLIENT_SECRET" \
   --data-urlencode "redirect_uri=$REDIRECT" --data-urlencode "code_verifier=$VERIFIER")
 REFRESH_TOKEN=$(jq -er .refresh_token <<<"$TOKENS") || { echo "$TOKENS" >&2; exit 1; }
-# Set only when the consent screen was given a time limit, after which the token stops working
-if EXPIRES_IN=$(jq -er .refresh_token_expires_in <<<"$TOKENS"); then
+# Set only when the consent screen was given a time limit, after which the token stops working; the Data Portability
+# API's always is
+if [[ $VARIABLE != GOOGLE_PORTABILITY_REFRESH_TOKEN ]] && EXPIRES_IN=$(jq -er .refresh_token_expires_in <<<"$TOKENS"); then
   echo "This token stops working in $((EXPIRES_IN / 86400)) days - re-run and grant access without a time limit" >&2
   exit 1
 fi
@@ -73,12 +84,24 @@ ACCESS_TOKEN=$(jq -r .access_token <<<"$TOKENS")
 
 # Only what was asked for, so a Drive token doesn't get Gmail access, or the other way round
 GRANTED=$(jq -r .scope <<<"$TOKENS")
-[[ $GRANTED == "$SCOPE" ]] || { echo "Google granted \"$GRANTED\" instead of $SCOPE" >&2; exit 1; }
+sorted() { tr ' ' '\n' <<<"$1" | sort | tr '\n' ' '; }
+[[ $(sorted "$GRANTED") == "$(sorted "$SCOPE")" ]] || { echo "Google granted \"$GRANTED\" instead of $SCOPE" >&2; exit 1; }
+
+# The Data Portability API's scopes reach nothing else to check the account or channel by
+if [[ $VARIABLE == GOOGLE_PORTABILITY_REFRESH_TOKEN ]]; then
+  echo
+  if EXPIRES_IN=$(jq -er .refresh_token_expires_in <<<"$TOKENS"); then
+    echo "This token stops working in $((EXPIRES_IN / 86400)) days; re-run it then."
+  fi
+  echo "In secretspec.toml's secrets (secretspec set $VARIABLE; then k8s/set_secrets.sh), or in .envrc to try it locally:"
+  echo "  export $VARIABLE='$REFRESH_TOKEN'"
+  exit 0
+fi
 
 api() { curl -sS --fail-with-body -G -H "Authorization: Bearer $ACCESS_TOKEN" "$@"; }
 
 # A YouTube token is for a channel, and says nothing of the account: the channel is what to check
-if [[ $SCOPE == *youtube* ]]; then
+if [[ $VARIABLE == GOOGLE_YOUTUBE_REFRESH_TOKEN ]]; then
   CHANNELS=$(api https://www.googleapis.com/youtube/v3/channels --data-urlencode part=snippet,statistics --data-urlencode mine=true)
   echo
   if [[ $(jq '.items | length' <<<"$CHANNELS") == 0 ]]; then

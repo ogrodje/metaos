@@ -11,7 +11,7 @@ inputs:
     description: Node 26 and Yarn 4, as the front-end's image, with fe/'s packages installed
     default: "false"
   ffmpeg:
-    description: ffmpeg and ffprobe, for MediaProbeTest
+    description: ffmpeg and ffprobe, for MediaProbeTest and clipper's tests
     default: "false"
   testcontainers:
     description: The app's tests' Postgres, pulled while Gradle starts and compiles
@@ -70,7 +70,7 @@ runs:
       run: yarn install --immutable
 
     # Production's own: the static build MetaOS's image copies ffprobe from (docker/Dockerfile), with its ffmpeg, with
-    # which the test makes the files it reads
+    # which the test makes the files it reads, and which clipper renders with (docker/clipper.Dockerfile)
     - if: inputs.ffmpeg == 'true'
       shell: bash
       run: |

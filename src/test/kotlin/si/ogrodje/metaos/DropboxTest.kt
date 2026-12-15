@@ -53,6 +53,15 @@ class FakeDropbox : Dropbox {
     override fun read(place: String, path: String, maxBytes: Int) =
         files.getValue(place to path).second!!.let { it.copyOf(minOf(it.size, maxBytes)) }
 
+    /** Where each download started: its path and from which byte */
+    val downloads = mutableListOf<Pair<String, Long>>()
+
+    override fun download(place: String, path: String, from: Long): java.io.InputStream {
+        val content = requireNotNull(files[place to path]?.second) { "$path: path not found" }
+        downloads += path to from
+        return content.inputStream(from.toInt(), content.size - from.toInt())
+    }
+
     override fun temporaryLink(place: String, path: String): String {
         requireNotNull(files[place to path]) { "$path: path not found" }
         return "https://dl.dropboxusercontent.com/fake/$place${path}"

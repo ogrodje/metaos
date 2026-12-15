@@ -155,7 +155,7 @@
     "about": "Videi na Ogrodjevem kanalu na YouTubu, kot jih pozna MetaOS, ki kanal pogleda vsako uro.",
     "aboutChannel": "Videi na kanalu {channel}, kot jih pozna MetaOS, ki kanal pogleda vsako uro. Objavljajo se v YouTube Studiu.",
     "edit": {
-      "brackets": "Naslov in opis ne smeta vsebovati znakov < in >",
+      "brackets": "Naslov in opis ne smeta vsebovati znakov {'<'} in {'>'}",
       "descriptionHint": "Golo besedilo, do 5.000 bajtov. Poglavja so vrstice oblike 0:00 Naslov.",
       "form": "Uredi video {title}",
       "longDescription": "Opis ima lahko največ {max} bajtov",
@@ -220,6 +220,175 @@
     "uploads": "Sinhronizacija",
     "uploadsNote": "Videi se pošiljajo s strani epizode, vedno kot zasebni.",
     "what": "Kanal na YouTubu"
+  },
+  "clips": {
+    "about": "Kratki pokončni in kvadratni videi epizod, s podnapisi in naslovnim napisom, za družbena omrežja: najprej predogled vsake oblike, nato končne različice, ki postanejo video datoteke epizode.",
+    "checks": {
+      "clean": "Brez težav",
+      "issues": "{n} težava | {n} težavi | {n} težave | {n} težav",
+      "noIssues": "Brez težav",
+      "notes": "{n} opomba | {n} opombi | {n} opombe | {n} opomb"
+    },
+    "count": "{n} klip | {n} klipa | {n} klipi | {n} klipov",
+    "earlier": "Prej",
+    "edit": {
+      "fixes": "Črkovanje",
+      "fixesHint": "Eno na vrstico, kot se sliši = kot se piše, npr. gams = GaMS.",
+      "focus": "V kadru",
+      "focusAsSet": "Kot je bilo nastavljeno",
+      "focusHint": "Kdor govori ali ves čas eden od govorcev.",
+      "form": "Uredi: {title}",
+      "save": "Shrani in izdelaj predogled",
+      "saving": "Shranjujemo …",
+      "title": "Naslov",
+      "whoeverSpeaks": "Kdor govori"
+    },
+    "episode": {
+      "make": "Naredi klip te epizode",
+      "none": "Še nobenega",
+      "noneNote": "Ta epizoda še nima klipov.",
+      "onYouTube": "{n} na YouTubu",
+      "rendering": "{n} v izdelavi",
+      "title": "Klipi"
+    },
+    "filter": {
+      "all": "Vsi",
+      "anyStyle": "Vsi",
+      "cancelled": "Preklicani",
+      "draft": "Osnutki",
+      "failed": "Neuspeli",
+      "find": "Iščite po epizodi, naslovu ali napisu",
+      "on": "V izdelavi",
+      "ready": "Pripravljeni",
+      "status": "Stanje",
+      "style": "Slog",
+      "suggested": "Predlogi"
+    },
+    "final": {
+      "titleHint": "Za začetek naslov klipa. Do 100 znakov."
+    },
+    "fixes": {
+      "invalid": "»{line}« ni popravek črkovanja: zapišite ga kot slišano = zapisano"
+    },
+    "format": {
+      "SQUARE": "Kvadratna 1:1",
+      "VERTICAL": "Pokončna 9:16"
+    },
+    "form": {
+      "episode": "Epizoda",
+      "find": "Poišči videe",
+      "formats": "Oblike",
+      "headline": "Naslovni napis",
+      "headlinePlaceholder": "O čem govori, na vrhu klipa",
+      "hint": "Izdelovalec klipov v nekaj minutah izdela predogled vsake oblike; končne različice, ko si predoglede ogledate.",
+      "length": "Skupaj {length}, preden se izrežejo premori",
+      "make": "Naredi klip",
+      "making": "Izdelujemo …",
+      "noEpisode": "Epizode {code} ni",
+      "noFormat": "Izberite obliko",
+      "noTranscript": "{episode} še nima prepisa: prepišite njen video tukaj ali na strani Prepisi",
+      "noVideo": "{episode} še nima videa: pridobite ga iz njenih map ali s Patreona in ga prepišite tukaj ali pa ga naložite na strani epizode",
+      "range": "Odsek",
+      "rangeHint": "Od–do v videu, npr. 12:30-13:05, ali več odsekov, ločenih z vejico; skupaj največ 3 minute.",
+      "rangePlaceholder": "npr. 12:30-13:05",
+      "sticker": "Nalepka",
+      "stickerPlaceholder": "npr. Vroča tema",
+      "stickerWord": "Pokaže se ob besedi",
+      "stickerWordPlaceholder": "Sicer od začetka",
+      "style": "Slog",
+      "video": "Video"
+    },
+    "loading": "Nalagamo klipe",
+    "make": "Naredi klip",
+    "noMatch": "Noben klip ne ustreza iskanju",
+    "none": "Klipov še ni.",
+    "notOn": "Klipi še niso vklopljeni: preizkušamo jih.",
+    "onNow": "V izdelavi",
+    "range": {
+      "backwards": "»{piece}« se konča, preden se začne",
+      "beyond": "»{piece}« sega čez konec videa, {length}",
+      "empty": "Vpišite odsek, npr. 12:30-13:05",
+      "invalid": "»{piece}« ni odsek: zapišite ga kot 12:30-13:05",
+      "order": "Odseki si sledijo po vrsti in se ne prekrivajo",
+      "tooLong": "Skupaj je to {length}; klip je dolg največ {max}"
+    },
+    "row": {
+      "accept": "Sprejmi",
+      "accepting": "Sprejemamo …",
+      "allIssues": "Vse težave ({n})",
+      "cancelling": "Preklicujemo …",
+      "checks": "Kaj so našla preverjanja",
+      "dismiss": "Zavrzi",
+      "dismissing": "Zavračamo …",
+      "finals": "Končne različice",
+      "frames": "Sličice",
+      "hide": "Skrij",
+      "keep": "Obdrži",
+      "play": "Predvajaj",
+      "previewNote": "Predogledi so pol manjši, s 15 sličicami na sekundo; končne različice so v polni velikosti, s 30.",
+      "previewOf": "Predogled, {format}",
+      "removeAsk": "Želite odstraniti klip? Končne različice ostanejo epizodi.",
+      "removing": "Odstranjujemo …",
+      "renderFinal": "Izdelaj končno",
+      "renderFinalAgain": "Znova izdelaj končno",
+      "renderPreview": "Izdelaj predogled",
+      "starting": "Začenjamo …"
+    },
+    "runs": {
+      "cancelled": "Preklicano",
+      "failed": "Iskanje trenutkov ni uspelo",
+      "found": "{n} najden trenutek | {n} najdena trenutka | {n} najdeni trenutki | {n} najdenih trenutkov",
+      "foundNone": "Ni trenutkov, ki bi zdržali",
+      "heading": "Iskanje trenutkov",
+      "inLine": "{place} v vrsti",
+      "next": "Naslednji na vrsti",
+      "notes": "Želja: {notes}",
+      "preparing": "Najprej pridobivam video in ga prepisujem",
+      "running": "Iščem trenutke …",
+      "waiting": "Čaka na agenta"
+    },
+    "signIn": {
+      "text": "Klipi so za ekipo Ogrodja. Prijavite se z Discordom ali Googlom ali pa MetaOS uporabljajte prek MCP v svojem asistentu AI: kako ga povežete, pove stran {usage}.",
+      "title": "Prijavite se in poglejte klipe"
+    },
+    "status": {
+      "cancelled": "Preklicano",
+      "draft": "Osnutek",
+      "failed": "Predogled ni uspel",
+      "finalFailed": "Končna različica ni uspela",
+      "finalReady": "Končna različica je pripravljena",
+      "inLine": "{place} v vrsti",
+      "next": "Naslednji na vrsti",
+      "ready": "Predogled je pripravljen",
+      "rendering": "Izdelava predogleda",
+      "renderingFinal": "Izdelava končne različice",
+      "renderingFinalPercent": "Izdelava končne različice · {percent} %",
+      "renderingPercent": "Izdelava predogleda · {percent} %",
+      "suggested": "Predlog",
+      "waiting": "Čaka na vrsto"
+    },
+    "style": {
+      "BOLD": "Drzen",
+      "CHILL": "Umirjen"
+    },
+    "suggest": {
+      "count": "Koliko",
+      "episodeFind": "Predlagaj klipe te epizode",
+      "find": "Predlagaj klipe",
+      "hint": "Agent prebere prepis in predlaga trenutke za klipe, s predogledi; vsakega sprejmete ali zavržete. Traja nekaj minut.",
+      "notes": "Kaj naj išče",
+      "notesPlaceholder": "Neobvezno, npr. zgodba o izpadu ali kratki klipi",
+      "prepares": "V MetaOS še nima videa s prepisom: MetaOS najprej pridobi video in ga prepiše, kar traja dlje.",
+      "starting": "Začenjamo …"
+    },
+    "suggested": {
+      "count": "{n} predlog | {n} predloga | {n} predlogi | {n} predlogov",
+      "heading": "Predlogi",
+      "note": "Predlogi agenta: sprejmite tiste, ki jih je vredno narediti, ostale zavrzite.",
+      "rank": "Izbira {rank}"
+    },
+    "teamOnly": "Klipi so za ekipo Ogrodja.",
+    "what": "Klipi"
   },
   "comments": {
     "commented": "napisano {date}",
@@ -706,12 +875,14 @@
     "kind": {
       "BONUS_AUDIO": "Bonus zvok",
       "BONUS_VIDEO": "Bonus video",
+      "CLIP": "Klip",
       "FULL_AUDIO": "Celoten zvok",
       "FULL_VIDEO": "Celoten video"
     },
     "kindName": {
       "BONUS_AUDIO": "bonus zvok",
       "BONUS_VIDEO": "bonus video",
+      "CLIP": "klip",
       "FULL_AUDIO": "celoten zvok",
       "FULL_VIDEO": "celoten video"
     },
@@ -842,6 +1013,7 @@
     "yourPage": "Vaša stran"
   },
   "nav": {
+    "clips": "Klipi",
     "episodes": "Epizode",
     "events": "Dogodki",
     "home": "Domov",
@@ -957,6 +1129,7 @@
     "what": "Organizacije"
   },
   "pages": {
+    "clips": "Klipi",
     "episode": "Epizoda",
     "episodes": "Epizode",
     "event": "Dogodek",
@@ -1301,15 +1474,21 @@
   },
   "tools": {
     "descriptions": {
+      "accept_clip": "Sprejme klip, ki ga je predlagal agent, da ga lahko spreminjate in izdelate kot vsakega drugega",
       "add_episode_distribution": "Zabeleži objavo, ki promovira epizodo, po njenem URL-ju, na primer na Discordu, LinkedInu ali Redditu; MetaOS pridobi njen predogled",
+      "analyse_cameras": "Analizira kote kamer v videu in kdo sedi kje, na željo tudi znova",
       "assign_person_to_episode": "Dodeli osebi vlogo na epizodi: voditelj, sovoditelj, gost, producent, svetovalec, oblikovalec ali kandidat za nekoga, ki bi lahko bil gost",
       "cancel_artwork_generation": "Ustavi pripravo osnutkov slik epizode; osnutki, ki jih je naredila, ostanejo",
+      "cancel_clip": "Ustavi izdelavo klipa",
+      "cancel_clip_suggestions": "Ustavi iskanje trenutkov za klipe",
+      "cancel_media_import": "Ustavi pridobivanje videa epizode; kar je bilo poslano, se izbriše",
       "cancel_session": "Prekliče snemanje, ki ga ne bo, in pove zakaj; ostane, označeno kot preklicano, z njim pa se prekličejo njegove epizode, ki še niso posnete",
       "cancel_transcription": "Ustavi prepisovanje, ki teče, in z njim tudi ponudnikovo",
       "cancel_youtube_upload": "Ustavi nalaganje na YouTube, ki še teče; video, ki je takrat že na YouTubu, tam ostane, zaseben",
       "comment_on_episode": "Komentira epizodo ali idejo v vašem imenu, v Markdownu",
       "comment_on_session": "Komentira snemanje v vašem imenu, v Markdownu",
       "confirm_guest": "Kandidata naredi za gosta epizode, ko privoli",
+      "create_clip": "Naredi klip odseka videa epizode, v slogu in oblikah, ter izdela njegove predoglede",
       "create_dropbox_folder": "Ustvari mapo",
       "create_episode": "Doda epizodo; ta začne kot ideja, ki je lahko brez kode, predlagatelj pa ste vi, razen če navedete koga drugega",
       "create_event": "Ročno doda dogodek organizacije, po dnevu ali času v Ljubljani",
@@ -1328,11 +1507,18 @@
       "delete_show": "Izbriše oddajo; njene epizode ostanejo",
       "downvote_idea": "Glasuje proti ideji v vašem imenu in zamenja vaš glas za, če ste ga oddali",
       "edit_comment": "Spremeni besedilo enega od vaših komentarjev; prikazan je kot urejen",
+      "export_youtube_videos": "Zahteva Googlov izvoz javnih in nerazvrščenih videov kanala na YouTubu v izvirnih datotekah, iz katerega se nato pridobijo celotni videi epizod; enkrat na dan",
+      "fetch_episode_video": "Pridobi celoten video epizode v MetaOS iz njenega Dropboxa, Koofrja, Googlovega izvoza kanala na YouTubu ali s Patreona, najverjetnejšega, če ni rečeno, katerega; obstoječega zamenja le na željo",
+      "fetch_missing_episode_videos": "Pridobi manjkajoče celotne videe vseh objavljenih epizod iz Googlovega izvoza kanala, vsakega posebej; obstoječih ne zamenja",
       "generate_episode_artwork": "Z modelom za slike pripravi osnutke spletne slike, sličic in naslovnice epizode, iz avatarjev gostov, v slogu slik zadnjih epizod; po nekaj različic vsake, da ekipa izbere",
       "get_artwork_generation": "Ena priprava osnutkov, kakršna je zdaj: v vrsti, v pripravi, končana, neuspešna ali preklicana, z osnutki",
+      "get_clip": "En klip: njegove nastavitve, stanje, preverjanja, povezava do predogleda vsake oblike in končne različice",
+      "get_clip_suggestions": "Eno iskanje trenutkov za klipe: kako daleč je, koliko jih je našlo ali zakaj ni uspelo",
       "get_episode": "Epizoda po kodi ali ID-ju, s povzetki",
+      "get_episode_cameras": "Koti kamer v videu in sedeži v njih, kdo sedi na katerem, ter pregledna slika s sličicami",
       "get_episode_transcript": "Prepisi epizode, od vsakega ponudnika, s časovnimi oznakami in govorci, kjer jih loči, ter kako napredujejo njena prepisovanja v teku",
       "get_history": "Vsaka sprememba epizode, osebe, snemanja, oddaje ali organizacije, tudi njihove razprave, s tem, kdaj in kdo",
+      "get_media_import": "Kako napreduje pridobivanje videa epizode: mesto v vrsti, koliko ga je že, ali zakaj ni uspelo",
       "get_organisation": "Organizacija, s tem, kdo tam dela, in epizodami, ki jih je podprla",
       "get_organisation_logo": "Logotip organizacije z njegovimi naslovi URL",
       "get_patreon_job": "Kako napreduje sprememba v Patreonu, na primer nalaganje: končana, ni uspela in zakaj, ali čaka na vrsto ali na ponovni poskus",
@@ -1342,6 +1528,7 @@
       "get_show": "Oddaja po imenu",
       "get_transcription": "Eno prepisovanje po ID-ju, kakršno je zdaj, da ga spremljate do konca",
       "get_youtube_channel": "Kateri kanal na YouTubu ima MetaOS povezan in ali povezava deluje",
+      "get_youtube_export": "Googlov zadnji izvoz videov kanala: kako poteka, njegove video datoteke, kateri video in katera epizoda je vsaka, in kdaj je mogoč naslednji",
       "get_youtube_upload": "Eno nalaganje na YouTube, kakršno je zdaj: v čakalni vrsti, se nalaga, v obdelavi, končano, neuspelo ali preklicano",
       "get_youtube_video": "Eden od videov na kanalu, kot ga pozna MetaOS, z naslovom in stranjo v YouTube Studiu",
       "link_account": "Poveže račun z osebo, ki ji pripada, da so njegovi komentarji in spremembe pod njenim imenom, tudi pretekli; to sme le Oto",
@@ -1355,6 +1542,7 @@
       "link_session_koofr_folder": "Poveže mapo v Koofru s snemanjem",
       "list_accounts": "Računi, ki jih MetaOS pozna, in osebe, ki jim pripadajo, ali le tisti, ki niso povezani z nikomer",
       "list_artwork_generations": "Osnutki slik epizod, po pripravah, najnovejše najprej, vsaka s tem, kako daleč je, in osnutki, ki jih je naredila",
+      "list_clips": "Klipi, najnovejši najprej, po epizodi, stanju in slogu",
       "list_deleted": "Izbrisane epizode, ljudje, snemanja, oddaje in organizacije, s tem, kdaj in kdo, za obnovo",
       "list_distributions": "Kje so izšle vse epizode, najnovejše najprej, na primer ta teden ali na LinkedInu",
       "list_drive_folder": "Kaj je v mapi",
@@ -1370,11 +1558,13 @@
       "list_episode_media": "Video in zvočne datoteke epizode, s tem, kaj je v vsaki (dolžina, kodeki, ločljivost), in povezavo za prenos, ki velja eno uro",
       "list_episode_people": "Ljudje na epizodi in njihove vloge",
       "list_episode_supporters": "Organizacije, ki so podprle epizodo",
+      "list_episode_video_sources": "Od kod je mogoče pridobiti celoten video epizode: videi v mapah v Dropboxu in Koofrju, njenih in snemanja, njen video v Googlovem izvozu kanala na YouTubu ter na Patreonu, z ugibanjem, kateri je cela epizoda",
       "list_episodes": "Seznam epizod, najnovejše najprej, po želji le tistih z določenim stanjem",
       "list_events": "Prihajajoči dogodki, ene organizacije ali vseh, na željo tudi skriti, le ene regije ali le enega dne ali nekaj dni (from in to). Javni so brez prijave tudi kot koledar za naročnino (iCalendar) na /dogodki.ics, s parametri region (npr. gorenjska), show=promoted ali event=ID za en sam dogodek",
       "list_idea_votes": "Ocena ideje in vaš glas; ekipa vidi tudi, kdo glasuje zanjo in kdo proti njej",
       "list_koofr_folder": "Kaj je v mapi",
       "list_koofr_places": "Mape, ki jih z botom Ogrodja delijo drugi, in ali jih sme spreminjati",
+      "list_media_imports": "Pridobivanja videov epizod, najnovejša najprej, po epizodi in stanju",
       "list_organisations": "Seznam vseh organizacij po imenu, le današnjih podpornikov in partnerjev ali arhiviranih",
       "list_patreon_drafts": "Osnutki, tudi načrtovani, najprej nazadnje urejeni, s tem, kje jih uredite",
       "list_patreon_members": "Člani, najprej podporniki: njihov status, ravni, prispevek, koliko so dali skupaj in njihovo zadnje plačilo",
@@ -1401,6 +1591,7 @@
       "move_koofr_file": "Premakne ali preimenuje datoteko ali mapo; kar je povezano z njo, ostane povezano",
       "my_episodes": "Epizode, na katerih ste vi, in vaše vloge",
       "name_transcript_speaker": "Poimenuj enega od govorcev prepisa (Govorec 1, ...) kot osebo z epizode ali z imenom, ali ime počisti",
+      "prepare_episode_for_clips": "Pripravi epizodo za klipe: pridobi njen video, če ga MetaOS nima, in ga prepiše s Sonioxom, če nima prepisa z besedami",
       "prepare_patreon_post": "Preveri, ali je osnutek pripravljen, da ga človek objavi v Patreonu: njegov naslov in obdelan zvok ali video",
       "read_document": "Prebere dokument Google, kot Markdown",
       "read_dropbox_file": "Prebere besedilno datoteko: txt, md, csv, json, srt in podobne",
@@ -1409,6 +1600,7 @@
       "refresh_events": "Takoj znova prebere dogodke vseh organizacij ali ene, ne šele čez uro",
       "refresh_youtube_videos": "Pogleda kanal na YouTubu zdaj, ne šele ob naslednji uri",
       "reinstate_session": "Obnovi preklicano snemanje in epizode, ki so bile preklicane z njim",
+      "remove_clip": "Odstrani klip; njegove končne različice ostanejo datoteke epizode, dokler jih tam ne odstranite",
       "remove_episode_distribution": "Odstrani objavo z epizode; če je to ena od njenih povezav, se počisti tudi na epizodi",
       "remove_episode_image": "Odstrani eno od slik epizode",
       "remove_episode_media": "Odstrani video ali zvočno datoteko z epizode in jo izbriše",
@@ -1416,6 +1608,7 @@
       "remove_person_avatar": "Odstrani avatar osebe",
       "remove_person_from_episode": "Odstrani osebo z epizode: eno od njenih vlog ali vse",
       "remove_transcript": "Odstrani enega od prepisov epizode in njegovo besedilo",
+      "render_clip": "Znova izdela predoglede klipa ali pa njegove končne različice, ki postanejo video datoteke epizode",
       "restore_episode": "Vrne izbrisano epizodo, z ljudmi, povezavami, snemanjem in oddajo; pod novo kodo, če je njena zasedena",
       "restore_link": "Vrne odstranjeno vlogo, dokument Google, mapo v Koofru ali Dropboxu, zaposlitev ali podpornika epizode, iz spremembe, ki jo je odstranila",
       "restore_organisation": "Obnovi izbrisano organizacijo, z njenimi ljudmi in epizodami",
@@ -1426,6 +1619,7 @@
       "search_documents": "Poišče dokumente Google po besedah v naslovu ali besedilu",
       "search_dropbox": "Poišče datoteke in mape po imenu",
       "search_koofr": "Poišče datoteke in mape po imenu",
+      "set_camera_seat": "Pove, kdo sedi na sedežu v kotu kamere",
       "set_episode_image": "Sliko nastavi za sličico epizode, sličico B ali C (za nadomestne naslove) ali spletno sliko, 1920 × 1080, ali za njeno naslovnico, 3000 × 3000: iz Dropboxa, Koofra, s spleta ali naloženo",
       "set_episode_link": "Nastavi ali počisti povezavo do YouTuba, Spotifyja ali Apple Podcasts ali eno od njenih štirih na Patreonu: celotno epizodo ali bonus, kot video ali samo zvok; vsaka je tudi v njeni distribuciji",
       "set_episode_recommended_by": "Nastavi ali počisti predlagatelja epizode",
@@ -1442,6 +1636,7 @@
       "set_person_team": "Pove, ali je oseba v ekipi Ogrodja (njen ustanovitelj, sodeluje, ta čas ne sodeluje ali ni v njej), kar določa vrstni red na strani Ljudje",
       "set_youtube_video_thumbnail": "Videu na kanalu nastavi eno od sličic njegove epizode (A, B ali C)",
       "start_image_upload": "Pridobi podpisan naslov za nalaganje slike neposredno v vedro MetaOS, do 50 MB, za sliko epizode, avatar ali logotip",
+      "suggest_clips": "Prosi agenta MetaOS za najboljše trenutke za klipe v videu epizode, ki jih predlaga kot klipe s predogledi",
       "transcribe_episode": "Prepiše celoten zvok ali video epizode ali drugo njeno datoteko, z Googlovim Speech-to-Text ali s Sonioxom; ko je ponudnik zaseden, počaka na vrsto",
       "unlink_account": "Odveže račun od osebe, na primer če je povezan z napačno; to sme le Oto",
       "unlink_episode_document": "Odveže dokument Google od epizode; dokument ostane v Drivu",
@@ -1452,6 +1647,7 @@
       "unlink_session_document": "Odveže dokument Google od snemanja; dokument ostane v Drivu",
       "unlink_session_dropbox_folder": "Odveže mapo v Dropboxu od snemanja; mapa ostane v Dropboxu",
       "unlink_session_koofr_folder": "Odveže mapo v Koofru od snemanja; mapa ostane v Koofru",
+      "update_clip": "Spremeni odsek klipa, naslov, besedila, slog, oblike, kdo je v kadru ali črkovanje",
       "update_episode": "Spremeni kodo, naslov, nadomestne naslove za teste A/B, povzetke ali datume epizode",
       "update_episode_distribution": "Spremeni URL, kanal, opombo ali naslov objave ali kdaj je izšla",
       "update_episode_media": "Spremeni naslov datoteke ali kaj je, na primer bonus video, ki je v resnici celoten video",
@@ -1473,6 +1669,10 @@
       "whoami": "Kot kdo ste prijavljeni: vaš račun in oseba, s katero je povezan; ter različica orodij MetaOS"
     },
     "groups": {
+      "clips": {
+        "about": "kratki pokončni in kvadratni videi iz videa epizode, s podnapisi, ki jih izdelovalec klipov izdela kot predoglede, nato kot video datoteke epizode",
+        "title": "Klipi"
+      },
       "discussion": {
         "about": "komentarji k epizodam, idejam in snemanjem, v Markdownu, kot na GitHubu, ter glasovi za ideje",
         "title": "Razprava"
@@ -1542,7 +1742,7 @@
         "title": "Prepisi"
       },
       "youtube": {
-        "about": "Ogrodjev kanal na YouTubu: kaj je na njem in pošiljanje videov epizod tja kot zasebnih, ki jih objavi človek",
+        "about": "Ogrodjev kanal na YouTubu: kaj je na njem, pošiljanje videov epizod tja kot zasebnih, ki jih objavi človek, in Googlov izvoz njegovih videov, kot so bili naloženi",
         "title": "YouTube"
       }
     }
@@ -1746,6 +1946,40 @@
       "tools": "{n} orodje | {n} orodji | {n} orodja | {n} orodij"
     }
   },
+  "videoFetch": {
+    "best": "najverjetnejši",
+    "cancel": "Prekliči pridobivanje",
+    "cancelled": "Pridobivanje iz vira {from} je bilo preklicano",
+    "failed": "Pridobivanje iz vira {from} ni uspelo: {error}",
+    "fetch": "Pridobi video",
+    "fetched": "{name} je pridobljen iz vira {from}",
+    "fetchFrom": "Pridobi iz Dropboxa, Koofrja, YouTuba ali s Patreona",
+    "fetching": "Pridobivanje videa iz vira {from}: {percent} %",
+    "finding": "Iskanje videa …",
+    "found": "Najden je {n} video | Najdena sta {n} videa | Najdeni so {n} videi | Najdenih je {n} videov",
+    "has": "Celoten video je {name}",
+    "loading": "Nalaganje …",
+    "none": "V mapah v Dropboxu in Koofrju, njenih in snemanja, v Googlovem izvozu kanala na YouTubu ter na Patreonu ni videa. Naložite ga ali ga dajte v njeno mapo in poskusite znova.",
+    "notWhole": "ni cela epizoda",
+    "prepare": "Pridobi video in ga prepiši",
+    "prepareTitle": "Priprava za klipe",
+    "probing": "Branje datoteke {name} …",
+    "queued": "Pridobivanje iz vira {from}: {n}. v vrsti",
+    "ready": "Video in prepis sta pripravljena",
+    "session": "v mapi snemanja",
+    "starting": "Pridobivanje videa iz vira {from} …",
+    "title": "Pridobivanje videa",
+    "transcribe": "Prepiši video",
+    "transcribed": "Prepisano",
+    "transcribing": "Prepisovanje videa …",
+    "transcribingPercent": "Prepisovanje videa: {percent} %",
+    "transcriptionCancelled": "Prepisovanje je bilo preklicano",
+    "transcriptionFailed": "Prepisovanje ni uspelo: {error}",
+    "transcriptionQueued": "Prepisovanje: {n}. v vrsti",
+    "waiting": "Pridobivanje iz vira {from}: čaka na vrsto",
+    "whole": "cela epizoda",
+    "youtubeExport": "YouTube (Googlov izvoz)"
+  },
   "vision": {
     "description": "Vizija, poslanstvo in temelji Ogrodja ter pravila neodvisnosti, ki veljajo za vsako podporo."
   },
@@ -1765,7 +1999,7 @@
     "cancel": "Prekliči pošiljanje",
     "cancelFailed": "Ni se ustavilo: {error}",
     "description": "Opis",
-    "descriptionHint": "Če ostane prazen, je to povzetek epizode. Golo besedilo, brez < in >.",
+    "descriptionHint": "Če ostane prazen, je to povzetek epizode. Golo besedilo, brez {'<'} in {'>'}.",
     "form": "Pošlji {name} na YouTube",
     "on": "Na YouTubu",
     "privacy": {
@@ -1793,5 +2027,32 @@
       "uploading": "Pošiljanje na YouTube",
       "uploadingPercent": "Pošiljanje na YouTube, {percent} %"
     }
+  },
+  "youtubeExport": {
+    "about": "videi kanala, kot so bili naloženi, iz katerih MetaOS pridobi manjkajoče celotne videe epizod",
+    "cancelFailed": "Preklic ni uspel: {error}",
+    "episodes": "za {n} epizodo | za {n} epizodi | za {n} epizode | za {n} epizod",
+    "expired": "Njegove povezave so potekle: za pridobivanje iz njega videe izvozite znova.",
+    "export": "Izvozi videe",
+    "exportAgain": "Izvozi znova",
+    "exportFailed": "Izvoza ni bilo mogoče zahtevati: {error}",
+    "failed": "Izvoz ni uspel: {error}",
+    "fetchedMissing": "Pridobivanje {n} videa. | Pridobivanje {n} videov. | Pridobivanje {n} videov. | Pridobivanje {n} videov.",
+    "fetchFailed": "Pridobivanje se ni začelo: {error}",
+    "fetchMissing": "Pridobi {n} manjkajoči video | Pridobi {n} manjkajoča videa | Pridobi {n} manjkajoče videe | Pridobi {n} manjkajočih videov",
+    "indexing": "Branje, kje v izvozu so videi …",
+    "indexingParts": "Branje, kje v izvozu so videi: {n}. del od {parts}",
+    "matched": "{n} prepoznan | {n} prepoznana | {n} prepoznani | {n} prepoznanih",
+    "nextAt": "Google dovoli en izvoz na dan: naslednji je mogoč od {at}",
+    "none": "Videi kanala še niso bili izvoženi.",
+    "notConnected": "MetaOS nima žetona za Googlove izvoze kanala (google/refresh_token.sh portability).",
+    "nothingMissing": "Ni manjkajočih videov",
+    "on": "Izvoz poteka.",
+    "preparing": "Google pripravlja izvoz, zahtevan {at}; to traja od nekaj minut do nekaj ur",
+    "ready": "Izvoženo {day}",
+    "skipped": "{n} epizoda ostaja, kot je. | {n} epizodi ostajata, kot sta. | {n} epizode ostajajo, kot so. | {n} epizod ostaja, kot so.",
+    "title": "Googlov izvoz",
+    "videos": "{n} video | {n} videa | {n} videi | {n} videov",
+    "whySkipped": "Zakaj so izpuščene"
   }
 }

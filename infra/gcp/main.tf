@@ -44,6 +44,9 @@ resource "google_project_service" "used" {
     # YouTube Data API v3, for Ogrodje's channel as the bot (YouTube.kt): 10,000 units a day, which an upload takes
     # the most of
     "youtube.googleapis.com",
+    # Data Portability API, Google's export of the channel's own uploads, their original files, which the YouTube Data
+    # API never hands out: a full video MetaOS hasn't got is fetched from it (YouTubeExports.kt)
+    "dataportability.googleapis.com",
     # Secret Manager, which has secretspec.toml's secrets (secrets.tf)
     "secretmanager.googleapis.com",
     # Cloud Logging, which Fencer's GCP Monitor reads the project's audit logs from (with IAM and Cloud Resource

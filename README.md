@@ -16,7 +16,8 @@ Cloudflare caches them; the browser then carries on as a single-page app. Both s
 checks their tokens with Keycloak's keys. MetaOS keeps its data in Postgres, where every change is logged, and works
 with Google Drive, Koofr and Dropbox as Ogrodje's bot account. As the bot, it also knows Ogrodje's YouTube channel: it
 keeps what's on it, looking every hour, and sends an episode's video there from its bucket, in a workflow, always as a
-private video, which a person publishes. It also lists Slovenia's tech, developer and startup events,
+private video, which a person publishes; and it fetches episodes' videos as they were uploaded from Google's export of
+the channel (its Data Portability API), so clips can be cut from any released episode. It also lists Slovenia's tech, developer and startup events,
 as the old ogrodje.si's Dogodki page did, which it gathers every hour from the pages of the organisations that hold
 them (Meetup, Eventbrite, iCal, Luma, their websites) in a workflow, through the scrapers, a pod of its own that works
 on it as Temporal's worker; they were [Goo](https://github.com/ogrodje/goo)'s. The front-end also serves them as a calendar that calendar apps subscribe to (`/dogodki.ics`). A weekly Temporal workflow sends the coming week's public events to Ogrodje's Discord through a channel webhook. In Ogrodje's Discord, MetaOS is also Iva, its bot, both ways: Discord sends it the commands people use there, signed, which it carries out as them, through its own MCP tools, and it tells the team's channels and forum what changed and takes the forum's messages as comments, through Discord's Gateway; and answers its /ask questions with an OpenRouter model, whose tools only read. The team also has an image model, Google's Nano Banana through OpenRouter, draft an episode's pictures from its guests' avatars, in a workflow, keeping the drafts in MetaOS's private bucket until one is picked and published as any picture is. Elysium, the factory's bot, is beside it, a Discord application of its own, which the bridge runs in the cluster: it holds Discord's Gateway and calls its REST API, so it needs no address of its own, and starts agents' tasks from the tasks forum and commands, keeps each task's thread up to date and sends notices. Postgres also
@@ -36,6 +37,11 @@ workflows on Temporal, a server of its own in the cluster with its databases in 
 only, behind Cloudflare Access; MetaOS's pods are its workers, and hear episodes with Google's Speech-to-Text or Soniox, a few at a time,
 keeping each transcript in Postgres and the bucket; and fetch the previews of the posts that promote an episode, from
 the pages they're on, anywhere on the web but the cluster's own addresses, copying their pictures to the public bucket.
+Short clips of an episode, vertical for Shorts, Reels and TikTok and square for the feeds, are rendered by clipper, a
+pod of its own beside them, ranked below the rest so that MetaOS comes first: Temporal's worker on a queue of its own,
+which cuts an episode's video by its transcript's words, keeps whoever speaks on screen and captions them, with ffmpeg
+and OpenCV, reading the video from the private bucket and sending the clips there, through URLs MetaOS signs; a
+finished clip is one more of the episode's video files, which goes to YouTube as the others do.
 Changes can ship turned off, behind feature flags in Unleash, a
 server of its own beside them with its database in the same Postgres and its UI behind Cloudflare Access too: MetaOS reads them
 with Unleash's SDK, and the front-end's server for the browser, which never gets a token; while Unleash is down, each
@@ -45,8 +51,8 @@ CloudNativePG's, is backed up to Cloud Storage. GitHub Actions tests and builds 
 registry beside the cluster and deploys them, with the secrets from Google's Secret Manager. Beside MetaOS is Elysium's
 factory, where agents work on the code in their Canvases, MetaOS's previews run, and a bridge makes Sentry's issues
 Linear's and is Elysium in Discord.
-Sentry, in its US region, gets the errors of MetaOS, patreon-gateway and the scrapers, and their warnings as logs, from
-its SDK in each, one in twenty of MetaOS's requests as traces, with their queries and calls out from its agent, and
+Sentry, in its US region, gets the errors of MetaOS, patreon-gateway, the scrapers and clipper, and their warnings as
+logs, from its SDK in each, one in twenty of MetaOS's requests as traces, with their queries and calls out from its agent, and
 the pages' errors and traces, in the browser and the front-end's server, as one trace from the browser to MetaOS; it
 checks every minute from outside that MetaOS answers, and mails the team when it doesn't. MetaOS, patreon-gateway,
 Keycloak, Temporal and Unleash have Prometheus's metrics, which nothing scrapes until Elysium has a Prometheus.

@@ -113,6 +113,12 @@ type Query {
     youtubeUpload(id: ID!): YouTubeUpload
 
     """
+    Google's latest export of the channel's videos, their original files, which episodes' full videos can be fetched
+    from, and when the next can be asked for. Needs a signed-in user.
+    """
+    youtubeExport: YouTubeExportState!
+
+    """
     Where episodes went out, of every episode, the latest first by when they went out: those on channel, where it's
     given, since a day or a time (e.g. 2026-11-01), at most limit, up to 500. Needs a signed-in user.
     """
@@ -147,6 +153,41 @@ type Query {
     eventsRefresh(organisation: ID): EventsRefresh!
     "How many organisations the Events page gathers events from: not archived, collecting them, with a link to read"
     eventOrganisers: Int!
+
+    """
+    Clips of episodes' videos, the latest first: those in statuses (all, without them), in style and of episode (its ID)
+    where they're given, and with suggested, only agents' suggestions nobody has accepted or dismissed (true) or all but
+    them (false), at most limit, up to 1000. Needs a signed-in user.
+    """
+    clips(statuses: [ClipStatus!], style: ClipStyle, episode: ID, limit: Int! = 200, suggested: Boolean): [Clip!]!
+
+    "A clip by its ID, as it is now, e.g. to watch it render; null if there's none, or it was removed. Needs a signed-in user."
+    clip(id: ID!): Clip
+
+    "The camera analysis of one of an episode's videos, by the file's ID; null while it has none. Needs a signed-in user."
+    cameraAnalysis(media: ID!): CameraAnalysis
+
+    """
+    Runs that find moments to clip in episodes' videos, the latest first: of episode (its ID) and in statuses (all,
+    without them) where they're given, at most limit, up to 500. Needs a signed-in user.
+    """
+    clipSuggestionRuns(episode: ID, statuses: [ClipSuggestionStatus!], limit: Int! = 50): [ClipSuggestionRun!]!
+    "A run that finds moments, by its ID, as it is now; null if there's none. Needs a signed-in user."
+    clipSuggestionRun(id: ID!): ClipSuggestionRun
+
+    """
+    Where an episode's full video can be fetched from, as list_episode_video_sources says over MCP: the videos in its
+    own and its session's Dropbox and Koofr folders, then its Patreon post's, the best guess marked. Needs a signed-in
+    user.
+    """
+    episodeVideoSources(episode: String!): VideoSources!
+    """
+    Fetches of episodes' full videos, the latest first: of episode (its ID or code) and in statuses (all, without them)
+    where they're given, at most limit, up to 500. Needs a signed-in user.
+    """
+    mediaImports(episode: String, statuses: [MediaImportStatus!], limit: Int! = 20): [MediaImport!]!
+    "How ready an episode is for clips: its full video and a transcript of it with its words. Needs a signed-in user."
+    clipSource(episode: String!): ClipSource!
 }
 
 """
@@ -402,8 +443,75 @@ type Mutation {
     setYouTubeVideoEpisode(id: String!, episode: String): YouTubeVideo!
     "Give one of the channel's videos one of an episode's thumbnails: its own episode's, unless episode says another's"
     setYouTubeVideoThumbnail(id: String!, picture: EpisodeImage! = THUMBNAIL, episode: String): YouTubeVideo!
+    """
+    Ask Google for an export of the channel's public and unlisted videos, their original files, in a workflow: Google
+    makes it, then MetaOS reads where each video is in it. One a day, and one at a time.
+    """
+    exportYouTubeVideos: YouTubeExportState!
+    """
+    Fetch every released episode's missing full video from Google's latest export, each in a fetch of its own, which
+    take turns; those with a full video or a fetch on are left as they are. With dryRun, only say which it would fetch.
+    """
+    fetchMissingEpisodeVideos(dryRun: Boolean! = false): MissingVideos!
     "Remove a transcript, and what it says; the bucket keeps its files, and the history that it was there. Its ID."
     removeTranscript(id: ID!): ID!
+    """
+    Make a clip of one of an episode's videos (episode by its code or ID; media, by default its full video), cut by its
+    transcript's words: its pieces in order, at most 180 s together. Titled by its episode's code and headline unless
+    title says otherwise. With render, its previews render at once.
+    """
+    createClip(episode: String!, media: ID, title: String, spec: ClipSpecInput!, render: Boolean! = true): Clip!
+    """
+    Change a clip's title (empty: back to its episode's code and headline) and spec, what's given of them; one whose
+    spec changed is a DRAFT again. Not while it's rendering.
+    """
+    updateClip(id: ID!, title: String, spec: ClipSpecInput): Clip!
+    """
+    Render a clip: its previews, or with final its finals, which become the episode's files (not for MetaOS's agents);
+    of formats, by default all of its own. One rendering the same already is answered as it is.
+    """
+    renderClip(id: ID!, final: Boolean! = false, formats: [ClipFormat!]): Clip!
+    "Stop a clip's render; it keeps the previews it had"
+    cancelClip(id: ID!): Clip!
+    """
+    Remove a clip, stopping its render; its finals stay the episode's files until they're removed there. An agent's
+    suggestion nobody accepted is dismissed so, and isn't suggested again. Its ID.
+    """
+    removeClip(id: ID!): ID!
+    """
+    Ask MetaOS's agent for moments to clip in one of an episode's videos (episode by its code or ID; media, by default
+    its full video), as suggest_clips does over MCP: count of them (5 by default, up to 10), with notes on what to look
+    for. Where the episode has no full video in MetaOS, or it no transcript with its words, they're got first. Answers at
+    once, with the run; what it finds are suggested clips, with their previews. Needs MetaOS's agents.
+    """
+    suggestClips(episode: String!, media: ID, count: Int, notes: String): ClipSuggestionRun!
+    "Stop a run that finds moments; the clips it suggested before stay"
+    cancelClipSuggestions(id: ID!): ClipSuggestionRun!
+    """
+    Take an agent's suggestion: a clip like any other then, a DRAFT until it's rendered, with its previews and spec. Not
+    for MetaOS's agents. Dismissing one is removeClip.
+    """
+    acceptClip(id: ID!): Clip!
+    """
+    Analyse a video's camera angles and who sits where, by the file's ID; one that's analysed only again, and one
+    that's on is answered as it is
+    """
+    analyseCameras(media: ID!, again: Boolean! = false): CameraAnalysis!
+    "Say who sits in a seat of a camera angle: a person on its episode, or, with none, its speaker's again"
+    setCameraSeat(analysis: ID!, angle: String!, seat: Int!, person: ID): CameraAnalysis!
+    """
+    Fetch an episode's full video into MetaOS from one of its sources (source, a ref of episodeVideoSources; by default
+    the best guess), as fetch_episode_video does over MCP; one that has a full video only with replace
+    """
+    fetchEpisodeVideo(episode: String!, source: String, replace: Boolean! = false): MediaImport!
+    "Stop fetching an episode's video; what was sent goes"
+    cancelMediaImport(id: ID!): MediaImport!
+    """
+    Get an episode ready for clips, as prepare_episode_for_clips does over MCP: fetch its full video when it has none
+    (from source, else the best guess), and transcribe it when it has no transcript with its words (by provider, else
+    soniox). What's on already is waited for; it answers at once with how ready it is.
+    """
+    prepareEpisodeForClips(episode: String!, source: String, provider: String): ClipSource!
     """
     Name one of a transcript's speakers, by its label (1, or Speaker 1), as name_transcript_speaker does over MCP: as a
     person on its episode, or by a name for someone who isn't in MetaOS; with neither, its name is cleared.
@@ -744,12 +852,16 @@ type Header {
     value: String!
 }
 
-"What an episode's video and audio files are, as Patreon has them: one full video and one full audio, any number of bonuses"
+"""
+What an episode's video and audio files are, as Patreon has them: one full video and one full audio, any number of
+bonuses; and its clips' finals, a format each, which rendering them makes
+"""
 enum MediaKind {
     FULL_VIDEO
     FULL_AUDIO
     BONUS_VIDEO
     BONUS_AUDIO
+    CLIP
 }
 
 "Where the browser sends a video or audio file: a resumable upload, as ImageUpload says"
@@ -1038,10 +1150,15 @@ type MediaFile {
     "Their person's name, or else their username"
     uploadedBy: String!
     uploadedAt: String!
+    "Where MetaOS fetched it from, when it did rather than someone uploading it"
+    fetchedFrom: VideoSourceKind
     "What's in it, as ffprobe read it"
     info: MediaInfo!
     "A link that downloads it for an hour, signed as it's asked for; null when MetaOS has no bucket"
     downloadUrl: String
+    "A clip's final: its clip's ID, and which of its formats it is"
+    clipId: ID
+    clipFormat: ClipFormat
 }
 
 "What's in a video or audio file, as ffprobe read it; null for what the file doesn't say"
@@ -1173,6 +1290,10 @@ type Episode {
     youtubeVideos: [YouTubeVideo!]!
     "The uploads of its files to YouTube, the latest first. None without a signed-in user."
     youtubeUploads: [YouTubeUpload!]!
+    "Its clips, the latest first. None without a signed-in user."
+    clips: [Clip!]!
+    "Its runs that find moments to clip, the latest first. None without a signed-in user."
+    clipSuggestionRuns: [ClipSuggestionRun!]!
     """
     Where it went out: its links, in Platform's order, then the posts that promote it, the latest first. None without a
     signed-in user.
@@ -1492,6 +1613,8 @@ enum ChangeKind {
     ORGANISATION
     "One of an organisation's events, as the team changed it: added, hidden, picked or edited"
     EVENT
+    "A clip made, changed, its finals rendered, or removed; or who sits where in a video's cameras"
+    CLIP
     OTHER
 }
 
@@ -1629,4 +1752,506 @@ enum SearchField {
     DATE
     DESCRIPTION
     ORGANISATION
+}
+
+"How a clip looks: CHILL, captions under the speaker and a quiet headline; BOLD, big words and a sticker"
+enum ClipStyle {
+    CHILL
+    BOLD
+}
+
+"What a clip is rendered as: VERTICAL, 1080 × 1920, or SQUARE, 1080 × 1080; its previews are half that"
+enum ClipFormat {
+    VERTICAL
+    SQUARE
+}
+
+"""
+Where a clip is: an agent's suggestion, not rendered (SUGGESTED), a DRAFT, QUEUED for its video's cameras or a turn at
+the clipper, RENDERING; then READY, FAILED (with why) or CANCELLED, with the previews it had. A suggestion's previews
+render as any clip's do: whether a person took it is its suggestion's.
+"""
+enum ClipStatus {
+    SUGGESTED
+    DRAFT
+    QUEUED
+    RENDERING
+    READY
+    FAILED
+    CANCELLED
+}
+
+"A preview, half size at 15 fps, for the team to look at; or the finals, full size, the episode's files"
+enum ClipQuality {
+    PREVIEW
+    FINAL
+}
+
+enum ClipCheckSeverity {
+    ISSUE
+    NOTE
+}
+
+enum CameraAnalysisStatus {
+    QUEUED
+    ANALYSING
+    DONE
+    FAILED
+    CANCELLED
+}
+
+"A clip of one of an episode's videos, cut by its transcript's words, which the clipper renders"
+type Clip {
+    id: ID!
+    "Null once it's deleted"
+    episode: Episode
+    "The video it's of"
+    mediaId: ID!
+    mediaName: String!
+    "The transcript it's cut by"
+    transcriptId: ID
+    title: String!
+    status: ClipStatus!
+    "What's rendering, or was rendered last"
+    quality: ClipQuality
+    "While QUEUED, its place in line at the clipper, 1 next"
+    queued: Int
+    "While RENDERING, how far, by tens"
+    percent: Int
+    "Why its render failed"
+    error: String
+    spec: ClipSpec!
+    "Seconds, once rendered"
+    duration: Float
+    "The latest preview of each format"
+    previews: [ClipPreview!]!
+    "The episode's files of kind CLIP it made, a format each"
+    finals: [MediaFile!]!
+    "What the clipper's checks found in each format's latest render"
+    checks: [ClipCheck!]!
+    "What's said in its pieces, in the video's seconds, its fixes applied"
+    words: [ClipWord!]!
+    "Their person's name, or else their username"
+    createdBy: String!
+    createdAt: String!
+    updatedAt: String!
+    "Why an agent suggested it, where one did; null for one a person made"
+    suggestion: ClipSuggestion
+}
+
+"Why an agent suggested a clip, and whether a person took it"
+type ClipSuggestion {
+    "The run that found it"
+    runId: ID!
+    "Its place among the run's, 1 the best"
+    rank: Int!
+    "Why it's worth clipping, in the episode's language"
+    reason: String!
+    "How good a clip the agent thought it makes, 0 to 100"
+    score: Int
+    accepted: Boolean!
+    acceptedAt: String
+}
+
+"""
+Where a run that finds moments is: QUEUED (waiting for its turn among MetaOS's agents), PREPARING (getting the episode's
+video and its transcript first), RUNNING (the agent reading it); then DONE, FAILED (with why) or CANCELLED
+"""
+enum ClipSuggestionStatus {
+    QUEUED
+    PREPARING
+    RUNNING
+    DONE
+    FAILED
+    CANCELLED
+}
+
+"An agent reading one of an episode's videos' transcript for moments to clip, which it keeps as suggested clips"
+type ClipSuggestionRun {
+    id: ID!
+    "Null once it's deleted"
+    episode: Episode
+    "The video it reads, once it's known: none while the episode has none yet"
+    mediaId: ID
+    mediaName: String
+    "The transcript the agent reads, and the moments are cut by"
+    transcriptId: ID
+    status: ClipSuggestionStatus!
+    "While QUEUED, its place in line among the agents, 1 next"
+    queued: Int
+    "How many moments it keeps"
+    count: Int!
+    "What the person asked it to look for"
+    notes: String
+    "The model that read it"
+    model: String
+    "How many moments it kept, once it's DONE"
+    found: Int
+    "Why it failed"
+    error: String
+    "Who asked for it: their person's name, or else their username"
+    requestedBy: String
+    createdAt: String!
+    "When the agent started reading"
+    startedAt: String
+    finishedAt: String
+}
+
+"What a clip is made of, and how it looks"
+type ClipSpec {
+    "Ranges of the video, in order"
+    pieces: [ClipPiece!]!
+    "Pauses longer than this, in seconds, are cut; null keeps them"
+    tight: Float
+    style: ClipStyle!
+    formats: [ClipFormat!]!
+    headline: String
+    "BOLD's"
+    sticker: ClipSticker
+    "A speaker's label or a person's ID kept on screen throughout; null for whoever speaks"
+    focus: String
+    "Who's on screen when, rather than whoever speaks"
+    who: [ClipWho!]!
+    "How words are written"
+    fixes: [ClipFix!]!
+    endCard: Boolean!
+}
+
+"A range of the video, in its seconds"
+type ClipPiece {
+    start: Float!
+    end: Float!
+}
+
+"Shown from when word is said, else from the start"
+type ClipSticker {
+    text: String!
+    word: String
+}
+
+"Who's on screen from..to, in the video's seconds: a person on the episode, or a speaker by their label"
+type ClipWho {
+    from: Float!
+    to: Float!
+    person: Person
+    speaker: String
+}
+
+"How word is written, whatever its case in the transcript"
+type ClipFix {
+    word: String!
+    replacement: String!
+}
+
+"A word said, from start to end in the video's seconds, by speaker (a label) where the transcript tells them apart"
+type ClipWord {
+    start: Float!
+    end: Float!
+    text: String!
+    speaker: String
+}
+
+"A format's latest preview: its links work for an hour, signed as they're asked for; null without the bucket"
+type ClipPreview {
+    format: ClipFormat!
+    width: Int!
+    height: Int!
+    "Bytes"
+    size: Float!
+    url: String
+    "A frame a second, in one picture"
+    gridUrl: String
+    coverUrl: String
+}
+
+"What the clipper's checks found, in a format, at a time in the clip (seconds) where it has one"
+type ClipCheck {
+    format: ClipFormat
+    kind: String!
+    severity: ClipCheckSeverity!
+    at: Float
+    message: String!
+}
+
+"A video's cameras: its angles, and who sits where in each"
+type CameraAnalysis {
+    id: ID!
+    mediaId: ID!
+    status: CameraAnalysisStatus!
+    angles: [CameraAngle!]!
+    "Its contact sheet, a link for an hour; null without one"
+    sheetUrl: String
+    error: String
+    createdAt: String!
+    endedAt: String
+}
+
+"One of a video's camera angles, A1, A2, ..., the one on screen most first"
+type CameraAngle {
+    id: String!
+    "Of the video's time, 0..1"
+    share: Float!
+    seats: [CameraSeat!]!
+}
+
+"Where a face usually is in an angle, 1.. from the left, as fractions of the frame, and who sits there"
+type CameraSeat {
+    id: Int!
+    x: Float!
+    y: Float!
+    w: Float!
+    h: Float!
+    "The transcript's speaker matched to it"
+    speaker: String
+    "Who sits there: the person a person set, else its speaker's, once named"
+    person: Person
+    confidence: Float
+    "Set by a person, which analysing again keeps"
+    manual: Boolean!
+}
+
+"What a clip is made of; what's left out is its default"
+input ClipSpecInput {
+    pieces: [ClipPieceInput!]!
+    "Pauses longer than this, in seconds, are cut; 0.45 when left out, and null keeps them"
+    tight: Float
+    style: ClipStyle!
+    formats: [ClipFormat!]!
+    headline: String
+    sticker: ClipStickerInput
+    focus: String
+    who: [ClipWhoInput!]
+    fixes: [ClipFixInput!]
+    endCard: Boolean
+}
+
+input ClipPieceInput {
+    start: Float!
+    end: Float!
+}
+
+input ClipStickerInput {
+    text: String!
+    word: String
+}
+
+input ClipWhoInput {
+    from: Float!
+    to: Float!
+    person: ID
+    speaker: String
+}
+
+input ClipFixInput {
+    word: String!
+    replacement: String!
+}
+
+"Where MetaOS fetches an episode's video from: its folders, its video on YouTube in Google's export, or Patreon"
+enum VideoSourceKind {
+    DROPBOX
+    KOOFR
+    YOUTUBE_EXPORT
+    PATREON
+}
+
+"A video MetaOS could fetch as an episode's full video: in its own or its session's folders, Google's export of the channel, or on Patreon"
+type VideoSource {
+    kind: VideoSourceKind!
+    "Which file, to fetch it by, e.g. dropbox:<place>:<id>"
+    ref: String!
+    name: String!
+    "Its folder, by its place's name, the YouTube video's address, or the Patreon post's URL"
+    where: String!
+    "Bytes, where it's known"
+    size: Float
+    contentType: String!
+    "A guess, by its name and size, at whether it's the whole episode"
+    full: Boolean!
+    "Whether it's in the session's folders, rather than the episode's"
+    session: Boolean!
+    "What the guess went by"
+    why: String!
+    "The one fetched when none is named"
+    best: Boolean!
+}
+
+"An episode's video sources, and what couldn't be looked at"
+type VideoSources {
+    sources: [VideoSource!]!
+    problems: [String!]!
+}
+
+"How far an export of the channel's videos is: Google's being asked, Google's making it, MetaOS reading it; then ready or failed"
+enum YouTubeExportStatus {
+    STARTING
+    PREPARING
+    INDEXING
+    READY
+    FAILED
+}
+
+"How a file in an export is known to be one of the channel's videos: its ID in its name, its size as uploaded, its title, or its name as uploaded"
+enum ExportMatchedBy {
+    ID
+    FILE_SIZE
+    TITLE
+    FILE_NAME
+}
+
+"Whether MetaOS may export the channel's videos, the latest export, and when the next may be asked for"
+type YouTubeExportState {
+    "Whether MetaOS has the bot's Data Portability token"
+    connected: Boolean!
+    "Whether an export is on"
+    exporting: Boolean!
+    latest: YouTubeExport
+    "When the next export may be asked for, as Google allows one a day; null when it may now"
+    nextAt: String
+    "What fetching every released episode's missing full video from the latest export would do"
+    missing: MissingVideos!
+}
+
+"An export of the channel's videos, as Google made it and MetaOS read it; never its links"
+type YouTubeExport {
+    id: ID!
+    status: YouTubeExportStatus!
+    "Google's resource groups, e.g. youtube.public_videos"
+    resources: [String!]!
+    "Google's: ACCESS_TYPE_ONE_TIME or ACCESS_TYPE_TIME_BASED"
+    accessType: String
+    "How many files Google made of it, and how many MetaOS has read"
+    parts: Int
+    partsIndexed: Int
+    "The video files in it, those known to be the channel's videos, and of those, how many are an episode's"
+    videos: Int
+    matched: Int
+    episodes: Int
+    "Why it failed"
+    error: String
+    "What MetaOS couldn't read of it"
+    note: String
+    "Whether episodes' videos can be fetched from it: it's read, and its links still work as far as MetaOS knows"
+    usable: Boolean!
+    "Its links have expired, or were refused"
+    expired: Boolean!
+    "Who asked for it: their person's name, or else their username"
+    requestedBy: String
+    createdAt: String!
+    "When Google started it, and the channel's videos as they were then"
+    initiatedAt: String
+    exportedAt: String
+    finishedAt: String
+    "When its links stop working, where they say"
+    expiresAt: String
+    "Its video files, and which video and episode each is"
+    files: [YouTubeExportFile!]!
+}
+
+"A video file in an export, and which of the channel's videos it is, or why that isn't known"
+type YouTubeExportFile {
+    "Its path in its part"
+    name: String!
+    "Bytes"
+    size: Float!
+    "Which of the export's files it's in, from 1"
+    part: Int!
+    videoId: String
+    title: String
+    matchedBy: ExportMatchedBy
+    "Why it couldn't be told for sure which video it is"
+    unmatched: String
+    "The episode the video is, where it's one's"
+    episode: Episode
+}
+
+"Fetching every released episode's missing full video from the export: which it fetches (or would), and which it leaves"
+type MissingVideos {
+    fetching: [MissingVideoFetch!]!
+    skipped: [SkippedVideoFetch!]!
+    "Whether the fetches were started, rather than only said"
+    started: Boolean!
+}
+
+"An episode whose full video is fetched from the export, or would be"
+type MissingVideoFetch {
+    "Null once it's deleted"
+    episode: Episode
+    "Its code, else its title"
+    code: String!
+    title: String!
+    "The file, as fetchEpisodeVideo takes it, its name and size, and why it's taken for the whole episode"
+    ref: String!
+    name: String!
+    size: Float
+    why: String!
+    "The fetch, once it's started"
+    fetch: MediaImport
+}
+
+"An episode whose video isn't fetched from the export, and why"
+type SkippedVideoFetch {
+    episode: Episode
+    code: String!
+    title: String!
+    why: String!
+}
+
+enum MediaImportStatus {
+    QUEUED
+    FETCHING
+    PROBING
+    DONE
+    FAILED
+    CANCELLED
+}
+
+"An episode's full video being fetched into MetaOS's bucket, from when it's asked for till it's done"
+type MediaImport {
+    id: ID!
+    "Its episode; null once that's deleted"
+    episode: Episode
+    source: VideoSourceKind!
+    "The file's name, e.g. S05E09.mp4"
+    name: String!
+    ref: String!
+    "Its folder, or the Patreon post's URL"
+    where: String
+    replace: Boolean!
+    status: MediaImportStatus!
+    "While it's QUEUED, its place in line, 1 next"
+    queued: Int
+    "Bytes: the file's, once it's known, and how many are in the bucket"
+    size: Float
+    bytes: Float
+    "How much is in the bucket, by tens"
+    percent: Int
+    "Why it failed"
+    error: String
+    "The file it made, while it's there"
+    media: MediaFile
+    "Who asked for it: their person's name, or else their username"
+    requestedBy: String
+    createdAt: String!
+    startedAt: String
+    finishedAt: String
+}
+
+"How ready an episode is for clips: its video, and a transcript of it with its words"
+type ClipSource {
+    episode: Episode!
+    "Both are there"
+    ready: Boolean!
+    "MetaOS is getting it ready"
+    preparing: Boolean!
+    "The video clips are made of: its full video"
+    video: MediaFile
+    "The transcript of the video with its words"
+    transcript: Transcript
+    "The latest fetch of its video"
+    fetch: MediaImport
+    "The latest transcription of its video"
+    transcription: Transcription
+    "What it still needs, while it isn't ready"
+    missing: String
 }

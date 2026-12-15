@@ -29,6 +29,7 @@ import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Modifying
 import org.springframework.data.jpa.repository.Query
 import org.springframework.data.repository.findByIdOrNull
+import org.springframework.security.access.AccessDeniedException
 import org.springframework.stereotype.Component
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.annotation.Transactional
@@ -495,12 +496,16 @@ class YouTubeUploads(
      * with [title] (else the file's own title, else the episode's), [description] (else the episode's summary, where
      * YouTube takes it), [tags] and, as its thumbnail, one of the episode's ([thumbnail]; by default the full video gets
      * the episode's thumbnail, where it has one, and no other file any). A file that's on the channel already, sent by
-     * MetaOS, goes again only when it's to ([again]); none that's being sent.
+     * MetaOS, goes again only when it's to ([again]); none that's being sent. A clip's final only as a person asks, not
+     * MetaOS's own agents.
      */
     fun start(
         ref: String, mediaId: UUID?, title: String?, description: String?, tags: List<String>?, thumbnail: EpisodeImage?, noThumbnail: Boolean,
         again: Boolean,
     ): YouTubeUpload {
+        if (mediaId != null && calledByAgents() && media.findByIdOrNull(mediaId)?.kind == MediaKind.CLIP) {
+            throw AccessDeniedException(AGENTS_MAKE_NO_FINALS)
+        }
         val workflows = workflows()
         videos.youtube()
         val episode = videos.findEpisode(ref)

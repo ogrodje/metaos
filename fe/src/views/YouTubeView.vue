@@ -11,6 +11,7 @@ import NoMatch from '@/components/NoMatch.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import SelectFilter from '@/components/SelectFilter.vue'
 import SignInPrompt from '@/components/SignInPrompt.vue'
+import YouTubeExportPanel from '@/components/YouTubeExportPanel.vue'
 import YouTubeUploadRow from '@/components/YouTubeUploadRow.vue'
 import YouTubeVideoRow from '@/components/YouTubeVideoRow.vue'
 import { errorMessage, graphql } from '@/graphql'
@@ -21,16 +22,20 @@ import {
   CHANNEL, type ChannelUpload, type ChannelVideo, type EpisodeFilter, filterVideos, inEpisode, inKind, inPrivacy,
   type KindFilter, type PrivacyFilter, REFRESH, shownUploads, type YouTubeChannel,
 } from '@/youtubeChannel'
+import { EXPORT, type ExportFetch, type YouTubeExportState } from '@/youtubeExport'
 
 // Ogrodje's YouTube channel, the team's: every video MetaOS knows there, the latest first, with who may see it and
 // whose it is, and the uploads of episodes' files. MetaOS looks at the channel every hour; Refresh looks now. Videos
-// are sent from an episode's page (Video and audio), always as private ones, and published in YouTube Studio.
+// are sent from an episode's page (Video and audio), always as private ones, and published in YouTube Studio. Google's
+// export of the channel's videos, which episodes' missing full videos are fetched from, has a panel of its own.
 const auth = useAuthStore()
 const { t, path } = useLocale()
 
 const channel = ref<YouTubeChannel>()
 const videos = ref<ChannelVideo[]>()
 const uploads = ref<ChannelUpload[]>([])
+const exported = ref<YouTubeExportState>()
+const exportFetches = ref<ExportFetch[]>([])
 const error = ref<unknown>()
 
 // Only the latest load counts: an earlier one may answer after it
@@ -56,6 +61,19 @@ async function load(quietly = false) {
     if (load !== loads) return
     if (quietly) throw e
     error.value = e
+  }
+  await loadExport(load)
+}
+
+// The export's panel on its own, so the channel's videos show whatever it does
+async function loadExport(load: number) {
+  try {
+    const data = await graphql<{ youtubeExport: YouTubeExportState, mediaImports: ExportFetch[] }>(EXPORT)
+    if (load !== loads) return
+    exported.value = keepUnchanged(exported.value, data.youtubeExport)
+    exportFetches.value = keepUnchanged(exportFetches.value, data.mediaImports)
+  } catch {
+    // Left as it was: the panel isn't what the page is for
   }
 }
 
@@ -133,6 +151,8 @@ const sent = computed(() => shownUploads(uploads.value))
           {{ channel.error ? t('channel.notConnectedWhy', { error: channel.error }) : t('channel.notConnected') }}
         </p>
         <p v-if="refreshError" class="note problem" role="alert">{{ t('channel.refreshFailed', { error: refreshError }) }}</p>
+
+        <YouTubeExportPanel v-if="exported" :state="exported" :fetches="exportFetches" @changed="load(true)"/>
 
         <section v-if="sent.on.length || sent.ended.length" aria-labelledby="uploads-heading">
           <div class="heading">

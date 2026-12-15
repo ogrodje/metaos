@@ -6,6 +6,7 @@ import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import DistributionList from '@/components/DistributionList.vue'
 import DocLinks from '@/components/DocLinks.vue'
 import DropboxFolderList from '@/components/DropboxFolderList.vue'
+import EpisodeClips from '@/components/EpisodeClips.vue'
 import EpisodePictures from '@/components/EpisodePictures.vue'
 import EpisodeTranscript from '@/components/EpisodeTranscript.vue'
 import Fact from '@/components/Fact.vue'
@@ -14,6 +15,7 @@ import MediaList from '@/components/MediaList.vue'
 import MediaUpload from '@/components/MediaUpload.vue'
 import { distributionLine } from '@/distribution'
 import { type DropboxPicture, type EpisodeDetails, isRecorded, type KoofrPhoto, type LinePart, pictureParts } from '@/episodes'
+import { useFlag } from '@/flagState'
 import { type MediaKind, mediaParts } from '@/media'
 import { transcriptsLine } from '@/transcriptions'
 import { useLocale } from '@/useLocale'
@@ -21,10 +23,12 @@ import { useLocale } from '@/useLocale'
 // What the episode is made of, at the end of its page and the team's only: its transcript, its pictures, and its video
 // and audio, each folded to a line that says what there is and what's missing, until it's wanted. Each once there's
 // something to it: the pictures once it's recorded or has some, or titles to test; the video and audio once it's
-// recorded; the transcript once there's a file to transcribe; where it went out (its links and the posts that promote
+// recorded; the transcript once there's a file to transcribe; its clips, while the flag clipper is on, once it has a
+// full video and a transcript (or finals of clips); where it went out (its links and the posts that promote
 // it) once it's out, in early access or released; none of it, e.g. for an idea, until then. While it's in
 // the works, what's missing is the work left, so a part that misses something is open. A part loads what it shows once
-// it's opened, e.g. the transcript's text; a link to one (#transcript, #pictures, #media, #distribution) opens it. Last, its files: its
+// it's opened, e.g. the transcript's text, but the clips, whose line says how many there are; a link to one
+// (#transcript, #pictures, #media, #clips, #distribution) opens it. Last, its files: its
 // docs and its Koofr and Dropbox folders, not folded, as their links are what they're for.
 const props = defineProps<{
   episode: EpisodeDetails
@@ -39,7 +43,7 @@ const emit = defineEmits<{
 
 const { t, dateLocale, path } = useLocale()
 
-type Part = 'transcript' | 'pictures' | 'media' | 'distribution'
+type Part = 'transcript' | 'pictures' | 'media' | 'clips' | 'distribution'
 
 // Those opened so far, which stay as they are while they're closed again
 const opened = ref<Partial<Record<Part, boolean>>>({})
@@ -61,10 +65,15 @@ const released = computed(() => props.episode.status === 'PUBLISHED')
 const out = computed(() => released.value || props.episode.status === 'EARLY_ACCESS')
 const transcribed = computed(() => props.episode.transcripts.length > 0)
 
+// Its clips, while they're tried out (flags.ts): their line, once EpisodeClips has loaded them
+const clipper = useFlag('clipper')
+const clipsLine = ref<string>()
+
 const lines = computed<Record<Part, LinePart[]>>(() => ({
   transcript: [{ text: transcriptsLine(props.episode.transcripts, t, dateLocale.value) }],
   pictures: pictureParts(props.episode, props.artwork.length, props.photos.length, t),
   media: mediaParts(props.episode.media, recorded.value, t),
+  clips: [{ text: clipsLine.value ?? t('common.loading') }],
   distribution: [{ text: distributionLine(props.episode.distributions, t) }],
 }))
 
@@ -75,6 +84,8 @@ const shown = computed<Record<Part | 'files', boolean>>(() => {
     transcript: transcribed.value || episode.media.length > 0,
     pictures: recorded.value || lines.value.pictures.length > 0,
     media: recorded.value || episode.media.length > 0,
+    clips: clipper.value && ((transcribed.value && episode.media.some((file) => file.kind === 'FULL_VIDEO'))
+      || episode.media.some((file) => file.kind === 'CLIP')),
     distribution: out.value || episode.distributions.length > 0,
   }
 })
@@ -89,6 +100,10 @@ onMounted(() => {
   openLinked(route.hash)
 })
 watch(() => route.hash, openLinked)
+// The clips come once the flag is known to be on, which may be after the page is: a link to them opens them then
+watch(() => parts.clips, (clips) => {
+  if (clips && route.hash === '#clips') clips.open = true
+})
 
 const mediaUpload = ref<InstanceType<typeof MediaUpload>>()
 
@@ -153,6 +168,17 @@ function upload(kind?: MediaKind) {
         <button type="button" class="button" aria-haspopup="dialog" @click="upload()">
           <FontAwesomeIcon :icon="faArrowUpFromBracket"/>{{ t('media.upload.open') }}
         </button>
+      </div>
+    </details>
+
+    <details v-if="shown.clips" id="clips" :ref="(el) => { parts.clips = el as HTMLDetailsElement }" @toggle="toggled('clips')">
+      <summary>
+        <span class="part">{{ t('clips.episode.title') }}</span>
+        <span class="line">{{ lines.clips[0]!.text }}</span>
+        <FontAwesomeIcon class="chevron" :icon="faChevronRight"/>
+      </summary>
+      <div class="inside">
+        <EpisodeClips :episode="episode" @line="clipsLine = $event"/>
       </div>
     </details>
 

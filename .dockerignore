@@ -7,3 +7,4 @@
 !fe/.output
 !patreon-gateway/build/libs/patreon-gateway.jar
 !scrapers/build/libs/scrapers.jar
+!clipper/build/libs/clipper.jar

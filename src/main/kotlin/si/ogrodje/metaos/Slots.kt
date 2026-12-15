@@ -168,7 +168,9 @@ fun <T> withSlot(resource: String, granted: Set<String>, block: () -> T): T {
     }
 }
 
-private val SLOT_CALLS: ActivityOptions = ActivityOptions.newBuilder().setStartToCloseTimeout(Duration.ofMinutes(1)).build()
+// On MetaOS's queue, which has them, wherever the workflow that holds a turn runs
+private val SLOT_CALLS: ActivityOptions =
+    ActivityOptions.newBuilder().setTaskQueue(WORKFLOWS_QUEUE).setStartToCloseTimeout(Duration.ofMinutes(1)).build()
 
 @ActivityInterface
 interface SlotActivities {

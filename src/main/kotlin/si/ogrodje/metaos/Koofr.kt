@@ -13,6 +13,8 @@ import org.springframework.beans.factory.annotation.Value
 import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression
 import org.springframework.stereotype.Component
 import java.io.ByteArrayInputStream
+import java.io.IOException
+import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URI
 import java.time.Instant
@@ -54,6 +56,12 @@ interface Koofr {
     fun read(place: String, path: String, maxBytes: Int): ByteArray
 
     /**
+     * A file's bytes from byte [from] on, as a stream to read as it comes, e.g. an episode's video, gigabytes, into
+     * MetaOS's bucket (MediaImports); the caller closes it
+     */
+    fun download(place: String, path: String, from: Long): InputStream
+
+    /**
      * A thumbnail Koofr makes of an image, as wide as its [size] says: small (64 px), shmedium (128), medium (384),
      * large (512) or huge
      */
@@ -76,6 +84,9 @@ annotation class ConditionalOnKoofr
 
 // The SDK's own client waits forever on a stalled connection
 private class TimeoutClient : Client<BasicRequest>() {
+    /** The Range a download on this thread asks for, as the SDK's DownloadOptions have none */
+    val range = ThreadLocal<String?>()
+
     override fun createRequest(url: String, method: Request.Method): BasicRequest {
         val connection = URI(url).toURL().openConnection() as HttpURLConnection
         connection.connectTimeout = 10_000
@@ -83,7 +94,10 @@ private class TimeoutClient : Client<BasicRequest>() {
         connection.requestMethod = method.name
         connection.doInput = true
         connection.doOutput = method == Request.Method.PUT || method == Request.Method.POST
-        return object : BasicRequest(connection) {}.apply { addHeader("X-Koofr-Version", "2.1") }
+        return object : BasicRequest(connection) {}.apply {
+            addHeader("X-Koofr-Version", "2.1")
+            range.get()?.let { addHeader("Range", it) }
+        }
     }
 }
 
@@ -103,7 +117,8 @@ class KoofrStorage(
     @Value("\${metaos.koofr.places:}") private val onlyPlaces: String = "",
 ) : Koofr {
 
-    private val api = Api("https://app.koofr.net/api/v2", HttpBasicAuthenticator(email, appPassword), TimeoutClient())
+    private val client = TimeoutClient()
+    private val api = Api("https://app.koofr.net/api/v2", HttpBasicAuthenticator(email, appPassword), client)
 
     private fun files(place: String) = api.mounts().mount(place).files()
 
@@ -155,6 +170,25 @@ class KoofrStorage(
 
     override fun read(place: String, path: String, maxBytes: Int): ByteArray = call {
         files(place).download(path, null).downloadStream.use { it.readNBytes(maxBytes) }
+    }
+
+    // Asked for from where it's to be read; a whole file, as when Koofr doesn't take the Range, is read past that first
+    override fun download(place: String, path: String, from: Long): InputStream = call {
+        val size = requireNotNull(file(place, path)?.size) { "$path isn't a file in Koofr" }
+        val download = try {
+            client.range.set(if (from > 0) "bytes=$from-" else null)
+            files(place).download(path, null)
+        } finally {
+            client.range.remove()
+        }
+        when (download.contentLength) {
+            size - from, null -> download.downloadStream
+            size -> download.downloadStream.also { it.skipNBytes(from) }
+            else -> {
+                download.close()
+                throw IOException("Koofr sent ${download.contentLength} bytes of $path from $from, of $size")
+            }
+        }
     }
 
     override fun thumbnail(place: String, path: String, size: String): KoofrImage = call {

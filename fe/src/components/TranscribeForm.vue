@@ -42,6 +42,8 @@ async function find() {
   error.value = undefined
   try {
     const data = await graphql<{ episode: EpisodeFiles | null }>(EPISODE_FILES, { ref: code })
+    // Its clips' finals are cut from its video, whose transcript they have already
+    if (data.episode) data.episode.media = data.episode.media.filter((file) => file.kind !== 'CLIP')
     episode.value = data.episode
     media.value = data.episode ? defaultFile(data.episode)?.id ?? data.episode.media[0]?.id ?? '' : ''
     if (data.episode) language.value = languageOf(data.episode)

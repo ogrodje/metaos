@@ -5,6 +5,7 @@ resources:
 - deployment-web.yaml
 - deployment-patreon-gateway.yaml
 - deployment-scrapers.yaml
+- deployment-clipper.yaml
 - deployment-temporal.yaml
 - deployment-unleash.yaml
 
@@ -32,6 +33,8 @@ images:
 - name: registry.folk-decibel.ts.net/metaos/patreon-gateway
   newTag: latest
 - name: registry.folk-decibel.ts.net/metaos/scrapers
+  newTag: latest
+- name: registry.folk-decibel.ts.net/metaos/clipper
   newTag: latest
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
