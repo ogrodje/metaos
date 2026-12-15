@@ -90,10 +90,18 @@ class FakeAgentWorkflowImpl : AgentWorkflow {
 
     override fun run(task: AgentTask): AgentAnswer = withSlot(AGENTS_SLOTS, granted) {
         val agent = Workflow.newActivityStub(FakeAgentActivities::class.java, FAKE_CALLS)
-        while (agent.holding()) Workflow.sleep(Duration.ofMillis(50))
+        // Held on timers and calls a cancel doesn't cancel (awaitWithin), which ends the wait at once: Temporal's test
+        // server refuses to cancel a timer that fired meanwhile, and the agent was stuck, holding its turn
+        while (holding(agent)) awaitWithin(Duration.ofMillis(50)) { false }
         val reply = agent.answer(task)
         reply.refuse?.let { throw ApplicationFailure.newNonRetryableFailure(it, "AgentRefused") }
         AgentAnswer(checkNotNull(reply.text), reply.model)
+    }
+
+    private fun holding(agent: FakeAgentActivities): Boolean {
+        var holding = false
+        Workflow.newDetachedCancellationScope { holding = agent.holding() }.run()
+        return holding
     }
 }
 
