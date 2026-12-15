@@ -7,8 +7,8 @@ import java.time.format.DateTimeFormatter
 
 /**
  * When an event of Tehnološki park Ljubljana is, from its page's "Datum dogodka:", in one of three ways: a range of
- * days ("07. 05. 2025 - 16. 05. 2025"), a day and a time ("17. 04. 2025 ob 11:00", which lasts two hours), or a day.
- * Only a day with a time has its start's time; no end has one.
+ * days ("07. 05. 2025 - 16. 05. 2025"), a day and a time ("17. 04. 2025 ob 11:00", two hours by default), or a day.
+ * Only a day with a time has its start's time; a stated duration can supply its end time.
  */
 object TehnoloskiParkLjubljanaDurationParser {
     /** A start and an end, each with whether it has its time */
@@ -24,13 +24,18 @@ object TehnoloskiParkLjubljanaDurationParser {
 
     private fun LocalDateTime.instant() = atZone(LJUBLJANA).toInstant()
 
-    fun parse(raw: String): Duration {
+    private val minutes = Regex("""(?im)^\s*Trajanje:\s*(približno\s+|okoli\s+|cca\.?\s+)?(\d{1,3})\s*min(?:ut[aei]?)?\.?\s*$""")
+
+    fun parse(raw: String, description: String? = null): Duration {
         range.matchEntire(raw)?.let { m ->
             return Duration(at(m.groupValues[1], "00:00").instant(), false, at(m.groupValues[2], "23:59").instant(), false)
         }
         dayWithTime.matchEntire(raw)?.let { m ->
             val start = at(m.groupValues[1], m.groupValues[2]).instant()
-            return Duration(start, true, start.plusSeconds(2 * 60 * 60), false)
+            val stated = minutes.findAll(description.orEmpty()).singleOrNull()
+            val length = stated?.groupValues?.get(2)?.toLong()?.takeIf { it > 0 }
+            val exact = length != null && stated.groupValues[1].isEmpty()
+            return Duration(start, true, start.plusSeconds((length ?: 120L) * 60), exact)
         }
         day.matchEntire(raw)?.let { m ->
             return Duration(at(m.groupValues[1], "00:00").instant(), false, at(m.groupValues[1], "23:59").instant(), false)

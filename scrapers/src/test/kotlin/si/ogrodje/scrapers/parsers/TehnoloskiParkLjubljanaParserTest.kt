@@ -99,7 +99,9 @@ class TehnoloskiParkLjubljanaParserTest {
         assertEquals(Location("G-Gravity Incubator, Milano, Italija"), place("tp-tiger-hackathon.html"))
         // A webinar that doesn't say where, and "Kje začeti z avtomatizacijo:" isn't a place
         assertEquals(Location.NONE, place("tp-avtomatizacija-marketinga.html"))
-        assertTrue(events.all { it.locationName == null && it.locationAddress == null })
+        assertEquals("Online", event("tp-9008").locationName)
+        assertTrue(events.filterNot { it.externalId == "tp-9008" }.all { it.locationName == null })
+        assertTrue(events.all { it.locationAddress == null })
     }
 
     @Test
@@ -129,5 +131,19 @@ class TehnoloskiParkLjubljanaParserTest {
     fun `takes tp-lj si's urls only`() {
         assertTrue(TehnoloskiParkLjubljanaParser.accepts(SourceField.WEBSITE, URI("https://www.tp-lj.si")))
         assertFalse(TehnoloskiParkLjubljanaParser.accepts(SourceField.WEBSITE, URI("https://www.gzs.si")))
+    }
+
+    @Test
+    fun `published minutes override the default and preserve uncertainty`() {
+        val parser = TehnoloskiParkLjubljanaDurationParser
+        val date = "16. 12. 2026 ob 19:30"
+        val show = parser.parse(date, "YouTube\nTrajanje: približno 25 minut\nPrijave")
+        assertEquals(show.start.plusSeconds(1500), show.end)
+        assertFalse(show.hasEndTime)
+        val session = parser.parse(date, "Trajanje: 45 minut")
+        assertEquals(session.start.plusSeconds(2700), session.end)
+        assertTrue(session.hasEndTime)
+        assertEquals(parser.parse(date), parser.parse(date, "Odmor: 25 minut"))
+        assertEquals(Location.ONLINE, Location.NONE.withOnlineFallback("Na spletni Finančni kliniki bomo predstavili razpis."))
     }
 }

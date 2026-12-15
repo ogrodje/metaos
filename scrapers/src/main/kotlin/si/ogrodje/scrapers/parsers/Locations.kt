@@ -14,7 +14,14 @@ import java.text.Normalizer
 data class Location(val name: String? = null, val address: String? = null) {
     val isEmpty: Boolean get() = name == null && address == null
 
+    fun withOnlineFallback(description: String?): Location =
+        if (isEmpty && (isWebinar(description) || onlineClinic.containsMatchIn(description.orEmpty()))) ONLINE else this
+
     companion object {
+        private val webinar = Regex("""(?iu)\b(?:na (?:brezplačnem )?spletnem seminarju|spletni seminar)\b""")
+        private val onlineClinic = Regex("""(?iu)\bna spletni finančni kliniki\b""")
+        fun isWebinar(description: String?) = webinar.containsMatchIn(description.orEmpty())
+
         const val ONLINE_NAME = "Online"
         val ONLINE = Location(ONLINE_NAME, null)
         val NONE = Location()

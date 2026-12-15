@@ -67,16 +67,17 @@ object TehnoloskiParkLjubljanaParser : Parser {
         val body = page.selectFirst(".eventDetail")?.clone()
         body?.select(".pageTitle, .figure, .eventDate, .btn, .eli")?.remove()
         val description = body?.let { EventText.linesOf(it.html()).joinToString("\n").ifBlank { null } }
+        val venue = location.withOnlineFallback(description)
         val placed = event.copy(
             description = description,
             descriptionIsFallback = description == null,
-            locationName = location.name,
-            locationAddress = location.address,
+            locationName = venue.name,
+            locationAddress = venue.address,
         )
         return try {
             val raw = page.selectFirst("p.eventDate")?.text()
                 ?.replace("Datum dogodka: ", "")?.trim() ?: throw NoSuchElementException("No duration found")
-            val duration = TehnoloskiParkLjubljanaDurationParser.parse(raw)
+            val duration = TehnoloskiParkLjubljanaDurationParser.parse(raw, description)
             placed.copy(
                 start = duration.start,
                 hasStartTime = duration.hasStartTime,
