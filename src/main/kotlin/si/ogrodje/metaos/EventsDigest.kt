@@ -170,8 +170,8 @@ interface DigestActivities {
 @ActivityImpl(taskQueues = [WORKFLOWS_QUEUE])
 class DigestActivitiesImpl(
     private val events: Events, private val discord: DigestWebhook,
-    @Value("\${DISCORD_EVENTS_WEBHOOK:}") private val liveUrl: String,
-    @Value("\${DISCORD_EVENTS_TEST_WEBHOOK:}") private val testUrl: String,
+    @Value("\${metaos.discord.events-webhook:}") private val liveUrl: String,
+    @Value("\${metaos.discord.events-test-webhook:}") private val testUrl: String,
 ) : DigestActivities {
     override fun prepareDigest(monday: String): List<DigestMessage> {
         val week = LocalDate.parse(monday)
@@ -297,8 +297,8 @@ class EventsDigestWorkflowImpl : EventsDigestWorkflow {
 @Component
 class EventsDigests(
     private val client: ObjectProvider<WorkflowClient>,
-    @Value("\${DISCORD_EVENTS_WEBHOOK:}") private val liveUrl: String,
-    @Value("\${DISCORD_EVENTS_TEST_WEBHOOK:}") private val testUrl: String,
+    @Value("\${metaos.discord.events-webhook:}") private val liveUrl: String,
+    @Value("\${metaos.discord.events-test-webhook:}") private val testUrl: String,
 ) {
     @Scheduled(fixedDelay = 5, timeUnit = TimeUnit.MINUTES)
     fun weekly() {
