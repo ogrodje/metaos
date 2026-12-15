@@ -61,11 +61,14 @@ metadata:
 spec:
   # Two, so one keeps answering while the other restarts or rolls out; MCP is stateless for that (application.properties)
   replicas: 2
-  # One new pod at a time, while both old ones keep serving. Both at once was a minute or two faster, until a deploy that
-  # changed every image started two more JVMs beside a second Keycloak and a new patreon-gateway, past what the node,
-  # shared and at 85% of its memory, had: it thrashed until it was reset
+  # Both new pods at once, while both old ones keep serving: a minute faster than one at a time (some 55 s each to be
+  # ready). On ogrodje-one it was one at a time from 2026-10-27, when a deploy that changed every image started two more
+  # JVMs beside a second Keycloak and a new patreon-gateway, past what its one node, shared and at 85% of its memory,
+  # had: it thrashed until it was reset. On Elysium, MetaOS's pods ask for more than they use (k8s/elysium: 1536Mi; they
+  # take about 1 GiB, 2026-12-15), so the scheduler starts a new one only where there's room, and one it can't place
+  # waits for an old one to go, as one at a time did
   strategy:
-    rollingUpdate: { maxSurge: 1, maxUnavailable: 0 }
+    rollingUpdate: { maxSurge: 100%, maxUnavailable: 0 }
   selector: { matchLabels: { app: metaos } }
   template:
     metadata: { labels: { app: metaos } }

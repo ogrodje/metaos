@@ -154,6 +154,17 @@ tasks.withType<Test> {
     // in memory, for the next test class that asks for the same: Gradle's default 512 MB ran out once there were the
     // clips' too, in YouTubeTest's uploads, which pass alone. Three JVMs of 1 GB fit CI's runners (16 GB) with Postgres.
     maxHeapSize = "1g"
+    // -PtestShard=<n>/<of>: only the nth of so many parts of the test classes, by their names' hash, so CI runs them on
+    // that many runners at once (.github/workflows). A class's nested classes go with it; the rest of the test classes
+    // stay on the classpath, Gradle only doesn't look for tests in them
+    providers.gradleProperty("testShard").orNull?.let { shard ->
+        val (n, of) = shard.split("/").map(String::toInt)
+        require(n in 1..of) { "-PtestShard=$shard: <n>/<of>, with n from 1 to of" }
+        exclude { file ->
+            val testClass = file.name.substringBefore('$').substringBefore('.')
+            !file.isDirectory && Math.floorMod(testClass.hashCode(), of) != n - 1
+        }
+    }
     // Conscrypt (Cloud Storage's TLS) loads its native library, which Java warns will soon need this
     jvmArgs("--enable-native-access=ALL-UNNAMED")
     // -PmcpTools=update (or breaking) has McpToolsTest write the MCP tools' snapshot and version: `just mcp-tools`
