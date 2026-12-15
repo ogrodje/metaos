@@ -3,8 +3,12 @@ package si.ogrodje.metaos
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import java.io.IOException
+import java.net.InetAddress
 import java.net.ServerSocket
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -42,6 +46,34 @@ class PublicWebTest {
         ).forEach { url ->
             val e = assertThrows<PreviewUnavailable>(url) { public.get(url, "*/*", 1_000) }
             assertFalse(e.message!!.contains("secret"), e.message)
+        }
+    }
+
+    @Test
+    fun `connects only to the address it looked up, so DNS that answers otherwise the second time reaches nothing private`() {
+        ServerSocket(0, 50, InetAddress.getLoopbackAddress()).use { server ->
+            val reached = AtomicInteger()
+            thread(isDaemon = true) {
+                while (true) runCatching { server.accept() }.getOrNull()?.also { reached.incrementAndGet() }?.close() ?: break
+            }
+            // Public the first time, this machine every time after that
+            val answers = ArrayDeque(listOf(InetAddress.getByName("2001:db8::1")))
+            val web = PublicWeb(allowLocal = true, bodySeconds = 1) { listOf(answers.removeFirstOrNull() ?: InetAddress.getLoopbackAddress()) }
+            assertThrows<Exception> { web.get("http://localhost:${server.localPort}/", "*/*", 1_000) }
+            assertEquals(0, reached.get())
+        }
+    }
+
+    @Test
+    fun `names the host over TLS (SNI), though it connects to the address looked up`() {
+        ServerSocket(0, 50, InetAddress.getLoopbackAddress()).use { server ->
+            // The client's hello, then nothing: no other connection, no answer
+            val hello = CompletableFuture.supplyAsync {
+                server.accept().use { server.close(); it.soTimeout = 5_000; ByteArray(4096).let { b -> String(b, 0, it.getInputStream().read(b), Charsets.ISO_8859_1) } }
+            }
+            val web = PublicWeb(allowLocal = true, bodySeconds = 1) { listOf(InetAddress.getLoopbackAddress()) }
+            assertThrows<IOException> { web.get("https://metaos.example:${server.localPort}/", "*/*", 1_000) }
+            assertTrue("metaos.example" in hello.get(5, TimeUnit.SECONDS))
         }
     }
 

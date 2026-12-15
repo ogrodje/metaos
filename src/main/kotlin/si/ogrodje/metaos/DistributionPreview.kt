@@ -14,6 +14,15 @@ import io.temporal.spring.boot.WorkflowImpl
 import io.temporal.workflow.Workflow
 import io.temporal.workflow.WorkflowInterface
 import io.temporal.workflow.WorkflowMethod
+import org.apache.http.client.config.RequestConfig
+import org.apache.http.client.methods.HttpGet
+import org.apache.http.config.RegistryBuilder
+import org.apache.http.conn.DnsResolver
+import org.apache.http.conn.socket.ConnectionSocketFactory
+import org.apache.http.conn.socket.PlainConnectionSocketFactory
+import org.apache.http.conn.ssl.SSLConnectionSocketFactory
+import org.apache.http.impl.client.HttpClients
+import org.apache.http.impl.conn.PoolingHttpClientConnectionManager
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import org.slf4j.LoggerFactory
@@ -34,9 +43,6 @@ import java.net.Inet6Address
 import java.net.InetAddress
 import java.net.URI
 import java.net.URLEncoder
-import java.net.http.HttpClient
-import java.net.http.HttpRequest
-import java.net.http.HttpResponse
 import java.nio.charset.Charset
 import java.time.Duration
 import java.time.OffsetDateTime
@@ -124,46 +130,70 @@ private fun embeddedIpv4(bytes: ByteArray): InetAddress? {
 class PublicWeb(
     @Value("\${metaos.previews.allow-local:false}") private val allowLocal: Boolean,
     @Value("\${metaos.previews.body-seconds:30}") private val bodySeconds: Long,
+    // DNS, which tests answer themselves
+    private val lookup: (String) -> List<InetAddress> = { InetAddress.getAllByName(it).toList() },
 ) {
 
-    private val http = HttpClient.newBuilder()
-        .connectTimeout(Duration.ofSeconds(10))
-        .followRedirects(HttpClient.Redirect.NEVER)
+    // Apache's HttpClient (4.5, Google's API client brings it) connects to what its DnsResolver answered, so a host is
+    // looked up and checked once, an IP address in the URL too; TLS still verifies the host's name and sends it (SNI).
+    // No retries, which would look the host up again, no proxy, which would look it up itself, and no redirects, which
+    // get() follows, checking each
+    private val http = HttpClients.custom()
+        .setConnectionManager(
+            PoolingHttpClientConnectionManager(
+                RegistryBuilder.create<ConnectionSocketFactory>()
+                    .register("http", PlainConnectionSocketFactory.getSocketFactory())
+                    .register("https", SSLConnectionSocketFactory.getSocketFactory())
+                    .build(),
+                DnsResolver { addresses(it).toTypedArray() },
+            ).apply { maxTotal = 50; defaultMaxPerRoute = 10 },
+        )
+        .setDefaultRequestConfig(
+            RequestConfig.custom().setConnectTimeout(10_000).setSocketTimeout(20_000)
+                .setConnectionRequestTimeout(10_000).setRedirectsEnabled(false).build(),
+        )
+        .disableRedirectHandling()
+        .disableAutomaticRetries()
+        .disableCookieManagement()
+        .disableContentCompression()
         .build()
 
     fun get(url: String, accept: String, maxBytes: Int): WebPage {
         var current = runCatching { URI(url) }.getOrElse { throw PreviewUnavailable("$url is not a URL") }
         repeat(MAX_REDIRECTS + 1) {
             check(current)
-            val request = HttpRequest.newBuilder(current)
-                .header("User-Agent", USER_AGENT)
-                .header("Accept", accept)
-                .header("Accept-Language", "sl,en;q=0.8")
-                .timeout(Duration.ofSeconds(20))
-                .GET()
-                .build()
+            val request = HttpGet(current).apply {
+                setHeader("User-Agent", USER_AGENT)
+                setHeader("Accept", accept)
+                setHeader("Accept-Language", "sl,en;q=0.8")
+            }
+            // A socket timeout is a read's: a server that trickles its headers is let go after 20 s too
+            val headersDue = watchdogs.schedule({ request.abort() }, 20, TimeUnit.SECONDS)
             val response = try {
-                http.send(request, HttpResponse.BodyHandlers.ofInputStream())
+                http.execute(request)
             } catch (e: IOException) {
                 throw IOException("${current.host} can't be reached: ${e.message ?: e.javaClass.simpleName}", e)
+            } finally {
+                headersDue.cancel(false)
             }
-            val location = response.headers().firstValue("Location").orElse(null)
-            if (response.statusCode() in 300..399 && location != null) {
-                response.body().close()
+            val status = response.statusLine.statusCode
+            val location = response.getFirstHeader("Location")?.value
+            if (status in 300..399 && location != null) {
+                response.close()
                 current = runCatching { current.resolve(location.trim()) }.getOrElse { throw PreviewUnavailable("${current.host} redirects to $location") }
                 return@repeat
             }
-            val body = readWithin(response.body(), current.host, maxBytes)
-            return WebPage(current, response.statusCode(), response.headers().firstValue("Content-Type").orElse(null), body)
+            val body = response.use { readWithin(it.entity?.content ?: InputStream.nullInputStream(), current.host, maxBytes, request::abort) }
+            return WebPage(current, status, response.getFirstHeader("Content-Type")?.value, body)
         }
         throw PreviewUnavailable("${current.host} redirects more than $MAX_REDIRECTS times")
     }
 
-    // The request's timeout ends with the headers: a server that stalls its body would hold its reader (e.g. Images'
-    // lock) for ever, so a watchdog closes the stream when the body takes too long
-    private fun readWithin(stream: InputStream, host: String, maxBytes: Int): ByteArray {
+    // The socket timeout is a read's: a server that trickles its body would hold its reader (e.g. Images' lock) for
+    // long, so a watchdog aborts the request, which closes its socket, when the body takes too long
+    private fun readWithin(stream: InputStream, host: String, maxBytes: Int, cancel: () -> Unit): ByteArray {
         val tooSlow = AtomicBoolean()
-        val watchdog = watchdogs.schedule({ tooSlow.set(true); runCatching { stream.close() } }, bodySeconds, TimeUnit.SECONDS)
+        val watchdog = watchdogs.schedule({ tooSlow.set(true); cancel() }, bodySeconds, TimeUnit.SECONDS)
         try {
             return stream.use { it.readNBytes(maxBytes) }
         } catch (e: IOException) {
@@ -182,14 +212,18 @@ class PublicWeb(
         if (!allowLocal && (uri.userInfo != null || uri.port !in listOf(-1, 443))) {
             throw PreviewUnavailable("MetaOS fetches from $host's https port only, and from an address with no login in it")
         }
+    }
+
+    private fun addresses(host: String): List<InetAddress> {
         val addresses = try {
-            InetAddress.getAllByName(host)
+            lookup(host)
         } catch (e: IOException) {
             throw PreviewUnavailable("$host isn't on the internet: ${e.message}")
         }
         if (!allowLocal && addresses.any { !isPublicAddress(it) }) {
             throw PreviewUnavailable("$host is a private address, which MetaOS doesn't fetch from")
         }
+        return addresses
     }
 
     private companion object {
