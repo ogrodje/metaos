@@ -510,19 +510,16 @@ class ClipSuggestionsWorkflowImpl : ClipSuggestionsWorkflow {
             val answer = Async.function(agent::run, task)
             // The row says RUNNING once the agent has its turn, which it waits for among the agents: looked at soon,
             // as a turn nobody else holds is given at once, then every check; after that, the answer is waited for with
-            // no timer. A sleep, never a timer cancelled once the answer is in: Temporal's test server refuses to cancel
-            // one that fired meanwhile (CancelTimer), which held a run in the tests' checks of 50 ms
+            // no timer. Its checks' timers are never cancelled (awaitWithin), as Temporal's test server refuses to
+            // cancel one that fired meanwhile
             var started = false
             var wait = minOf(order.checkMillis, FIRST_CHECK_MILLIS)
-            while (!started && !answer.isCompleted) {
-                Workflow.sleep(Duration.ofMillis(wait))
+            while (!started && !awaitWithin(Duration.ofMillis(wait)) { answer.isCompleted }) {
                 wait = order.checkMillis
-                if (!answer.isCompleted) {
-                    started = try {
-                        glance.agentStarted(order.runId, agentId)
-                    } catch (_: ActivityFailure) {
-                        false
-                    }
+                started = try {
+                    glance.agentStarted(order.runId, agentId)
+                } catch (_: ActivityFailure) {
+                    false
                 }
             }
             return quick.save(order, source, answer.get())

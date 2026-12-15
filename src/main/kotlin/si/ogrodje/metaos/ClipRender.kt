@@ -14,6 +14,7 @@ import io.temporal.spring.boot.ActivityImpl
 import io.temporal.spring.boot.WorkflowImpl
 import io.temporal.workflow.Async
 import io.temporal.workflow.CancellationScope
+import io.temporal.workflow.Promise
 import io.temporal.workflow.Workflow
 import io.temporal.workflow.WorkflowInterface
 import io.temporal.workflow.WorkflowMethod
@@ -152,6 +153,20 @@ private val FIRST_WAIT: Duration = Duration.ofSeconds(30)
 private val LONGEST_WAIT: Duration = Duration.ofMinutes(10)
 
 /**
+ * Waits until [done], or [time] has passed, whichever comes first, and says whether it's [done], as Workflow.await(time,
+ * done) does, but on a timer that's never cancelled: when [done] comes first, or the workflow is cancelled, the timer is
+ * left to fire, to nothing. Temporal's test server refuses to cancel a timer that fired meanwhile (CancelTimer: "invalid
+ * history builder state for action"), which held a render in CI, and with it the clipper's turn; the real server takes it.
+ */
+internal fun awaitWithin(time: Duration, done: () -> Boolean): Boolean {
+    var timer: Promise<Void>? = null
+    Workflow.newDetachedCancellationScope { timer = Workflow.newTimer(time) }.run()
+    val tick = checkNotNull(timer)
+    Workflow.await { done() || tick.isCompleted }
+    return done()
+}
+
+/**
  * Runs [attempt] till it works, [TRIES] times at most, waiting on Temporal's timer in between, from [firstWait]; not
  * again once it's cancelled or the clipper refused what it was given (ClipperRefused), which trying again won't change
  */
@@ -228,14 +243,11 @@ class ClipRenderWorkflowImpl : ClipRenderWorkflow {
     // The clipper's render, asking how far it is now and then, which the row says by tens
     private fun rendered(order: RenderOrder, prepared: PreparedRender): RenderResult {
         val result = Async.function(clipper::render, prepared.request)
-        while (!result.isCompleted) {
-            Workflow.await(Duration.ofMillis(order.progressMillis)) { result.isCompleted }
-            if (!result.isCompleted) {
-                try {
-                    progress.renderProgress(order.clipId)
-                } catch (_: ActivityFailure) {
-                    // The next time, then
-                }
+        while (!awaitWithin(Duration.ofMillis(order.progressMillis)) { result.isCompleted }) {
+            try {
+                progress.renderProgress(order.clipId)
+            } catch (_: ActivityFailure) {
+                // The next time, then
             }
         }
         return result.get()
