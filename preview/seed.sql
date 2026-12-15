@@ -299,7 +299,7 @@ INSERT INTO youtube_uploads (id, episode_id, media_id, media_name, title, status
    'S01E02 BONUS.mp4', 'Konsenz za vsakogar (bonus)', 'FAILED', NULL, 'YouTube turned it down as a duplicate of a video on the channel', NULL,
    'youtube-upload-7d000000-0000-4000-8000-000000000002', 'dev', now() - interval '5 days', now() - interval '5 days', now() - interval '5 days' + interval '3 minutes');
 
--- Clips (V46): S01E02's full video, its transcript by Soniox (a minute of it), its cameras as the clipper would have
+-- Clips (V50): S01E02's full video, its transcript by Soniox (a minute of it), its cameras as the clipper would have
 -- found them, and two clips of it, a draft and one whose render failed; a preview has no clipper (nor Temporal), so
 -- nothing renders, and the video isn't in the bucket
 INSERT INTO episode_media (id, episode_id, kind, name, path, content_type, size, uploader_id, uploader, duration, bitrate,
@@ -352,7 +352,7 @@ INSERT INTO clips (id, episode_id, media_id, media_name, transcript_id, title, s
    'FAILED', 'PREVIEW', '{VERTICAL}', 'The clipper couldn''t read S01E02.mp4: 403 Forbidden', 'dev', 'dev', 'dev', 'dev',
    now() - interval '1 day', now() - interval '1 day', now() - interval '1 day' + interval '2 minutes');
 
--- Finding moments (V47): a run an agent finished, and the moment it suggested, which nobody has accepted or dismissed;
+-- Finding moments (V51): a run an agent finished, and the moment it suggested, which nobody has accepted or dismissed;
 -- a preview has no agents, so Find moments says they're off there
 INSERT INTO clip_suggestion_runs (id, episode_id, media_id, media_name, transcript_id, status, count, notes, model, found,
                                   workflow_id, requester_id, requester, created_at, started_at, finished_at) VALUES

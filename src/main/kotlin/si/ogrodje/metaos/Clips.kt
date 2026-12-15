@@ -176,7 +176,7 @@ data class ClipPreviewDto(
 )
 
 /**
- * A clip of one of an episode's videos (V46__clips.sql), cut by its transcript's words, rendered by its workflow
+ * A clip of one of an episode's videos (V50__clips.sql), cut by its transcript's words, rendered by its workflow
  * ([ClipRenderWorkflow]); made by [creatorId] (their Keycloak user ID, and their username then). Its JSON is sent as
  * text, which Postgres takes for JSON (stringtype=unspecified). The episode and the file are linked by ID, as comments
  * are; the clip is soft-deleted.

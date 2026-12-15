@@ -87,7 +87,7 @@ CREATE TABLE youtube_export_entries
 
 CREATE INDEX youtube_export_entries_export_id_idx ON youtube_export_entries (export_id, video_id);
 
--- Fetching from an export is a source of an episode's video like the others (V48__media_imports.sql)
+-- Fetching from an export is a source of an episode's video like the others (V52__media_imports.sql)
 ALTER TABLE media_imports
     DROP CONSTRAINT media_imports_source_kind_check,
     ADD CONSTRAINT media_imports_source_kind_check CHECK (source_kind IN ('DROPBOX', 'KOOFR', 'YOUTUBE_EXPORT', 'PATREON'));

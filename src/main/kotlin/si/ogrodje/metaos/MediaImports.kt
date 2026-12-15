@@ -65,7 +65,7 @@ enum class MediaImportStatus {
 }
 
 /**
- * An episode's full video being fetched into MetaOS's bucket (V48__media_imports.sql) from where it already is, one of
+ * An episode's full video being fetched into MetaOS's bucket (V52__media_imports.sql) from where it already is, one of
  * its [VideoSources], from when it's asked for till it's the episode's file, failed or was cancelled, as its workflow
  * goes ([EpisodeVideoImportWorkflow]), which keeps this up to date, for MetaOS's pages and tools, and what was fetched
  * when, from where, by whom. The episode and the file it made are linked by ID, as transcriptions' are.

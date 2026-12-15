@@ -457,6 +457,11 @@ class PublicDownloads(@Value("\${metaos.previews.allow-local:false}") private va
         val local = allowLocal && uri.scheme == "http"
         require(uri.scheme == "https" || local) { "MetaOS fetches videos over https only, not from ${shown(uri)}" }
         val host = requireNotNull(uri.host) { "${shown(uri)} has no host" }
+        // A file on the web is on its https port, with no login in its address, as PublicWeb fetches pages: any other
+        // port asks what else a host runs
+        require(allowLocal || (uri.userInfo == null && uri.port in listOf(-1, 443))) {
+            "MetaOS fetches videos from $host's https port only, and from an address with no login in it"
+        }
         val addresses = try {
             InetAddress.getAllByName(host)
         } catch (e: IOException) {

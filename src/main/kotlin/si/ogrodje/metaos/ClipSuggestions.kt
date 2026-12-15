@@ -81,7 +81,7 @@ enum class ClipSuggestionStatus(val on: Boolean) {
 data class ClipSuggestionData(val runId: UUID, val rank: Int, val reason: String, val score: Int? = null)
 
 /**
- * One time an agent read one of an episode's videos' transcript for moments to clip (V47__clip_suggestions.sql), from
+ * One time an agent read one of an episode's videos' transcript for moments to clip (V51__clip_suggestions.sql), from
  * when it's asked for till it's done, as its workflow ([ClipSuggestionsWorkflow]) keeps it; asked by [requesterId]
  * (their Keycloak user ID, and their username then). The video is none till it's known, while the episode has none.
  */
@@ -509,13 +509,15 @@ class ClipSuggestionsWorkflowImpl : ClipSuggestionsWorkflow {
             )
             val answer = Async.function(agent::run, task)
             // The row says RUNNING once the agent has its turn, which it waits for among the agents: looked at soon,
-            // as a turn nobody else holds is given at once and an agent may be done within a check, then every check
+            // as a turn nobody else holds is given at once, then every check; after that, the answer is waited for with
+            // no timer. A sleep, never a timer cancelled once the answer is in: Temporal's test server refuses to cancel
+            // one that fired meanwhile (CancelTimer), which held a run in the tests' checks of 50 ms
             var started = false
             var wait = minOf(order.checkMillis, FIRST_CHECK_MILLIS)
-            while (!answer.isCompleted) {
-                Workflow.await(Duration.ofMillis(wait)) { answer.isCompleted }
+            while (!started && !answer.isCompleted) {
+                Workflow.sleep(Duration.ofMillis(wait))
                 wait = order.checkMillis
-                if (!answer.isCompleted && !started) {
+                if (!answer.isCompleted) {
                     started = try {
                         glance.agentStarted(order.runId, agentId)
                     } catch (_: ActivityFailure) {

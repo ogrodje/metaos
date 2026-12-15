@@ -271,4 +271,14 @@ class YouTubeExportArchivesTest {
         assertEquals(Instant.ofEpochSecond(1_796_000_000), signedUrlExpiry("https://storage.googleapis.com/b/o.zip?GoogleAccessId=x&Expires=1796000000&Signature=y"))
         assertNull(signedUrlExpiry("https://takeout-download.usercontent.google.com/download/part-1.zip?j=abc&i=0"))
     }
+
+    @Test
+    fun `fetches a file from a host's https port only, with no login in its address, as PublicWeb does`() {
+        val web = PublicDownloads(allowLocal = false)
+        for (url in listOf("http://example.com/a.mp4", "https://example.com:8443/a.mp4", "https://user:secret@example.com/a.mp4")) {
+            assertFailsWith<IllegalArgumentException>(url) { web.open(url, emptyMap(), 0) }
+        }
+        val refused = assertFailsWith<IllegalArgumentException> { web.open("https://user:secret@example.com/a.mp4?sig=x", emptyMap(), 0) }
+        assertTrue("secret" !in refused.message.orEmpty() && "sig=x" !in refused.message.orEmpty(), refused.message)
+    }
 }

@@ -214,7 +214,7 @@ enum class YouTubeExportStatus {
 }
 
 /**
- * An export of the channel's videos (V49__youtube_exports.sql), from when it's asked for till it's read, which its
+ * An export of the channel's videos (V53__youtube_exports.sql), from when it's asked for till it's read, which its
  * workflow keeps up to date ([YouTubeExportWorkflow]). Never its links, which are its [YouTubeExportPart]s'.
  */
 @Entity

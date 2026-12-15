@@ -411,10 +411,10 @@ What it's given, and why:
 - **Ranked below everything else** (`metaos-background`, value −100, `preemptionPolicy: Never`): a pod without a
   PriorityClass is at 0, so when a node needs room for MetaOS, Postgres or a rollout, the scheduler evicts the render,
   and Temporal runs it again once there's room; Clipper never evicts anything itself.
-- **Small requests, firm limits**: 250m and 1 GiB reserved, so idle it takes little of the platform nodes (at 37% of
-  their CPU and 55% of their memory requested on 2026-12-04), and 2 CPUs and 3 GiB at most, which a render can't pass:
-  the one place in `k8s/base` with a CPU limit, as ffmpeg's encode would take every core it finds. Both until the
-  spike's numbers (a 60 s vertical final in about its own length on 2 CPUs).
+- **Requests from the spike, firm limits**: 1 CPU and 2 GiB reserved (the platform nodes had 37% of their CPU and 55%
+  of their memory requested on 2026-12-04), and 2 CPUs and 4 GiB at most, which a render can't pass: the one place in
+  `k8s/base` with a CPU limit, as ffmpeg's encode would take every core it finds. The spike's numbers
+  (clipper/README.md): a 60 s final in both formats peaked at 1.3 GiB natively, and takes a minute or two on 2 CPUs.
 - **A render finishes across a deploy**: `terminationGracePeriodSeconds: 900`, with the worker's graceful shutdown
   waiting for its activity; the new pod starts polling meanwhile (`maxSurge: 1`), so the deploy doesn't wait for it, and
   MetaOS's slot `clipper` keeps a second render from starting. One cut off after that times out its heartbeat
@@ -423,7 +423,7 @@ What it's given, and why:
   evicted, and the render runs again.
 - **No secrets**: it reads the source and sends its renders through URLs MetaOS signs, so it holds no bucket key;
   Sentry's DSN comes from `metaos-config`, as the scrapers'.
-- **Its NetworkPolicy**: out to DNS, Temporal's 7233 and 443 on public addresses (Cloud Storage, Sentry), as the
+- **Its NetworkPolicy**: out to the cluster's DNS (kube-dns), Temporal's 7233 and 443 on public addresses (Cloud Storage, Sentry), as the
   scrapers', IPv4 only; in, nothing but the kubelet's probes and, once Elysium has one, Prometheus on 8092.
 - **One pod, no autoscaling** for now. If one isn't enough: KEDA, which scales a Deployment by a Temporal queue's
   backlog, from none while idle, at the cost of an operator to keep; or a node pool of its own, tainted as the
