@@ -1827,13 +1827,14 @@ as `metaos-deployer`, which may change only MetaOS's objects there (`just elysiu
 [`k8s/README.md`](k8s/README.md) has the manifests, the one-time setup and the `just` recipes for deploying by hand
 (`just deploy elysium`). [`DEPLOY.md`](DEPLOY.md) explains the setup, the decisions behind it and what is left to do.
 
-- Pull requests run the same tests, [`.github/workflows/test.yml`](.github/workflows/test.yml) (the check `test`),
-  which master's ruleset `master: tests pass` requires; and a person's approval, which `master: reviewed` requires of
-  everyone but repository admins (since 2026-12-03, so that Elysium's, elysium-og's, are reviewed before they're
-  merged; a ruleset can't single one account out). Admins bypass both, so they can still push to `master`, and merge
-  their own without an approval: `gh pr merge --admin --squash`, or GitHub's "bypass rules" box. Auto-merge
-  (`gh pr merge --auto --squash`) merges a pull request once its tests pass and it's approved, and so deploys it; it
-  doesn't bypass, so it waits for an approval, an admin's own pull request's too.
+- Pull requests run the same tests, [`.github/workflows/test.yml`](.github/workflows/test.yml), each part a job of its
+  own, at once (the app's in three, the front-end, patreon-gateway, the scrapers, clipper), and the job `test`, which
+  passes once they all did: the check master's ruleset `master: tests pass` requires; and a person's approval, which
+  `master: reviewed` requires of everyone but repository admins (since 2026-12-03, so that Elysium's, elysium-og's, are
+  reviewed before they're merged; a ruleset can't single one account out). Admins bypass both, so they can still push to
+  `master`, and merge their own without an approval: `gh pr merge --admin --squash`, or GitHub's "bypass rules" box.
+  Auto-merge (`gh pr merge --auto --squash`) merges a pull request once its tests pass and it's approved, and so deploys
+  it; it doesn't bypass, so it waits for an approval, an admin's own pull request's too.
 
 - The pages are the front-end's own Deployment, `metaos-web`, also two pods: the tunnel sends MetaOS's paths
   (`/graphql`, `/events`, `/mcp`, `/.well-known`, `/koofr`, `/dropbox`, `/discord`, the probes) to MetaOS and everything else to
@@ -1860,8 +1861,8 @@ as `metaos-deployer`, which may change only MetaOS's objects there (`just elysiu
   oto.srv4all.net, until it was deleted on 2026-12-02), the tailnet's exit node, by the pod's `tailscale` container (an
   ephemeral machine, `PROD_PATREON_TAILSCALE_AUTHKEY`); while nuc8 is down, jobs wait and try again.
 - CI builds each image (`metaos`, `metaos-web`, `patreon-gateway`, `scrapers`, `clipper`, `keycloak`) in a job of its own, at once, each
-  building what goes in it first (and testing it, but for the app's, whose tests, the longest, are a job of their own
-  beside them), and the deploy waits for all seven. They get devenv.nix's JDK, Node and Yarn, the same versions, from
+  building what goes in it first (and testing it, but for the app's, whose tests, the longest, are three jobs of their
+  own beside them), and the deploy waits for all nine. They get devenv.nix's JDK, Node and Yarn, the same versions, from
   GitHub's setup actions rather than Nix ([`.github/actions/toolchain`](.github/actions/toolchain/action.yml), which
   has to follow devenv.nix), as entering devenv's shell took a minute a job, and production's ffmpeg and ffprobe for
   `MediaProbeTest` and clipper's tests. Gradle's configuration cache (MetaOS's, patreon-gateway's, the scrapers' and
@@ -1870,12 +1871,17 @@ as `metaos-deployer`, which may change only MetaOS's objects there (`just elysiu
   secret of CI's (infra/README.md, CI's secrets), so a run that didn't change the builds skips configuring them; a task
   it can't keep fails the build, so `test.yml` dry-runs the images' `bootJar`s too. CI's Gradle fetches Maven Central's
   artifacts through Google's mirror first (the toolchain's `maven-central-mirror.init.gradle.kts`), as Central answers
-  GitHub's runners 429 when their shared addresses have asked too often. The app's tests run in three JVMs (`-PtestForks=3`), with their Postgres pulled while Gradle starts. The test JVMs share one Postgres (Testcontainers' reuse, `TESTCONTAINERS_REUSE_ENABLE`, also in devenv,
+  GitHub's runners 429 when their shared addresses have asked too often. The app's tests run on three runners, a third
+  of the test classes each, by their names' hash (`-PtestShard=1/3`, `build.gradle.kts`), each in three JVMs
+  (`-PtestForks=3`), with their Postgres pulled while Gradle starts. The test JVMs share one Postgres (Testcontainers'
+  reuse, `TESTCONTAINERS_REUSE_ENABLE`, also in devenv,
   where it stays up between runs), on which the migrations run once, into a template named after them; each Spring
   context gets a copy of it, a database of its own, dropped with it (`TestcontainersConfig`). Tests that change no
-  beans or properties share one context. A rollout starts both new pods of the front-end at once and the app's one at
-  a time, while the old ones keep serving: both of the app's at once were a minute or two faster, until a deploy that
-  changed every image ran ogrodje-one's one node, shared and at 85% of its memory, out of it (2026-10-27). The images
+  beans or properties share one context. A rollout starts both new pods of the front-end and of the app at once, while
+  the old ones keep serving. The app's went one at a time on ogrodje-one from 2026-10-27, when a deploy that changed
+  every image ran its one node, shared and at 85% of its memory, out of it; on Elysium they ask for more memory than
+  they use, so the scheduler starts one only where there's room, and one that doesn't fit waits for an old one to go
+  (2026-12-15). The images
   are reproducible: their
   files have `SOURCE_DATE_EPOCH`'s time (`rewrite-timestamp`), not the build's, and the boot jars are too (no file
   timestamps, `AbstractArchiveTask`), so a layer that didn't change, e.g. the dependencies, is the blob the registry

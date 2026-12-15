@@ -1,7 +1,9 @@
 name: Test
 
 # The tests deploy.yml runs before it deploys, on every pull request: master's ruleset requires them (the check `test`),
-# so a pull request with auto-merge on (`gh pr merge --auto --squash`) is merged once they pass.
+# so a pull request with auto-merge on (`gh pr merge --auto --squash`) is merged once they pass. Each part is a job of
+# its own, at once, as GitHub's runners are free for a public repository: the app's tests in three, the front-end,
+# patreon-gateway, the scrapers and clipper; the job `test` is the check, and passes once they all did.
 
 on:
   pull_request:
@@ -17,16 +19,23 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  test:
+  # The app's tests, a third of their classes on each of three runners (-PtestShard, build.gradle.kts), as deploy.yml's
+  # are, whose caches on master these start from (setup-gradle's, by the job's ID). Testcontainers runs their Postgres
+  # on the runner's Docker, and MediaProbeTest production's ffprobe; three test JVMs on the runner's four CPUs
+  app:
+    name: app (${{ matrix.shard }}/3)
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      # Every part's failures, not only the first's
+      fail-fast: false
+      matrix:
+        shard: [ 1, 2, 3 ]
     steps:
       - uses: actions/checkout@v7
-
       - uses: ./.github/actions/toolchain
         with:
           java: true
-          node: true
           ffmpeg: true
           testcontainers: true
       - uses: gradle/actions/setup-gradle@v5
@@ -34,30 +43,67 @@ jobs:
           # Without a key setup-gradle doesn't keep Gradle's configuration cache between runs; GitHub's one secret of CI's
           # (infra/README.md, CI's secrets)
           cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
+      - name: Test the app
+        run: ./gradlew --build-cache test -PtestForks=3 -PtestShard=${{ matrix.shard }}/3
+      # What deploy.yml's image builds, as far as the configuration cache goes, which fails its build on a task it can't
+      # keep (#186's bootJar): a dry run stores it, without building it
+      - if: matrix.shard == 1
+        name: The boot jar's configuration cache
+        run: ./gradlew bootJar --dry-run
 
-      # The front-end's tests, type-check and build beside the app's tests, which take the longest; Testcontainers runs
-      # their Postgres on the runner's Docker. Then patreon-gateway's, the scrapers' and clipper's, builds of their own,
-      # which need no browser (clipper's render with the ffmpeg above)
-      - name: Test the app, the front-end, patreon-gateway, the scrapers and clipper
+  # The front-end's tests, type-check and build; patreon-gateway's, the scrapers' and clipper's tests, builds of their
+  # own, which need no browser (clipper's render with ffmpeg), and their boot jars' configuration cache, as the app's
+  part:
+    name: ${{ matrix.part }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: fe
+            node: true
+            run: cd fe && yarn test && yarn build
+          - part: patreon-gateway
+            java: true
+            run: ./gradlew --build-cache -p patreon-gateway test && ./gradlew -p patreon-gateway bootJar --dry-run
+          - part: scrapers
+            java: true
+            run: ./gradlew --build-cache -p scrapers test && ./gradlew -p scrapers bootJar --dry-run
+          - part: clipper
+            java: true
+            ffmpeg: true
+            run: ./gradlew --build-cache -p clipper test && ./gradlew -p clipper bootJar --dry-run
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/toolchain
+        with:
+          java: ${{ matrix.java || false }}
+          node: ${{ matrix.node || false }}
+          ffmpeg: ${{ matrix.ffmpeg || false }}
+      - if: matrix.java
+        uses: gradle/actions/setup-gradle@v5
+        with:
+          cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
+      - name: Test ${{ matrix.part }}
+        run: ${{ matrix.run }}
+
+  # The check master's ruleset requires. A job skipped because one it needs failed counts as passed there, so this one
+  # runs whatever happened to them (also when the run is cancelled), and fails unless they all passed
+  test:
+    needs: [ app, part ]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: All passed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
         run: |
-          (cd fe && yarn test && yarn build) > "$RUNNER_TEMP/fe.log" 2>&1 &
-          fe=$!
-          ./gradlew --build-cache test -PtestForks=3
-          fe_ok=0
-          wait "$fe" || fe_ok=$?
-          echo "::group::The front-end's tests and build"
-          cat "$RUNNER_TEMP/fe.log"
-          echo "::endgroup::"
-          if [ "$fe_ok" != 0 ]; then
-            echo "::error::The front-end's tests or build failed (above)"
-            exit 1
-          fi
-          ./gradlew --build-cache -p patreon-gateway test
-          ./gradlew --build-cache -p scrapers test
-          ./gradlew --build-cache -p clipper test
-          # What deploy.yml's images build, as far as the configuration cache goes, which fails their build on a task it
-          # can't keep (#186's bootJar): a dry run stores it, without building them
-          ./gradlew bootJar --dry-run
-          ./gradlew -p patreon-gateway bootJar --dry-run
-          ./gradlew -p scrapers bootJar --dry-run
-          ./gradlew -p clipper bootJar --dry-run
+          echo "The app's tests and the rest: $RESULTS"
+          for result in $RESULTS; do
+            if [ "$result" != success ]; then
+              echo "::error::Not all the tests passed ($RESULTS)"
+              exit 1
+            fi
+          done

@@ -1,10 +1,10 @@
 name: Build and Deploy
 
 # Tests, builds the images and rolls them out to metaos-prod on Elysium, the Vultr cluster MetaOS runs on since
-# 2026-12-02 (infra/elysium, k8s/elysium). The app's tests are a job of their own, beside the images rather than before
-# them, and each image is a job of its own, so the seven run at once; the deploy waits for them all, so an image whose
-# tests failed is pushed but not deployed. Each image goes to Vultr's registry, ams.vultrcr.com/ogrodje, which Elysium
-# pulls from; the tailnet's registry went with ogrodje-one, MetaOS's cluster until then, shut down on 2026-12-02.
+# 2026-12-02 (infra/elysium, k8s/elysium). The app's tests are three jobs of their own, beside the images rather than
+# before them, and each image is a job of its own, so the nine run at once; the deploy waits for them all, so an image
+# whose tests failed is pushed but not deployed. Each image goes to Vultr's registry, ams.vultrcr.com/ogrodje, which
+# Elysium pulls from; the tailnet's registry went with ogrodje-one, MetaOS's cluster till then, shut down on 2026-12-02.
 # Started by hand on another branch, it builds and pushes that branch's images (not as latest) and deploys nothing.
 #
 # Secrets: from Google's Secret Manager, through Workload Identity Federation with no key (.github/actions/secrets,
@@ -48,10 +48,17 @@ env:
   VULTR_IMAGES: ams.vultrcr.com/ogrodje
 
 jobs:
-  # The app's tests: Testcontainers runs its Postgres on the runner's Docker, and MediaProbeTest production's ffprobe
-  test:
+  # The app's tests, a third of their classes on each of three runners (-PtestShard, build.gradle.kts), as test.yml's
+  # are: Testcontainers runs their Postgres on the runner's Docker, and MediaProbeTest production's ffprobe
+  app:
+    name: app (${{ matrix.shard }}/3)
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      # Every part's failures, not only the first's
+      fail-fast: false
+      matrix:
+        shard: [ 1, 2, 3 ]
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/toolchain
@@ -67,7 +74,7 @@ jobs:
       # With Gradle's build cache, which setup-gradle keeps between runs, what didn't change since isn't tested again,
       # e.g. after a change to fe/ only. Three test JVMs on the runner's four CPUs
       - name: Test the app
-        run: ./gradlew --build-cache test -PtestForks=3
+        run: ./gradlew --build-cache test -PtestForks=3 -PtestShard=${{ matrix.shard }}/3
 
   image:
     name: ${{ matrix.image }}
@@ -83,7 +90,7 @@ jobs:
     strategy:
       matrix:
         include:
-          # The boot jar only: its tests are the test job's
+          # The boot jar only: its tests are the app jobs'
           - image: metaos
             dockerfile: docker/Dockerfile
             java: true
@@ -239,7 +246,7 @@ jobs:
           cache-to: ${{ matrix.cache && format('type=gha,scope={0},mode=max', matrix.image) || '' }}
 
   deploy:
-    needs: [ test, image ]
+    needs: [ app, image ]
     if: github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     timeout-minutes: 20
