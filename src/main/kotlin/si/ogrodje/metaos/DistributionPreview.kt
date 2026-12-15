@@ -14,10 +14,15 @@ import io.temporal.spring.boot.WorkflowImpl
 import io.temporal.workflow.Workflow
 import io.temporal.workflow.WorkflowInterface
 import io.temporal.workflow.WorkflowMethod
-import okhttp3.Dns
-import okhttp3.HttpUrl.Companion.toHttpUrl
-import okhttp3.OkHttpClient
-import okhttp3.Request
+import org.apache.http.client.config.RequestConfig
+import org.apache.http.client.methods.HttpGet
+import org.apache.http.config.RegistryBuilder
+import org.apache.http.conn.DnsResolver
+import org.apache.http.conn.socket.ConnectionSocketFactory
+import org.apache.http.conn.socket.PlainConnectionSocketFactory
+import org.apache.http.conn.ssl.SSLConnectionSocketFactory
+import org.apache.http.impl.client.HttpClients
+import org.apache.http.impl.conn.PoolingHttpClientConnectionManager
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import org.slf4j.LoggerFactory
@@ -36,10 +41,6 @@ import java.io.InputStream
 import java.net.Inet4Address
 import java.net.Inet6Address
 import java.net.InetAddress
-import java.net.InetSocketAddress
-import java.net.Proxy
-import java.net.Socket
-import java.net.SocketAddress
 import java.net.URI
 import java.net.URLEncoder
 import java.nio.charset.Charset
@@ -53,7 +54,6 @@ import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
-import javax.net.SocketFactory
 
 /** What a page says about itself, from its OpenGraph tags (or Twitter's, or its title), for a distribution's preview */
 data class LinkPreview(
@@ -134,67 +134,63 @@ class PublicWeb(
     private val lookup: (String) -> List<InetAddress> = { InetAddress.getAllByName(it).toList() },
 ) {
 
-    // OkHttp connects to what its Dns answered, so a host is looked up and checked once, and the socket checks the very
-    // address it connects to too, as an IP address in the URL skips the Dns; TLS still verifies the host's name and
-    // sends it (SNI). No proxy, which would look the host up itself
-    private val http = OkHttpClient.Builder()
-        .dns(object : Dns {
-            override fun lookup(hostname: String) = addresses(hostname)
-        })
-        .socketFactory(object : SocketFactory() {
-            override fun createSocket() = object : Socket() {
-                override fun connect(endpoint: SocketAddress, timeout: Int) {
-                    val address = (endpoint as InetSocketAddress).address
-                    if (!allowLocal && (address == null || !isPublicAddress(address))) {
-                        throw PreviewUnavailable("${address?.hostAddress ?: endpoint.hostString} is a private address, which MetaOS doesn't fetch from")
-                    }
-                    super.connect(endpoint, timeout)
-                }
-            }
-            override fun createSocket(host: String, port: Int) = throw UnsupportedOperationException()
-            override fun createSocket(host: String, port: Int, local: InetAddress, localPort: Int) = throw UnsupportedOperationException()
-            override fun createSocket(host: InetAddress, port: Int) = throw UnsupportedOperationException()
-            override fun createSocket(host: InetAddress, port: Int, local: InetAddress, localPort: Int) = throw UnsupportedOperationException()
-        })
-        .proxy(Proxy.NO_PROXY)
-        .followRedirects(false)
-        .followSslRedirects(false)
-        .connectTimeout(Duration.ofSeconds(10))
-        .readTimeout(Duration.ofSeconds(20))
-        // A trickle of headers too ends, at the latest with the body's time
-        .callTimeout(Duration.ofSeconds(20 + bodySeconds))
+    // Apache's HttpClient (4.5, Google's API client brings it) connects to what its DnsResolver answered, so a host is
+    // looked up and checked once, an IP address in the URL too; TLS still verifies the host's name and sends it (SNI).
+    // No retries, which would look the host up again, no proxy, which would look it up itself, and no redirects, which
+    // get() follows, checking each
+    private val http = HttpClients.custom()
+        .setConnectionManager(
+            PoolingHttpClientConnectionManager(
+                RegistryBuilder.create<ConnectionSocketFactory>()
+                    .register("http", PlainConnectionSocketFactory.getSocketFactory())
+                    .register("https", SSLConnectionSocketFactory.getSocketFactory())
+                    .build(),
+                DnsResolver { addresses(it).toTypedArray() },
+            ).apply { maxTotal = 50; defaultMaxPerRoute = 10 },
+        )
+        .setDefaultRequestConfig(
+            RequestConfig.custom().setConnectTimeout(10_000).setSocketTimeout(20_000)
+                .setConnectionRequestTimeout(10_000).setRedirectsEnabled(false).build(),
+        )
+        .disableRedirectHandling()
+        .disableAutomaticRetries()
+        .disableCookieManagement()
+        .disableContentCompression()
         .build()
 
     fun get(url: String, accept: String, maxBytes: Int): WebPage {
         var current = runCatching { URI(url) }.getOrElse { throw PreviewUnavailable("$url is not a URL") }
         repeat(MAX_REDIRECTS + 1) {
             check(current)
-            val request = Request.Builder()
-                .url(runCatching { current.toString().toHttpUrl() }.getOrElse { throw PreviewUnavailable("$current is not a URL") })
-                .header("User-Agent", USER_AGENT)
-                .header("Accept", accept)
-                .header("Accept-Language", "sl,en;q=0.8")
-                .build()
-            val call = http.newCall(request)
+            val request = HttpGet(current).apply {
+                setHeader("User-Agent", USER_AGENT)
+                setHeader("Accept", accept)
+                setHeader("Accept-Language", "sl,en;q=0.8")
+            }
+            // A socket timeout is a read's: a server that trickles its headers is let go after 20 s too
+            val headersDue = watchdogs.schedule({ request.abort() }, 20, TimeUnit.SECONDS)
             val response = try {
-                call.execute()
+                http.execute(request)
             } catch (e: IOException) {
                 throw IOException("${current.host} can't be reached: ${e.message ?: e.javaClass.simpleName}", e)
+            } finally {
+                headersDue.cancel(false)
             }
-            val location = response.header("Location")
-            if (response.code in 300..399 && location != null) {
+            val status = response.statusLine.statusCode
+            val location = response.getFirstHeader("Location")?.value
+            if (status in 300..399 && location != null) {
                 response.close()
                 current = runCatching { current.resolve(location.trim()) }.getOrElse { throw PreviewUnavailable("${current.host} redirects to $location") }
                 return@repeat
             }
-            val body = readWithin(response.body!!.byteStream(), current.host, maxBytes, call::cancel)
-            return WebPage(current, response.code, response.header("Content-Type"), body)
+            val body = response.use { readWithin(it.entity?.content ?: InputStream.nullInputStream(), current.host, maxBytes, request::abort) }
+            return WebPage(current, status, response.getFirstHeader("Content-Type")?.value, body)
         }
         throw PreviewUnavailable("${current.host} redirects more than $MAX_REDIRECTS times")
     }
 
-    // The read timeout is a read's: a server that trickles its body would hold its reader (e.g. Images' lock) for
-    // long, so a watchdog cancels the call, which closes its socket, when the body takes too long
+    // The socket timeout is a read's: a server that trickles its body would hold its reader (e.g. Images' lock) for
+    // long, so a watchdog aborts the request, which closes its socket, when the body takes too long
     private fun readWithin(stream: InputStream, host: String, maxBytes: Int, cancel: () -> Unit): ByteArray {
         val tooSlow = AtomicBoolean()
         val watchdog = watchdogs.schedule({ tooSlow.set(true); cancel() }, bodySeconds, TimeUnit.SECONDS)
