@@ -2,7 +2,7 @@ name: Build and Deploy
 
 # Tests, builds the images and rolls them out to metaos-prod on Elysium, the Vultr cluster MetaOS runs on since
 # 2026-12-02 (infra/elysium, k8s/elysium). The app's tests are a job of their own, beside the images rather than before
-# them, and each image is a job of its own, so the six run at once; the deploy waits for them all, so an image whose
+# them, and each image is a job of its own, so the seven run at once; the deploy waits for them all, so an image whose
 # tests failed is pushed but not deployed. Each image goes to Vultr's registry, ams.vultrcr.com/ogrodje, which Elysium
 # pulls from; the tailnet's registry went with ogrodje-one, MetaOS's cluster until then, shut down on 2026-12-02.
 # Started by hand on another branch, it builds and pushes that branch's images (not as latest) and deploys nothing.
@@ -106,6 +106,13 @@ jobs:
             dockerfile: docker/scrapers.Dockerfile
             java: true
             build: ./gradlew --build-cache -p scrapers test bootJar
+          # Clipper's worker is a build of its own too (clipper/); its tests render with ffmpeg, production's static
+          # build, which its image has too (docker/clipper.Dockerfile)
+          - image: clipper
+            dockerfile: docker/clipper.Dockerfile
+            java: true
+            ffmpeg: true
+            build: ./gradlew --build-cache -p clipper test bootJar
           # Nothing to build first: the Dockerfile compiles MetaOS's provider itself. `kc.sh build` makes different files
           # each time, so its layer comes from the cache (GitHub's), which keeps the image the same until Keycloak, the
           # provider or the realm changes, and Keycloak running
@@ -159,6 +166,7 @@ jobs:
         with:
           java: ${{ matrix.java || false }}
           node: ${{ matrix.node || false }}
+          ffmpeg: ${{ matrix.ffmpeg || false }}
       - if: matrix.java
         uses: gradle/actions/setup-gradle@v5
         with:
@@ -290,7 +298,7 @@ jobs:
           TAG: ${{ needs.image.outputs.tag }}
         run: |
           cd k8s/elysium
-          for image in metaos metaos-web keycloak patreon-gateway scrapers; do
+          for image in metaos metaos-web keycloak patreon-gateway scrapers clipper; do
             digest=$(docker buildx imagetools inspect "$VULTR_IMAGES/$image:$TAG" --format '{{json .Manifest}}' \
               | jq -r .digest)
             echo "$image:$TAG is $digest"
@@ -302,7 +310,7 @@ jobs:
           kubectl apply -k k8s/elysium/
 
           # Own keys: deployment.kubernetes.io/revision belongs to the Deployment controller
-          kubectl annotate deployment metaos metaos-web patreon-gateway scrapers -n metaos-prod \
+          kubectl annotate deployment metaos metaos-web patreon-gateway scrapers clipper -n metaos-prod \
             ogrodje.si/git-sha="${GITHUB_SHA}" \
             ogrodje.si/deployed-by="${GITHUB_ACTOR}" \
             ogrodje.si/deployed-at="$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
@@ -316,6 +324,9 @@ jobs:
           kubectl rollout status deployment/metaos-web -n metaos-prod --timeout=5m
           kubectl rollout status deployment/patreon-gateway -n metaos-prod --timeout=5m
           kubectl rollout status deployment/scrapers -n metaos-prod --timeout=5m
+          # Ready once its new pod polls; the old one may still be finishing a render (up to 15 minutes), which this
+          # doesn't wait for
+          kubectl rollout status deployment/clipper -n metaos-prod --timeout=5m
 
       - name: Smoke the deployed app
         run: |

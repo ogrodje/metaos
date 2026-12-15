@@ -1,6 +1,7 @@
 # What MetaOS and the cluster's other apps share (../README.md, Platform). So far Postgres: the CloudNativePG operator
-# and the cluster main-cluster, its roles and databases (postgres.tf) and backups (backups.tf). Applied by hand, `just
-# infra elysium/platform <command>`, after elysium/cluster; the roles' passwords and the backups' key go in with
+# and the cluster main-cluster, its roles and databases (postgres.tf) and backups (backups.tf); and a priority below
+# the default, for work that can wait, e.g. Clipper's renders (priority.tf). Applied by hand, `just infra
+# elysium/platform <command>`, after elysium/cluster; the roles' passwords and the backups' key go in with
 # set_secrets.sh, not Terraform (../../README.md, "What isn't Terraform's"). The way in for ogrodje.si is a stack of
 # its own, elysium/tunnel.
 terraform {

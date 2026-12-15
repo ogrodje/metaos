@@ -131,9 +131,9 @@ yarn test       # the tests in src/**/__tests__, with vitest (also ./gradlew feT
   dates are in the page's language and in Ogrodje's time zone (`dateLocale`, `TIME_ZONE`), whatever the browser's; and
   `navigator`, `location`, `document` and storage are read in `onMounted` or handlers only. Nothing may write
   module-level state on the server, which every request shares (`pageName` in `title.ts` is the browser's only).
-- The team's pages, `/sessions/**`, `/search`, `/transcriptions`, `/youtube` and `/organizacije/**`, and the members'
-  `/ideas`, render in the browser only (`ssr: false`), with `no-store` and `noindex`. Members who aren't staff see what
-  everyone does on the team's, with a note on those pages (Members, below).
+- The team's pages, `/sessions/**`, `/search`, `/transcriptions`, `/clips`, `/youtube` and `/organizacije/**`, and the
+  members' `/ideas`, render in the browser only (`ssr: false`), with `no-store` and `noindex`. Members who aren't staff
+  see what everyone does on the team's, with a note on those pages (Members, below).
 - A page from a cache that's over 30 s old loads its data again once it's shown
   ([`fe/src/plugins/rendered.ts`](fe/src/plugins/rendered.ts)), as live updates do after a break, since they didn't
   hear what changed meanwhile.
@@ -181,8 +181,8 @@ yarn test       # the tests in src/**/__tests__, with vitest (also ./gradlew feT
   (`UserMenu.vue`: your initials, which open your name, your page, your sign-ins (see Accounts) and Sign out; or
   Sign in, which asks Discord or Google); on narrower screens the tabs go to a row of their own under them. The tabs
   are in the order they're used (`pages`), and scroll sideways when they don't fit: Home, Episodes, Ideas (members'),
-  People, Organisations (the team's), Events, Transcriptions and YouTube (the team's both). A
-  new section, e.g. Partners or Analytics, is another tab there. A tab is
+  People, Organisations (the team's), Events, Transcriptions, Clips and YouTube (the team's all three; Clips while the
+  flag `clipper` is on). A new section, e.g. Partners or Analytics, is another tab there. A tab is
   underlined on its own pages too, Episodes on an episode's. "API and MCP usage" isn't a tab: the footer links to it,
   as do the sign-in prompts, and to the privacy policy. The user menu is a button that shows and hides its links, not an ARIA menu.
 - Every page is named in the browser's tab and the server's page (`meta.title` in `fe/src/router/index.ts`, and
@@ -908,7 +908,8 @@ An episode's video and audio are the team's, in MetaOS's private bucket, not str
 patreon-gateway, transcription or a backup ([`MediaFiles.kt`](src/main/kotlin/si/ogrodje/metaos/MediaFiles.kt),
 [`V30__episode_media.sql`](src/main/resources/db/migration/V30__episode_media.sql)). Each file is one of four kinds,
 as Patreon has them (`MediaKind`): the full video and the full audio, one each, and bonuses as video or audio, any
-number, each with a title.
+number, each with a title; and a fifth, `CLIP`, a clip's final, one a format, which Clipper makes rather than the team
+uploads, and which Video and audio's list leaves to Clips (see Clipper).
 
 - The team uploads them from the episode's page as it does artwork: `mediaUpload` signs a resumable upload in the private
   bucket (`uploads/<id>`; its `size` a `Float`, as GraphQL's `Int` stops at 2 GB), the browser sends the file there
@@ -941,6 +942,35 @@ number, each with a title.
   warns about what looks wrong (a full video under 1080p, audio not at 44.1 or 48 kHz, a full audio not as long as the
   video), asks once before replacing, and sends one at a time; leaving the page while it's sending asks first. The
   episode's panel says when the full audio and video differ in length by more than 5 s (`mediaConcerns`).
+- A full video MetaOS hasn't got is fetched from where it already is rather than uploaded
+  ([`VideoSources.kt`](src/main/kotlin/si/ogrodje/metaos/VideoSources.kt),
+  [`MediaImports.kt`](src/main/kotlin/si/ogrodje/metaos/MediaImports.kt),
+  [`V52__media_imports.sql`](src/main/resources/db/migration/V52__media_imports.sql)): the videos right in the episode's
+  Dropbox and Koofr folders and the folders right in them, then its session's, then its videos on YouTube as Google's
+  export of the channel has them, as they were uploaded (`YOUTUBE_EXPORT`, see YouTube), then its Patreon post's
+  (`patreonUrl`), which the gateway hands out as the MP4 Mux keeps (`Referer` Patreon's). Each is guessed the whole
+  episode or not, and why: not by a word in its name (bonus, teaser, cam2, ...) or a camera's file name (C0001,
+  GX010123), yes by its code or title, else the largest in the episode's folders; the session's only by name; a video
+  in the export when it's the one the episode's YouTube link is to, or as long as its full audio, give or take 10 s;
+  the best guess is what's fetched unless another is named (`list_episode_video_sources`, `episodeVideoSources`).
+  `EpisodeVideoImportWorkflow`
+  (`import-video-<episode ID>`, one an episode at a time, two at once, slot `imports`) streams it to the private bucket
+  as a resumable upload, 16 MB a chunk through MetaOS's memory, never its disk, each chunk its heartbeat, so a try cut
+  off goes on from what the bucket has (Dropbox's and Koofr's range requests, Patreon's too, and the export's: a file
+  stored in its ZIP from where its data starts, a deflated one inflated again from its start); then it's added as an upload
+  is (`MediaFiles.addFetched`: ffprobe'd, copied), as the full video, never replacing one unless asked (`replace`), and
+  `fetched_from` says where from ("Fetched the full video from Patreon: S05E09.mp4"). Its rows (`media_imports`:
+  `QUEUED` with its place in line, `FETCHING` with how much, `PROBING`, then `DONE`, `FAILED` with why, `CANCELLED`) have
+  their audit trigger, so pages see them go. A URL is fetched as previews are, public addresses only, at each redirect.
+  MCP: `fetch_episode_video`, `list_media_imports`, `get_media_import`, `cancel_media_import` (`MediaImportsMCP`);
+  GraphQL: `fetchEpisodeVideo`, `mediaImports`, `cancelMediaImport`, the team's, changes with `metaos:write`. A missing
+  full video's row in Video and audio has Fetch from Dropbox, Koofr, YouTube or Patreon (`VideoFetch.vue`,
+  [`fe/src/videoImports.ts`](fe/src/videoImports.ts)): what was found, the best guess chosen, then how it's going.
+  Every released episode's missing full video is fetched from the export at once (`fetch_missing_episode_videos`,
+  `fetchMissingEpisodeVideos`, with `dryRun`; the YouTube page's Fetch all missing videos): each in a fetch of its own,
+  never replacing one, leaving those with their full video, with a fetch on, or whose videos in the export don't look
+  like the whole episode, each with why. `MediaImportsTest` runs it against a bucket in memory and stand-ins for
+  Dropbox, Koofr and the gateway; `YouTubeExportsTest` the export's.
 - `MediaFilesTest` runs against a bucket in memory with ffprobe's answers as its files (`FakeProbe`); `MediaProbeTest`
   runs ffprobe itself where FFmpeg is installed, also on a file in the dev bucket with its key;
   `GoogleCloudStorageTest` sends a file in chunks and copies it in the dev bucket.
@@ -1026,7 +1056,8 @@ to the end through restarts and deploys, retrying what failed.
   in a `SlotHolder`), and gives it back when it's done, fails or is cancelled; one that ends without giving it back
   (terminated) has it taken back at the next check, every ten minutes (`metaos.slots.check-every`). The slots end when
   no one holds or waits for a turn, and the next ask starts them again. Each provider's transcriptions take turns, 5 at
-  once (`google`, `soniox`; Soniox lets the organization run 10), and agents, 2 (`agents`).
+  once (`google`, `soniox`; Soniox lets the organization run 10), agents, 2 (`agents`), and Clipper's renders and
+  analyses, 1 (`clipper`).
 - A workflow that waits on something outside, e.g. a provider's transcription, waits on Temporal's timer between quick
   checks, rather than in an activity that would hold one of the worker's 200 slots (and a thread) while it sleeps.
 - Tests run workflows in Temporal's test server, in memory (`spring.temporal.test-server.enabled`, `TranscriptionTest`).
@@ -1166,6 +1197,157 @@ GraphQL (`TranscriptsGraphQL`) and the Transcriptions page alike, as Sessions an
 - `TranscriptionTest` runs the workflow in Temporal's test server against a bucket and providers in memory
   (`FakeSpeech`: `fake`, `other`, and `single`, with one turn), over MCP and GraphQL.
 
+### Clipper
+
+Short clips of an episode, vertical for YouTube Shorts, Reels and TikTok and square for the feeds, cut from its full
+video by its transcript, in Temporal's workflows ([`Clips.kt`](src/main/kotlin/si/ogrodje/metaos/Clips.kt),
+[`V50__clips.sql`](src/main/resources/db/migration/V50__clips.sql), the worker in [`clipper/`](clipper)). Its design is
+Frenk Dragar's podcast-clipper (MIT, Python; the ported engine keeps his notice): the camera on whoever speaks, captions
+timed to the words, every frame checked; rebuilt in Kotlin on what MetaOS has. It's the team's, and the front-end shows
+it only while the flag `clipper` is on (Feature flags).
+
+- A clip is data, not code: a spec the engine renders, which the page and assistants change the same way (`ClipSpec`).
+  Its pieces, ranges of the source in seconds, at most 180 s in all, cut at the transcript's word times, with pauses
+  over `tight` seconds taken out (0.45 by default; none taken out with null); a style, `CHILL` (clean captions, a slow
+  push-in) or `BOLD` (caps captions on a plate, and a sticker, shown when its word is said); its formats, `VERTICAL`
+  (1080 × 1920) and `SQUARE` (1080 × 1080), each from the same cut, with its own crop and the apps' safe zones; a
+  headline; who stays on screen (`focus`, a speaker or a person, or `who`, from when to when), else whoever speaks; how
+  to spell a word (`fixes`); and the end card, with the logo and the episode's code and title. Its source needs a
+  transcript with word times (Soniox's, whose speakers it follows); its title is the episode's code and its headline
+  unless it's given one. A new style or format (news, list and chart; 4:5 and 16:9 are planned) is a change to the
+  engine, reviewed as code, as no clip brings code to run. The look is Ogrodje's (DESIGN.md): Inter, and the logo's pink
+  as the accent, on the word being said.
+- The worker, `clipper` (Kotlin and Spring Boot, a Gradle build of its own, `./gradlew -p clipper test`), is Temporal's
+  worker on task queue `clipper`, as the scrapers are on theirs: no database, no API, no bucket key. `ClipperActivities`
+  (`AnalyseCameras`, `RenderClip`) is in the worker and, by the same name and shape, in MetaOS
+  ([`Clipper.kt`](src/main/kotlin/si/ogrodje/metaos/Clipper.kt)), so changing one is changing both. It reads the source
+  through a URL MetaOS signs for a day, over range requests, and sends what it makes through resumable uploads MetaOS
+  starts (`Storage.uploadUrl`, each to a new path); one thing at a time (`CLIPPER_AT_ONCE`).
+  `./gradlew -p clipper render --args='...'` renders a spec from a local or https video and a words JSON into a folder,
+  for trying things.
+- **Kotlin decides, ffmpeg does the pixels:** no frame of the video passes through the JVM but small samples (about
+  640 × 360, a few a second) to find faces in. A render cuts the pieces at the words; tells the camera's cuts by picture
+  structure (Frenk's edge fingerprint) and finds faces with YuNet (OpenCV's `FaceDetectorYN`); matches each shot to the
+  analysis's angles and seats, and the speaker of each moment to a seat, with a crop window per shot and format, steady
+  within a shot and held over a cutaway under a second; draws the headline, the captions word by word, the sticker and
+  the end card as transparent images once per state they're in (a few hundred for a minute, not 1,800 frames), off faces
+  and the safe zones; checks them; then composes and encodes each format in one ffmpeg filter graph, the voice at
+  −14 LUFS, libx264, MP4 with faststart. The overlays are drawn by Java2D, behind an interface of their own: the spike
+  drew them with Skia (Skiko) too, which looked the same but took 28 s for a minute's states to Java2D's 2 s, and whose
+  natives distroless hasn't (`clipper/src/spike`, clipper/README.md). Golden images of each style's parts (č, š and ž in
+  the captions) keep the look from slipping.
+- A preview is half size at 15 fps, under 10 MB, with a grid (a frame a second, one JPEG) and a cover beside it, in the
+  private bucket (`clips/<clip>/<render>/<format>/`, a new render each time, as uploads never overwrite), signed for an
+  hour as they're asked for. A final is full size at 30 fps, one a format, and becomes one of the episode's video files,
+  `MediaKind.CLIP` (video, not full; `episode_media.clip_id` and `clip_format`), added as an upload is
+  (`MediaFiles.add`: ffprobe'd, copied to `episode-media/...`), so it's downloaded and sent to YouTube, private, as any
+  video is. Removing a final leaves the clip, its other finals and its previews; removing a clip leaves its finals the
+  episode's.
+- Its checks say where it may look wrong, with their times in the clip and their format: an overlay over a face or a
+  safe zone, a crop that jumps, a frame frozen while someone talks; each an `ISSUE` or a `NOTE`.
+- Cameras, once a video file (`clip_analyses`): its angles, by their share of its time, the largest first (`A1`, ...),
+  each with its seats, left to right, a face's usual place, matched to the transcript's speakers and so to their named
+  people (OG-42), and a contact sheet (`clips/cameras/<media>/<analysis>/sheet.jpg`). A seat set by hand
+  (`setCameraSeat`, `set_camera_seat`) is `manual`, which analysing again keeps. An episode's full video is taken to be
+  one edited programme, cutting between cameras.
+- `ClipRenderWorkflow` (`clip-render-<clip ID>`) makes sure of the video's camera analysis first
+  (`CameraAnalysisWorkflow`, `clip-cameras-<media ID>`, started when there's none), renders a preview or the finals,
+  and saves them; asked again while one is on, it's that one. Renders and analyses take turns, of slot `clipper`
+  (`METAOS_CLIPPER_SLOTS`, 1, as the worker renders with all its cores). MetaOS's own activities sign the URLs,
+  gather the pieces' words, and 2 s around each (`WORDS_AROUND`), for the cut's edges and the end hold, and save; the worker's analyse and render, a render 2 hours at most and an analysis 3,
+  heartbeating at least every 10 s with how far they are, which MetaOS writes as `percent`, by tens. What the worker
+  can't render (no words in the pieces, a source ffmpeg refuses, a style or format it doesn't know) fails at once
+  (`ClipperRefused`); the rest is tried again from 30 s, backing off. Cancelled, the worker stops ffmpeg at its next
+  heartbeat and the turn goes back; the clip keeps the previews it had. A render cut off by a deploy or an eviction runs
+  again once the worker is back.
+- A clip (`clips`) has its episode, source and transcript, title, spec (JSONB), status (`SUGGESTED`, `DRAFT`, `QUEUED`
+  with its place in line, `RENDERING` with how far, `READY`, `FAILED` with why, `CANCELLED`), `quality` (`PREVIEW` or
+  `FINAL`, what's rendering or was last), its previews and checks, who made it and when; soft-deleted. Both tables have
+  their audit triggers, so they're in the live updates and the histories (`ChangeKind.CLIP`, `History.kt`: "Made a clip
+  of S05E08: ...", "Changed the clip ...", with its pieces' times and texts field by field, its finals rendered,
+  "Removed the clip ...", "Accepted the suggested clip ...", and who a person said sits where), but not a render's
+  progress, as a transcription's isn't.
+- **A person in the loop:** it's staff's, as Transcriptions is, its changes with `metaos:write`. MetaOS's own agents
+  only suggest (Find moments, below), which a person accepts or dismisses: a final render and
+  `upload_youtube_video` of a clip's file refuse the agents' service account (`metaos-agents`), whatever a task is
+  given, so a person makes and sends a final, on the page or through their own assistant. Publishing stays a person's,
+  in YouTube Studio.
+- An episode without its full video or a transcript of it with its words gets them first (`ClipSourceWorkflow`,
+  `clip-source-<episode ID>`, [`ClipSource.kt`](src/main/kotlin/si/ogrodje/metaos/ClipSource.kt)): it fetches the video
+  where there's none (Video and audio), then transcribes it, by Soniox where it's on, and answers with both
+  (`ClipSourceRequest`, `ClipSourceResult(mediaId, transcriptId)`), going on with a fetch or transcription that's on
+  rather than starting another; cancelled, it cancels only what it started. `prepare_episode_for_clips` and
+  `prepareEpisodeForClips` start it, `clipSource` says how far it is, and `createClip` without them says what's missing
+  and that. On the page, the clip form and an episode's Clips offer Fetch the video and transcribe it (*Pridobi video in
+  ga prepiši*), with the videos found and then how it's going (`VideoFetch.vue`).
+- **Find moments** (*Predlagaj klipe*; [`ClipSuggestions.kt`](src/main/kotlin/si/ogrodje/metaos/ClipSuggestions.kt),
+  [`V51__clip_suggestions.sql`](src/main/resources/db/migration/V51__clip_suggestions.sql)): an agent (Agents) reads a
+  video's transcript and suggests the moments it would clip. `ClipSuggestionsWorkflow` (`clip-suggest-<media ID>`, or
+  `clip-suggest-<episode ID>` while the episode has no full video, so a video is read once at a time) gets the video and
+  its transcript first where they're missing (`ClipSourceWorkflow`, as its child; `PREPARING`), then starts the agent
+  as its child (`AgentWorkflow`, `clip-suggest-agent-<run ID>`), with MetaOS's tools that only read (`get_episode`,
+  `get_episode_transcript`, `list_clips`) and a prompt for Ogrodje's moments (`MOMENTS_SYSTEM`: one that stands on its
+  own, a setup and its payoff, from a sentence's start to its end, 20 to 60 s unless asked otherwise, varied, a headline
+  in the episode's language, of 7 words at most, that teases the situation rather than a person, and never one the
+  video's clips or the team's dismissed suggestions have). It asks for two more than it keeps (`count`, 5 by default, up
+  to 10) and answers JSON (`AgentTask.answer`: Agents.kt reads it from a fenced block or the text around it too, and asks
+  once more when there's none). MetaOS reads its moments leniently (`momentsIn`: seconds or `[h:]mm:ss`, a range or
+  pieces), cuts them at the transcript's words (`snapToWords`), and keeps the best that hold up (`pickMoments`: by rank
+  then score, 5 to 180 s, within the video, not the same moment as one kept or taken, more than half of the shorter
+  overlapping; a sticker only in BOLD, at a word said in it; who's on screen by the transcript's label), ranked again,
+  as clips of `SUGGESTED`, as whoever asked, with their suggestion (`clips.suggestion`: the run, rank, reason, score)
+  and their previews rendered (`metaos.clips.suggest.previews`). A run's row (`clip_suggestion_runs`) says how far it is
+  (`QUEUED`, with its place among the agents, `PREPARING`, `RUNNING` once the agent has its turn, `DONE` with how many
+  it kept, `FAILED` with why, `CANCELLED`); cancelled, its children are too. Without `OPENROUTER_API_KEY` it refuses,
+  saying so. A suggestion is one until a person accepts it (`accepted_at`; `acceptClip`, `accept_clip`, which refuse
+  MetaOS's agents), a clip like any other then, a draft with its previews; until then it isn't changed nor rendered
+  whole. Dismissed (`removeClip`, `remove_clip`), it's removed, and the next run is told of it and leaves its moment be.
+  The history tells a run once it's done ("Found 5 moments in S05E08.mp4"), not each suggestion, and a suggestion
+  accepted or dismissed. GraphQL: `suggestClips`, `cancelClipSuggestions`, `acceptClip`, `clipSuggestionRuns`,
+  `clipSuggestionRun`, `Episode.clipSuggestionRuns`, `Clip.suggestion` and `clips(suggested)`; MCP: `suggest_clips`,
+  `get_clip_suggestions`, `cancel_clip_suggestions`, `accept_clip`, and `list_clips` (`suggested`) and `get_clip` with
+  each clip's suggestion. On the Clips page and an episode's Clips, Find moments opens its form (`ClipSuggestForm.vue`:
+  the episode, its video, how many, what to look for), the runs that are on show under it, with Cancel, and the latest
+  if it failed or found nothing (`ClipSuggestionRuns.vue`: *Iščem trenutke …*, *Najprej pridobivam video in ga
+  prepisujem*), and the suggestions come first (*Predlogi*), each with its pick, score and reason, Play, Accept
+  (*Sprejmi*) and Dismiss (*Zavrzi*). `ClipSuggestionsTest` runs it in Temporal's test server with a stand-in agent and
+  preparation on queues of their own; `ClipSuggestionRulesTest` the rules.
+- GraphQL (`ClipsGraphQL`): `clips` (by statuses, style and episode, the latest first), `clip`,
+  `cameraAnalysis(media)`, `Episode.clips`, and `MediaFile.clipId` and `clipFormat`, for the team (empty or refused for
+  anyone else); `createClip` (an episode by its code or ID, its full video unless another is given, and its previews
+  rendered unless `render: false`), `updateClip`, `renderClip` (`final`, and some of its formats), `cancelClip`,
+  `removeClip`, `analyseCameras` (`again`) and `setCameraSeat`, with `metaos:write`. MCP (`ClipsMCP`):
+  `list_clips`, `get_clip`, `create_clip`, `update_clip`, `render_clip`, `cancel_clip`, `remove_clip`,
+  `get_episode_cameras`, `analyse_cameras` and `set_camera_seat`, none open world; the Usage page lists them as Clips,
+  with Find moments' (above).
+- The Clips page (`/clips`, `/en/clips`, the team's, a tab after Transcriptions; `ClipsView.vue`,
+  [`fe/src/clips.ts`](fe/src/clips.ts)) is the Transcriptions page's layout for clips: Make a clip at the end of its
+  heading (`ClipForm.vue`: an episode by its code, its video, a range, a style, the formats and a headline), what's on
+  with its place in line or how far and Cancel, then the clips, the latest first (`ClipRow.vue`: each format's preview,
+  played in its shape, its checks, Edit, Render final, Download, Send to YouTube and Remove), live as rows change. An
+  episode's page has its clips in Behind the episode (`EpisodeClips.vue`, `#clips`); its finals stay out of Video and
+  audio's list. In Slovenian a clip is a *klip*, the tab *Klipi* (`{n} klip | {n} klipa | {n} klipi | {n} klipov`).
+- The `clipper` health check says whether a worker polls the queue (`metaos_clipper_connected`); the worker reports to
+  Sentry as `service: clipper`.
+- The worker is one pod ([`deployment-clipper.yaml`](k8s/base/deployment-clipper.yaml)) on the platform nodes beside
+  MetaOS, ranked below everything else, PriorityClass `metaos-background` (−100, never preempting; Terraform's,
+  [`infra/elysium/platform/priority.tf`](infra/elysium/platform/priority.tf), applied before the first deploy that names
+  it, which otherwise makes no pod): MetaOS, Postgres and their rollouts come first, and a render the scheduler evicts
+  for them runs again later. It asks 1 CPU and 2 GiB, and may take 2 CPUs and 4 GiB, from the spike's numbers (a 60 s
+  final in both formats peaked at 1.3 GiB natively; a minute's final in a minute or two on 2 CPUs, clipper/README.md); has 15 minutes to finish a render once it's told to stop, while the
+  new pod polls; renders on an emptyDir (`/scratch`, `CLIPPER_SCRATCH`, 20 GiB); and reaches the cluster's DNS, Temporal and 443
+  on public addresses only (its NetworkPolicy). No KEDA nor a node pool of its own yet, for when one pod isn't enough
+  (DEPLOY.md, Clipper).
+- A preview has no Temporal, so it renders nothing, nor Unleash, so the flag `clipper` is its default there, off: the
+  Clips page says it's not on, and an episode has no Clips. Its seed's clip of S01E02 (V50) and the suggestion of a run
+  that found moments (V51) are there through GraphQL and MCP, as they'd be on the page.
+- Tests: the worker's own (`./gradlew -p clipper test`), with ffmpeg where it's there, CI's production's static build
+  (`.github/actions/toolchain`): `ActivitiesTest` renders and analyses a made-up video through the activities,
+  `EditTest` the cut and the captions, `FramingTest` the crops and the seats, `OverlayGoldenTest` each style's parts against their golden images
+  (`-Pgolden` writes them again). MetaOS's: `ClipsTest`, the workflows in Temporal's test server against a stand-in
+  worker and a bucket in memory, turns, retries, the agents' refusal, seats, and over GraphQL; `ClipSuggestionsTest` and
+  `ClipSuggestionRulesTest` Find moments; `MediaImportsTest` getting an episode ready.
+
 ### Koofr
 
 MetaOS also uses the bot account in Koofr ([`Koofr.kt`](src/main/kotlin/si/ogrodje/metaos/Koofr.kt)), through
@@ -1279,8 +1461,9 @@ there ([`YouTube.kt`](src/main/kotlin/si/ogrodje/metaos/YouTube.kt),
 [`V42__youtube.sql`](src/main/resources/db/migration/V42__youtube.sql), OG-82). **MetaOS uploads only private videos,
 and never deletes one or changes who may see it:** a person publishes or schedules, in YouTube Studio, as with
 Patreon. Also what Google allows: an API project that hasn't passed its audit has its uploads locked private. Stats
-(views, watch time) aren't here yet. A tool that cuts clips out of an episode's video, as transcription works on its
-audio, is to build on this: a clip is one more of the episode's video files, which goes to YouTube as any does.
+(views, watch time) aren't here yet. Clipper cuts clips out of an episode's video, as transcription works on its audio
+(see Clipper): a clip's final is one more of the episode's video files, which goes to YouTube as any does, though not
+by MetaOS's own agents.
 
 - It's YouTube's Data API v3, called over HTTP (`GoogleYouTube`: JDK's client and Jackson, not Google's library, so a
   stand-in API tests it whole), with an access token of the bot's YouTube refresh token, a third beside Drive's and
@@ -1300,7 +1483,35 @@ audio, is to build on this: a clip is one more of the episode's video files, whi
   gathers them every hour (`YouTubeSyncs`, `youtube-sync-<hour>`, so two pods start it once) and when the team asks
   (`refresh_youtube_videos`, `refreshYouTubeVideos`); it writes only what changed, so a look that finds nothing new
   leaves nothing in the audit log, and one no longer on the channel stays, as gone (`gone_at`). YouTube's API hands out
-  no video files: the originals are those in MetaOS's bucket.
+  no video files: the originals are those in MetaOS's bucket, and those in Google's export (below). Nothing is ever
+  downloaded from YouTube's site, which its terms forbid.
+- Google's export of the channel's videos, their original files, as they were uploaded
+  ([`YouTubeExports.kt`](src/main/kotlin/si/ogrodje/metaos/YouTubeExports.kt),
+  [`V53__youtube_exports.sql`](src/main/resources/db/migration/V53__youtube_exports.sql)), so a released episode's full
+  video, which all are on YouTube and few on Patreon, is fetched for Clipper. It's Google's Data Portability API
+  (`GooglePortability`), the channel's public and unlisted videos (`youtube.public_videos`, `youtube.unlisted_videos`),
+  with a refresh token of its own (`google/refresh_token.sh portability`, its consent for 180 days, then run again;
+  `GOOGLE_PORTABILITY_REFRESH_TOKEN`, secretspec.toml and `k8s/set_secrets.sh`), off without; the project needs the
+  API on (`infra/gcp`). Google allows an export a day: MetaOS refuses another within 24 hours of the last, saying
+  from when (`export_youtube_videos`, `exportYouTubeVideos`). `YouTubeExportWorkflow` (`youtube-export`, one at a
+  time) asks Google for it, then how it's going, after a minute, then ever less often, up to every hour, for 3 days at
+  most, on Temporal's timer (`metaos.youtube-export.*`). Done, Google gives links to its ZIP files, signed, which open
+  every video of the channel: they're kept in `youtube_export_parts`, a table without an audit trigger, never in an
+  answer of GraphQL or MCP, nor in a log (their messages leave the query out). MetaOS reads each file's directory by
+  range requests (ZIP64 too, `YouTubeExportArchives.kt`), never a whole part, and keeps where each video file is in it
+  (`youtube_export_entries`, no trigger either: its name, how it's compressed, its sizes and where its data starts),
+  and reads the export's metadata (its CSV of video IDs and titles). A file is one of the channel's videos
+  ([`YouTubeExportMatching.kt`](src/main/kotlin/si/ogrodje/metaos/YouTubeExportMatching.kt), where to adjust to what
+  Google's export turns out to be) by a video's ID in its name, else by its size as it was uploaded (YouTube's
+  `fileDetails`, which only the channel's owners see), else by its name, the video's title (a long one cut short
+  too), else by its name as it was uploaded; one the ways disagree on, or two videos share, is none, and says why. Its row (`youtube_exports`, with its
+  audit trigger, so pages see it go) is `STARTING`, `PREPARING` (Google's making it), `INDEXING` (with how many parts
+  are read), then `READY` with how many video files, how many are the channel's videos and how many an episode's, or
+  `FAILED` with why. Its links expire (`expires_at`, the earliest their signatures say), and one Google refuses
+  expires it (`expired_at`): then it's exported again. Its videos are episodes' as `youtube_videos` says, and fetched
+  as any video source is (Video and audio), from the latest export that's read and not expired. `get_youtube_export`
+  and `youtubeExport` say how the latest is, when the next may be asked for, and its files, which video and episode
+  each is; `youtubeExport.missing` what fetching every released episode's missing video would do.
 - A video is an episode's when the episode's YouTube link or one of its posts on YouTube (Distribution) is its
   address, however it's written (`youtubeVideoId`), when MetaOS uploaded it from one of the episode's files
   (`media_id`), or when the team said so (`episode_manual`, which the sync leaves). MetaOS never sets an episode's
@@ -1326,10 +1537,12 @@ audio, is to build on this: a clip is one more of the episode's video files, whi
 - MCP (`YouTubeMCP`): `get_youtube_channel`, `list_youtube_videos`, `get_youtube_video`, `refresh_youtube_videos`,
   `upload_youtube_video`, `list_youtube_uploads`, `get_youtube_upload`, `cancel_youtube_upload`,
   `update_youtube_video` and `set_youtube_video_thumbnail`; none is open world, as nothing MetaOS sends is public.
+  `YouTubeExportsMCP`: `export_youtube_videos`, `get_youtube_export` and `fetch_missing_episode_videos`.
   GraphQL (`YouTubeGraphQL`): `youtube`, `youtubeVideos`, `youtubeUploads`, `youtubeUpload`, `Episode.youtubeVideos`
   and `Episode.youtubeUploads`, for the team (empty or refused for anyone else, as private videos are among them);
   `uploadToYouTube`, `cancelYouTubeUpload`, `refreshYouTubeVideos`, `updateYouTubeVideo`, `setYouTubeVideoEpisode`
-  and `setYouTubeVideoThumbnail`, with `metaos:write`.
+  and `setYouTubeVideoThumbnail`, with `metaos:write`. `YouTubeExportsGraphQL`: `youtubeExport`, the team's, and
+  `exportYouTubeVideos` and `fetchMissingEpisodeVideos`, with `metaos:write`.
 - Both tables have their audit triggers, so pages see an upload go. The histories tell what someone did ("Sent
   "..." to YouTube, as a private video", a change to a video's details or to whose it is), as whoever asked, not what
   a look at the channel found (`TOLD_YOUTUBE` in `AuditMCP.kt`).
@@ -1347,11 +1560,19 @@ audio, is to build on this: a clip is one more of the episode's video files, whi
   title, description and tags on YouTube, checked as MetaOS checks them (`detailsRefusal`), with a warning where the
   video isn't private; never who may see it. Above the videos, the uploads that are on, with Cancel, and the latest
   five that ended (`YouTubeUploadRow.vue`); videos are still sent from an episode's page. The preview's seed has a
-  made-up channel, as a preview never looks at YouTube.
+  made-up channel, as a preview never looks at YouTube. Above them, Google's export (`YouTubeExportPanel.vue`,
+  [`fe/src/youtubeExport.ts`](fe/src/youtubeExport.ts)): how the latest is, Export the videos (or Export again, and
+  from when Google allows it), Fetch all missing videos, with how many, and what it left and why, then the fetches from
+  it, those on with Cancel, and the latest five that ended.
 - The `youtube` health check asks for the channel every hour, and reports a token that no longer works, or is for
-  another channel, there, in `metaos_youtube_connected` and in the log.
+  another channel, there, in `metaos_youtube_connected` and in the log; `youtube-export` asks the Data Portability API
+  what its token may export, `metaos_youtube_export_connected`.
 - `YouTubeClientTest` runs the client against a stand-in API; `YouTubeTest` the rules and both workflows in Temporal's
   test server against a channel and a bucket in memory (`FakeYouTube`). Nothing runs against YouTube itself.
+  `GooglePortabilityTest` runs the export's client against a stand-in API, `YouTubeExportArchivesTest` reads ZIPs
+  (ZIP64, stored and deflated) and CSVs by ranges from a stand-in server, `YouTubeExportMatchingTest` has the matching,
+  and `YouTubeExportsTest` the workflow in Temporal's test server, a fetch from it into a bucket in memory and fetching
+  all missing videos, over MCP and GraphQL.
 
 ### Discord
 
@@ -1463,6 +1684,8 @@ some users or a share of them, without a deploy. The flags are [Unleash]'s, its 
   code goes, and the flag in Unleash is archived, once it's on for good.
 - Turning one on or off: in Unleash's UI, its environment's switch, or its strategy for a share of users or the team.
   The app has it within 15 s, the browser within 30 s, a page rendered for anyone within its minute.
+- `clipper` keeps Clipper's tab, page and an episode's clips (Clipper) out of the front-end until the team turns it on,
+  off by default.
 - `patreon-links` is the example: an episode's page lists its audio and bonus on Patreon too, not only its video
   (`ListenLinks.vue`'s `allPatreon`), off by default.
 - Tokens: Unleash makes the two in unleash-secret on its first start only, while it has none (`INIT_*_API_TOKENS`).
@@ -1477,7 +1700,7 @@ some users or a share of them, without a deploy. The flags are [Unleash]'s, its 
 
 ### Sentry
 
-MetaOS, its front-end, patreon-gateway and the scrapers report to Sentry: organization `ogrodje`
+MetaOS, its front-end, patreon-gateway, the scrapers and clipper report to Sentry: organization `ogrodje`
 (https://ogrodje.sentry.io), project `metaos`, in Sentry's US region, on its free Developer plan: 5,000 errors, 5
 million spans and 5 GB of logs a month, after which it takes nothing until the next, one uptime check and one user
 ([`Sentry.kt`](src/main/kotlin/si/ogrodje/metaos/Sentry.kt), `sentry.*` in `application.properties`).
@@ -1487,8 +1710,8 @@ million spans and 5 GB of logs a month, after which it takes nothing until the n
   in development and the tests: what fails a request (once Spring's own resolvers have left it), each error logged, an
   event each, with what was logged before it as its breadcrumbs, warnings and errors as Sentry's logs, and one in
   twenty of MetaOS's requests as traces (`SENTRY_TRACES_SAMPLE_RATE`), but the probes' and `/events`', which last half
-  an hour. patreon-gateway's and the scrapers' work is Temporal's activities, not requests, so they send no traces.
-  Each is tagged `service`: `metaos`, `patreon-gateway`, `scrapers` or `metaos-web`.
+  an hour. patreon-gateway's, the scrapers' and clipper's work is Temporal's activities, not requests, so they send no
+  traces. Each is tagged `service`: `metaos`, `patreon-gateway`, `scrapers`, `clipper` or `metaos-web`.
 - MetaOS runs with Sentry's OpenTelemetry agent too (`-javaagent`, `docker/Dockerfile`, from `build/sentry`, which
   `./gradlew bootJar` fills), so its traces have what the SDK alone doesn't see: GraphQL's operations, the repositories'
   calls, Hibernate's and the JDBC queries, the calls out. Its version has to be the SDK's (`sentryVersion`), or the SDK
@@ -1623,6 +1846,10 @@ as `metaos-deployer`, which may change only MetaOS's objects there (`just elysiu
   connections; caches like `DropboxFolderIndex` are each pod's own. Flyway takes a lock, so both may start at once.
 - The scrapers are one pod too (`deployment-scrapers.yaml`), Temporal's worker on task queue `scrapers`, with
   Playwright's browser beside it, no state and no Ingress (Events).
+- So is Clipper's worker (`deployment-clipper.yaml`), Temporal's worker on task queue `clipper`, no state but its
+  scratch and no Ingress, ranked below everything else (PriorityClass `metaos-background`, `infra/elysium/platform`,
+  which has to be there before its first deploy), with limits a render can't pass and 15 minutes to finish one
+  (Clipper).
 - patreon-gateway is one pod (`deployment-patreon-gateway.yaml`), with its state on a volume, and no Ingress: MetaOS
   calls it at `http://patreon-gateway`, with the token from `patreon-gateway-secret` (`k8s/set_secrets.sh`), and it
   works on Temporal's task queue `patreon` (`TEMPORAL_ADDRESS=temporal:7233`). CI tests,
@@ -1632,12 +1859,13 @@ as `metaos-deployer`, which may change only MetaOS's objects there (`just elysiu
   cluster's address, so the browser goes out through nuc8 (not a datacenter's address, which it turns away; low,
   oto.srv4all.net, until it was deleted on 2026-12-02), the tailnet's exit node, by the pod's `tailscale` container (an
   ephemeral machine, `PROD_PATREON_TAILSCALE_AUTHKEY`); while nuc8 is down, jobs wait and try again.
-- CI builds each image (`metaos`, `metaos-web`, `patreon-gateway`, `scrapers`, `keycloak`) in a job of its own, at once, each
+- CI builds each image (`metaos`, `metaos-web`, `patreon-gateway`, `scrapers`, `clipper`, `keycloak`) in a job of its own, at once, each
   building what goes in it first (and testing it, but for the app's, whose tests, the longest, are a job of their own
-  beside them), and the deploy waits for all six. They get devenv.nix's JDK, Node and Yarn, the same versions, from
+  beside them), and the deploy waits for all seven. They get devenv.nix's JDK, Node and Yarn, the same versions, from
   GitHub's setup actions rather than Nix ([`.github/actions/toolchain`](.github/actions/toolchain/action.yml), which
-  has to follow devenv.nix), as entering devenv's shell took a minute a job, and production's ffprobe for
-  `MediaProbeTest`. Gradle's configuration cache (MetaOS's, patreon-gateway's and the scrapers', each in its
+  has to follow devenv.nix), as entering devenv's shell took a minute a job, and production's ffmpeg and ffprobe for
+  `MediaProbeTest` and clipper's tests. Gradle's configuration cache (MetaOS's, patreon-gateway's, the scrapers' and
+  clipper's, each in its
   `gradle.properties`) is kept between runs by setup-gradle, encrypted with `GRADLE_ENCRYPTION_KEY`, GitHub's one
   secret of CI's (infra/README.md, CI's secrets), so a run that didn't change the builds skips configuring them; a task
   it can't keep fails the build, so `test.yml` dry-runs the images' `bootJar`s too. CI's Gradle fetches Maven Central's

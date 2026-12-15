@@ -11,6 +11,10 @@ k8s/base/
   deployment-web.yaml        the front-end (metaos-web): Deployment, Service, Ingress (everything else)
   deployment-keycloak.yaml   Deployment, Service, Ingress, ServiceMonitor (its metrics, sign-ins among them)
   deployment-patreon-gateway.yaml  patreon-gateway: its volume, Deployment, Service (no Ingress: MetaOS's only)
+  deployment-scrapers.yaml   the scrapers, Temporal's worker on queue scrapers: Deployment, Service, ServiceMonitor,
+                             NetworkPolicy (public addresses only)
+  deployment-clipper.yaml    Clipper's worker, on queue clipper: Deployment (PriorityClass metaos-background, scratch
+                             on an emptyDir), Service, ServiceMonitor, NetworkPolicy (DNS, Temporal, 443 out)
   deployment-temporal.yaml   Temporal: its server (schema set up before it starts), Service, ServiceMonitor,
                              NetworkPolicy; the Job that makes its namespace; its UI, on the tailnet only
   deployment-unleash.yaml    Unleash, the feature flags: its server, Service, ServiceMonitor, its UI on the tailnet only
@@ -23,6 +27,9 @@ docker/Dockerfile            the app: boot jar on distroless java25, non-root
 docker/web.Dockerfile        the front-end: Nuxt's build (fe/.output) on distroless Node 26, non-root
 docker/keycloak.Dockerfile   Keycloak, optimized build, realm "metaos" baked in
 docker/patreon-gateway.Dockerfile  patreon-gateway's boot jar on distroless java25, as the app's; its Chromium is Microsoft's image, beside it
+docker/scrapers.Dockerfile   the scrapers' boot jar on distroless java25; their Chromium is Microsoft's image, beside it
+docker/clipper.Dockerfile    Clipper's worker's boot jar on distroless java25, with a static ffmpeg and ffprobe
+infra/elysium/platform/priority.tf  PriorityClass metaos-background, cluster-wide, so Terraform's (clipper's)
 ```
 
 | Host                     | What                                                                       |
@@ -60,6 +67,8 @@ just manifests   # what would be applied
 just logs        # follow the app
 just web-logs    # follow the front-end
 just gateway-logs  # follow patreon-gateway
+just scrapers-logs # follow the scrapers
+just clipper-logs  # follow Clipper's worker
 ```
 
 ## One-time setup
@@ -133,6 +142,14 @@ just gateway-logs  # follow patreon-gateway
    team, and make flag `patreon-links` (and context field `team`). Re-running the script with new tokens doesn't change
    Unleash's: those are its UI's after the first start.
 
+10. **Clipper** (CLAUDE.md, "Clipper"): its PriorityClass, `metaos-background`, before the deploy that brings
+    `deployment-clipper.yaml`, with `just infra elysium/platform apply` (`infra/elysium/platform/priority.tf`; its plan
+    should add that alone). It's cluster-wide, so Terraform's, as `metaos-deployer` may change only `metaos-prod`; and
+    Kubernetes makes no pod that names a PriorityClass it hasn't got, so without it the rollout waits out its five
+    minutes and fails the deploy. Nothing else: the worker holds no secret but Sentry's DSN, from `metaos-config`, and
+    reaches the bucket only through URLs MetaOS signs. Then make the flag `clipper` in Unleash (CLAUDE.md, "Feature
+    flags"), off in production until the team turns it on.
+
 ## Checking it
 
 ```bash
@@ -147,7 +164,8 @@ kubectl -n metaos-prod logs deploy/temporal -c schema               # its schema
 kubectl -n metaos-prod get job temporal-namespace                    # namespace default made
 kubectl -n metaos-prod run temporal-cli --rm -it --restart=Never --image=temporalio/admin-tools:1.32.2 \
   --env TEMPORAL_ADDRESS=temporal:7233 -- temporal task-queue describe --task-queue metaos   # MetaOS's pods poll it
-# and patreon-gateway the patreon one, likewise (--task-queue patreon)
+# and patreon-gateway the patreon one, the scrapers scrapers and Clipper's worker clipper, likewise (--task-queue ...)
+kubectl get priorityclass metaos-background                          # there before clipper's pods (One-time setup, 10)
 curl -s localhost:9090/actuator/health/unleash                       # MetaOS has its flags from Unleash (port-forward above)
 kubectl -n metaos-prod port-forward deploy/metaos-web 3000 &
 curl -s 'localhost:3000/flags?appName=check'                         # the flags on, as the front-end has them

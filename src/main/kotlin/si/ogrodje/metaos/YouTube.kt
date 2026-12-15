@@ -182,6 +182,13 @@ interface YouTube {
 
     /** Gives a video its thumbnail: a JPEG or PNG of up to 2 MB, on a channel that's verified */
     fun setThumbnail(videoId: String, contentType: String, picture: ByteArray)
+
+    /**
+     * What was uploaded as each video, as only the channel sees it (fileDetails): its file's name and size, e.g. to tell
+     * which file of Google's export is which video (YouTubeExports). Those YouTube says nothing of are left out; none
+     * where it can't say.
+     */
+    fun originalUploads(ids: Collection<String>): List<OriginalUpload> = emptyList()
 }
 
 private fun JsonNode?.text(field: String): String? = this?.get(field)?.takeIf { it.isString }?.asString()?.ifEmpty { null }
@@ -339,6 +346,16 @@ class GoogleYouTube(
 
     private fun one(videoId: String) =
         videos(listOf(videoId)).firstOrNull { it.id == videoId } ?: throw YouTubeRefused("The channel has no video $videoId")
+
+    // A unit a call of 50, as videos is; fileSize is an unsigned 64-bit number, which Google writes as a string
+    override fun originalUploads(ids: Collection<String>): List<OriginalUpload> = ids.distinct().chunked(50).flatMap { some ->
+        get("/youtube/v3/videos", "part" to "fileDetails", "id" to some.joinToString(","), "maxResults" to "50")["items"]
+            ?.toList().orEmpty().mapNotNull { item ->
+                val file = item["fileDetails"] ?: return@mapNotNull null
+                val size = file.text("fileSize")?.toLongOrNull() ?: file["fileSize"]?.takeIf { it.isNumber }?.asLong()
+                OriginalUpload(item.text("id") ?: return@mapNotNull null, file.text("fileName"), size)
+            }
+    }
 
     override fun setThumbnail(videoId: String, contentType: String, picture: ByteArray) {
         require(contentType == "image/jpeg" || contentType == "image/png") { "A YouTube thumbnail is a JPEG or a PNG" }

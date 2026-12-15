@@ -6,6 +6,7 @@ import { faYoutube } from '@fortawesome/free-brands-svg-icons'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import { formatDate } from '@/episodes'
 import { errorMessage } from '@/graphql'
+import VideoFetch from '@/components/VideoFetch.vue'
 import { infoLine, KINDS, kindName, type MediaFile, type MediaKind } from '@/media'
 import { downloadUrl, removeMedia } from '@/mediaUploads'
 import { useLocale } from '@/useLocale'
@@ -44,6 +45,9 @@ interface Group {
 
 // Those removed here, gone at once rather than once the page has loaded again
 const removed = ref<string[]>([])
+
+// A missing full video fetched from where it already is, its Dropbox, Koofr, YouTube (Google's export) or Patreon, rather than uploaded
+const fetching = ref(false)
 
 // The full ones always, as what's missing shows; the bonuses when there are some
 const groups = computed<Group[]>(() => KINDS
@@ -150,6 +154,10 @@ async function remove(file: MediaFile) {
       <button v-if="!group.files.length" type="button" class="missing" aria-haspopup="dialog" @click="emit('upload', group.kind)">
         <FontAwesomeIcon :icon="group.video ? faFileVideo : faFileAudio"/>{{ t('media.list.uploadKind', { name: kindName(group.kind, t) }) }}
       </button>
+      <template v-if="group.kind === 'FULL_VIDEO' && !group.files.length && episode">
+        <button v-if="!fetching" type="button" class="text-button fetch" @click="fetching = true">{{ t('videoFetch.fetchFrom') }}</button>
+        <VideoFetch v-else class="fetch" :episode="episode" mode="video" @done="emit('changed')"/>
+      </template>
       <ul v-else class="files">
         <li v-for="file in group.files" :key="file.id" class="file">
           <span class="icon"><FontAwesomeIcon :icon="group.video ? faFileVideo : faFileAudio"/></span>
@@ -374,6 +382,11 @@ h3 {
 .button[aria-disabled='true'] {
   color: var(--muted);
   cursor: default;
+}
+
+// Or fetched, under it
+.fetch {
+  margin-top: 8px;
 }
 
 // A place to upload one: dashed, as a missing picture's is

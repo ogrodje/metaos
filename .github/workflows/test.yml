@@ -36,9 +36,9 @@ jobs:
           cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
 
       # The front-end's tests, type-check and build beside the app's tests, which take the longest; Testcontainers runs
-      # their Postgres on the runner's Docker. Then patreon-gateway's and the scrapers', builds of their own, which need
-      # no browser
-      - name: Test the app, the front-end, patreon-gateway and the scrapers
+      # their Postgres on the runner's Docker. Then patreon-gateway's, the scrapers' and clipper's, builds of their own,
+      # which need no browser (clipper's render with the ffmpeg above)
+      - name: Test the app, the front-end, patreon-gateway, the scrapers and clipper
         run: |
           (cd fe && yarn test && yarn build) > "$RUNNER_TEMP/fe.log" 2>&1 &
           fe=$!
@@ -54,8 +54,10 @@ jobs:
           fi
           ./gradlew --build-cache -p patreon-gateway test
           ./gradlew --build-cache -p scrapers test
+          ./gradlew --build-cache -p clipper test
           # What deploy.yml's images build, as far as the configuration cache goes, which fails their build on a task it
           # can't keep (#186's bootJar): a dry run stores it, without building them
           ./gradlew bootJar --dry-run
           ./gradlew -p patreon-gateway bootJar --dry-run
           ./gradlew -p scrapers bootJar --dry-run
+          ./gradlew -p clipper bootJar --dry-run

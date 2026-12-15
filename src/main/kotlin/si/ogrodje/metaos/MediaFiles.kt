@@ -27,14 +27,18 @@ import java.util.UUID
 
 /**
  * What an episode's video and audio are: the full episode and its bonuses, each as video or audio only, as Patreon has
- * them (Platform). An episode has one full video and one full audio, and any number of bonuses.
+ * them (Platform). An episode has one full video and one full audio, and any number of bonuses; and its clips' finals
+ * (Clips.kt), which their renders make, a format each, never uploaded.
  */
 enum class MediaKind(val label: String, val video: Boolean, val full: Boolean) {
     FULL_VIDEO("full video", video = true, full = true),
     FULL_AUDIO("full audio", video = false, full = true),
     BONUS_VIDEO("bonus video", video = true, full = false),
     BONUS_AUDIO("bonus audio", video = false, full = false),
+    CLIP("clip", video = true, full = false),
 }
+
+private const val CLIPS_ARE_RENDERED = "A clip's files are its finals, which rendering it makes (render_clip), not uploads"
 
 /** What video and audio files may be, by their content type: video or not */
 val MEDIA_TYPES = mapOf(
@@ -77,6 +81,15 @@ class MediaFile(
     @Embedded val info: MediaInfo,
     // Sent as text, which Postgres takes for JSON (stringtype=unspecified)
     @Column(columnDefinition = "jsonb") val probe: String?,
+    // A clip's final: the clip, and which of its formats it is
+    @Column(name = "clip_id") val clipId: UUID? = null,
+    @Enumerated(EnumType.STRING)
+    @Column(name = "clip_format", columnDefinition = "text")
+    val clipFormat: ClipFormat? = null,
+    // Where MetaOS fetched it from, when it did rather than someone uploading it (MediaImports)
+    @Enumerated(EnumType.STRING)
+    @Column(name = "fetched_from", columnDefinition = "text")
+    val fetchedFrom: VideoSourceKind? = null,
 ) {
 
     @Id
@@ -95,6 +108,7 @@ interface MediaFilesRepository : JpaRepository<MediaFile, UUID> {
     fun findByEpisodeIdInOrderByUploadedAtAsc(episodeIds: Collection<UUID>): List<MediaFile>
     fun findByEpisodeIdAndKind(episodeId: UUID, kind: MediaKind): List<MediaFile>
     fun findByEpisodeIdAndMd5(episodeId: UUID, md5: String): List<MediaFile>
+    fun findByClipIdAndClipFormat(clipId: UUID, clipFormat: ClipFormat): MediaFile?
 }
 
 /** Where the browser sends a file: a resumable upload ([SignedUpload]) it starts at [url] with [headers], until [expires] */
@@ -168,6 +182,7 @@ class MediaFiles(
 
     /** A place in MetaOS's bucket for the episode's [kind] of file, of [contentType] and [size] bytes */
     fun upload(ref: String, kind: MediaKind, contentType: String, size: Long): MediaUploadDto {
+        require(kind != MediaKind.CLIP) { CLIPS_ARE_RENDERED }
         findEpisode(ref)
         require(MEDIA_TYPES[contentType] == kind.video) { "A ${kind.label} is ${typesOf(kind.video)}" }
         require(size in 1..MAX_MEDIA_BYTES) { "A file is up to $MAX_MEDIA_GB GB" }
@@ -183,8 +198,27 @@ class MediaFiles(
      * browser sends the file again.
      */
     fun add(ref: String, kind: MediaKind, upload: UUID, name: String, title: String?, replace: Boolean): MediaFile {
+        val jwt = checkNotNull(currentJwt()) { "Not signed in" }
+        val uploader = Actor(checkNotNull(jwt.subject) { "The token doesn't say who's signed in" }, jwt.getClaimAsString("preferred_username"))
+        return add(ref, kind, upload, name, title, replace, uploader, null)
+    }
+
+    /**
+     * Makes what MetaOS fetched to [upload] from [from] (MediaImports) the episode's [kind] of file, as [add] does an
+     * upload, for [uploader], who asked for it. The same upload again (its activity tried again) is the file it made.
+     */
+    fun addFetched(ref: String, kind: MediaKind, upload: UUID, name: String, replace: Boolean, uploader: Actor, from: VideoSourceKind): MediaFile {
+        val episodeId = checkNotNull(findEpisode(ref).id)
+        files.findByEpisodeIdAndKind(episodeId, kind).firstOrNull { it.path.startsWith("episode-media/$upload/") }?.let { return it }
+        return add(ref, kind, upload, name, null, replace, uploader, from)
+    }
+
+    private fun add(
+        ref: String, kind: MediaKind, upload: UUID, name: String, title: String?, replace: Boolean, uploader: Actor, from: VideoSourceKind?,
+    ): MediaFile {
         val path = uploadPath(upload)
         try {
+            require(kind != MediaKind.CLIP) { CLIPS_ARE_RENDERED }
             val named = fileName(name)
             val titled = title(title)
             val episode = findEpisode(ref)
@@ -205,7 +239,7 @@ class MediaFiles(
             }
             val stored = storage.copy(path, "episode-media/$upload/$named", attachment(named))
             try {
-                return checkNotNull(transaction.execute { save(ref, kind, titled, named, stored, probed, replace) })
+                return checkNotNull(transaction.execute { save(ref, kind, titled, named, stored, probed, replace, uploader, from) })
             } catch (e: Exception) {
                 runCatching { storage.delete(stored.path) }.onFailure { logger.warn("{} stays in the bucket", stored.path, it) }
                 throw e
@@ -216,7 +250,10 @@ class MediaFiles(
     }
 
     // Asked again, as someone may have added one meanwhile
-    private fun save(ref: String, kind: MediaKind, title: String?, name: String, stored: StoredFile, probed: Probed, replace: Boolean): MediaFile {
+    private fun save(
+        ref: String, kind: MediaKind, title: String?, name: String, stored: StoredFile, probed: Probed, replace: Boolean, uploader: Actor,
+        from: VideoSourceKind?,
+    ): MediaFile {
         val episode = findEpisode(ref)
         val episodeId = checkNotNull(episode.id)
         if (kind.full) {
@@ -225,7 +262,6 @@ class MediaFiles(
             files.findByEpisodeIdAndKind(episodeId, kind).forEach(::delete)
             files.flush()
         }
-        val jwt = checkNotNull(currentJwt()) { "Not signed in" }
         return files.saveAndFlush(
             MediaFile(
                 episodeId = episodeId,
@@ -237,12 +273,66 @@ class MediaFiles(
                 size = stored.size,
                 md5 = stored.md5,
                 crc32c = stored.crc32c,
-                uploaderId = checkNotNull(jwt.subject) { "The token doesn't say who's signed in" },
-                uploader = jwt.getClaimAsString("preferred_username"),
+                uploaderId = uploader.id ?: WORKFLOWS_CLIENT,
+                uploader = uploader.name,
                 info = probed.info,
                 probe = probed.json,
+                fetchedFrom = from,
             )
         )
+    }
+
+    /**
+     * Makes what a clip's render sent to [upload] (its final, an MP4, which ffprobe has to find video in) the episode's
+     * file of kind CLIP, called [name], of the clip's [format], in place of the final of that format it had; as
+     * [uploader], who asked for the render. The same upload again (the render's activity tried again) is the file it
+     * made. The upload goes either way.
+     */
+    fun addClipFinal(
+        clipId: UUID, episodeId: UUID, format: ClipFormat, upload: UUID, name: String, title: String?, uploader: Actor,
+    ): MediaFile {
+        val kept = "episode-media/$upload/"
+        files.findByClipIdAndClipFormat(clipId, format)?.takeIf { it.path.startsWith(kept) }?.let { return it }
+        val path = uploadPath(upload)
+        try {
+            val named = fileName(name)
+            val uploaded = requireNotNull(storage.file(path)) { "The clip's ${format.name.lowercase()} final didn't arrive in MetaOS's bucket" }
+            require(uploaded.contentType == "video/mp4") { "The clip's ${format.name.lowercase()} final is ${uploaded.contentType}, not an MP4" }
+            val probed = probe.probe(storage.downloadUrl(path, PROBE_FOR).toString(), named)
+            require(probed.info.hasVideo) { "The clip's ${format.name.lowercase()} final has no video" }
+            val stored = storage.copy(path, kept + named, attachment(named))
+            try {
+                return checkNotNull(transaction.execute {
+                    // Gone before the new one goes in, as Hibernate would insert first and a clip has one of each format
+                    files.findByClipIdAndClipFormat(clipId, format)?.let(::delete)
+                    files.flush()
+                    files.saveAndFlush(
+                        MediaFile(
+                            episodeId = episodeId,
+                            kind = MediaKind.CLIP,
+                            title = title(title),
+                            name = named,
+                            path = stored.path,
+                            contentType = checkNotNull(stored.contentType),
+                            size = stored.size,
+                            md5 = stored.md5,
+                            crc32c = stored.crc32c,
+                            uploaderId = uploader.id ?: WORKFLOWS_CLIENT,
+                            uploader = uploader.name,
+                            info = probed.info,
+                            probe = probed.json,
+                            clipId = clipId,
+                            clipFormat = format,
+                        )
+                    )
+                })
+            } catch (e: Exception) {
+                runCatching { storage.delete(stored.path) }.onFailure { logger.warn("{} stays in the bucket", stored.path, it) }
+                throw e
+            }
+        } finally {
+            runCatching { storage.delete(path) }.onFailure { logger.warn("{} stays in the bucket", path, it) }
+        }
     }
 
     /** The video and audio of several episodes, in one query, the first uploaded first */
@@ -260,6 +350,7 @@ class MediaFiles(
         val file = find(id)
         if (title != null) file.title = title(title)
         if (kind != null && kind != file.kind) {
+            require(kind != MediaKind.CLIP && file.kind != MediaKind.CLIP) { "A clip's final stays its clip's, and nothing else becomes one" }
             require(kind.video == file.kind.video) { "A ${file.kind.label} can't be a ${kind.label}: one is video, the other audio" }
             val other = files.findByEpisodeIdAndKind(file.episodeId, kind).firstOrNull()
             require(!kind.full || other == null) { "The episode has a ${kind.label} already, ${other?.name}; remove that one first" }

@@ -150,6 +150,10 @@ tasks.withType<Test> {
     // JVMs at once, each with its own Spring contexts and their Postgres: two by default, -PtestForks=<n> for more
     // (CI, .github/workflows)
     maxParallelForks = providers.gradleProperty("testForks").map(String::toInt).getOrElse(2)
+    // Each JVM keeps its Spring contexts (Spring's test context cache), each with its Temporal test server and buckets
+    // in memory, for the next test class that asks for the same: Gradle's default 512 MB ran out once there were the
+    // clips' too, in YouTubeTest's uploads, which pass alone. Three JVMs of 1 GB fit CI's runners (16 GB) with Postgres.
+    maxHeapSize = "1g"
     // Conscrypt (Cloud Storage's TLS) loads its native library, which Java warns will soon need this
     jvmArgs("--enable-native-access=ALL-UNNAMED")
     // -PmcpTools=update (or breaking) has McpToolsTest write the MCP tools' snapshot and version: `just mcp-tools`

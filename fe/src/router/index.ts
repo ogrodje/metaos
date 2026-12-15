@@ -96,6 +96,14 @@ const pages: RouteRecordRaw[] = [
     meta: { title: 'pages.transcriptions' },
     component: () => import('../views/TranscriptionsView.vue'),
   },
+  // Clips of episodes' videos for social media, and their previews and finals, behind sign-in, while the flag clipper
+  // is on (ClipsView.vue says so while it isn't)
+  {
+    path: '/clips',
+    name: 'clips',
+    meta: { title: 'pages.clips' },
+    component: () => import('../views/ClipsView.vue'),
+  },
   // Ogrodje's YouTube channel: its videos, whose they are, and the uploads of episodes' files, behind sign-in
   {
     path: '/youtube',

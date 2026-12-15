@@ -120,6 +120,9 @@ spec:
               valueFrom: { secretKeyRef: { name: metaos-secret, key: google_gmail_refresh_token, optional: true } }
             - name: GOOGLE_YOUTUBE_REFRESH_TOKEN
               valueFrom: { secretKeyRef: { name: metaos-secret, key: google_youtube_refresh_token, optional: true } }
+            # Google's exports of the channel's videos are off without it
+            - name: GOOGLE_PORTABILITY_REFRESH_TOKEN
+              valueFrom: { secretKeyRef: { name: metaos-secret, key: google_portability_refresh_token, optional: true } }
             # Koofr is off without it
             - name: KOOFR_APP_PASSWORD
               valueFrom: { secretKeyRef: { name: metaos-secret, key: koofr_app_password, optional: true } }

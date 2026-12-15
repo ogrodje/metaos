@@ -13,7 +13,8 @@ data class FieldChangeDto(val field: String, val from: String?, val to: String?)
 
 /** What a change is to, so the front-end can tell changes apart without reading their words, e.g. to group them */
 enum class ChangeKind {
-    EPISODE, SESSION, PERSON, DOCUMENT, KOOFR_FOLDER, DROPBOX_FOLDER, COMMENT, VOTE, ACCOUNT, MEDIA, DISTRIBUTION, ORGANISATION, EVENT, OTHER,
+    EPISODE, SESSION, PERSON, DOCUMENT, KOOFR_FOLDER, DROPBOX_FOLDER, COMMENT, VOTE, ACCOUNT, MEDIA, DISTRIBUTION, ORGANISATION, EVENT, CLIP,
+    OTHER,
 }
 
 /** A change to an episode or session, or to what's linked to it, as the front-end shows it */
@@ -50,6 +51,7 @@ private fun kindOf(table: String) = when (table) {
     "people" -> ChangeKind.PERSON
     "organisations", "person_organisations", "episode_organisations" -> ChangeKind.ORGANISATION
     "events" -> ChangeKind.EVENT
+    "clips", "clip_analyses", "clip_suggestion_runs" -> ChangeKind.CLIP
     else -> ChangeKind.OTHER
 }
 
@@ -61,7 +63,8 @@ private fun AuditRow.subject(): Pair<ChangeKind, String>? {
         "sessions" -> ChangeKind.SESSION to rowId.toString()
         "people" -> ChangeKind.PERSON to rowId.toString()
         "episode_people", "episode_documents", "episode_koofr_folders", "episode_dropbox_folders", "episode_media",
-        "transcripts", "distributions", "youtube_videos", "idea_votes" -> id("episode_id")?.let { ChangeKind.EPISODE to it }
+        "transcripts", "distributions", "youtube_videos", "idea_votes", "clips", "clip_analyses", "clip_suggestion_runs" ->
+            id("episode_id")?.let { ChangeKind.EPISODE to it }
         "session_documents", "session_koofr_folders", "session_dropbox_folders" -> id("session_id")?.let { ChangeKind.SESSION to it }
         "comments" -> id("episode_id")?.let { ChangeKind.EPISODE to it } ?: id("session_id")?.let { ChangeKind.SESSION to it }
         "accounts" -> id("person_id")?.let { ChangeKind.PERSON to it }
@@ -70,6 +73,23 @@ private fun AuditRow.subject(): Pair<ChangeKind, String>? {
         else -> null
     }
 }
+
+// A clip's spec's fields that the history shows, by their names
+private val CLIP_SPEC_COLUMNS = linkedMapOf(
+    "pieces" to "Range", "style" to "Style", "formats" to "Formats", "headline" to "Headline", "sticker" to "Sticker",
+    "focus" to "Focus", "who" to "Who's on screen", "fixes" to "Spelling", "tight" to "Pauses", "endCard" to "End card",
+)
+
+/** The seats a person set in a video's cameras (clip_analyses.angles), e.g. "seat 2 of A1", by whom they said sits there */
+private fun seatedBy(row: Map<String, Any?>): Map<String, String> =
+    (row["angles"] as? List<*>).orEmpty().flatMap { angle ->
+        angle as Map<*, *>
+        (angle["seats"] as? List<*>).orEmpty().mapNotNull { seat ->
+            seat as Map<*, *>
+            val person = seat["personId"]?.toString()
+            if (seat["manual"] == true && person != null) "seat ${seat["id"]} of ${angle["id"]}" to person else null
+        }
+    }.toMap()
 
 private val DATE = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.UK)
 private val EVENT_TIME = DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm", Locale.UK)
@@ -187,13 +207,14 @@ class History(private val auditLog: AuditLog, private val jdbcTemplate: JdbcTemp
     ) = Names(
         actors = accounts.people(rows.mapNotNull { it.actorId }).mapValues { it.value.name },
         people = names(
-            "select id, name from people", rows.ids("person_id") + rows.ids("recommended_by") + rows.ids("contact_person_id") + people,
+            "select id, name from people",
+            rows.ids("person_id") + rows.ids("recommended_by") + rows.ids("contact_person_id") + rows.seated() + people,
         ),
         organisations = names("select id, cast(name as text) from organisations", rows.ids("organisation_id") + organisations),
-        // An episode by its code, else its title, where a change to an organisation names it
+        // An episode by its code, else its title, where a change to an organisation or a clip names it
         episodes = names(
             "select id, coalesce(cast(code as text), title) from episodes",
-            rows.filter { it.table == "episode_organisations" }.ids("episode_id"),
+            rows.filter { it.table == "episode_organisations" || it.table == "clips" }.ids("episode_id"),
         ),
         shows = names("select id, name from shows", rows.ids("show_id")),
         // A session by its date and what it goes by, as the front-end's sessionTitle has it
@@ -205,6 +226,10 @@ class History(private val auditLog: AuditLog, private val jdbcTemplate: JdbcTemp
 
     private fun List<AuditRow>.ids(column: String): Set<String> =
         flatMap { listOf(it.old[column], it.new[column]) }.mapNotNull { it?.toString() }.toSet()
+
+    // Those a person said sit in a video's cameras' seats
+    private fun List<AuditRow>.seated(): Set<String> =
+        filter { it.table == "clip_analyses" }.flatMap { seatedBy(it.old).values + seatedBy(it.new).values }.toSet()
 
     // Soft-deleted ones too: a change shows what was there when it was made
     private fun names(
@@ -260,7 +285,83 @@ private class Names(
         "person_organisations" -> work(row, subject)
         "episode_organisations" -> support(row, subject)
         "events" -> event(row, subject)
+        "clips" -> clip(row)
+        "clip_suggestion_runs" -> moments(row)
+        "clip_analyses" -> seats(row)
         else -> Described("Changed ${row.table}")
+    }
+
+    // A clip of the episode's video, by its title: made, changed, its finals rendered, removed
+    private fun clip(row: AuditRow): Described {
+        val title = (row.new["title"] ?: row.old["title"]).toString()
+        val diff = row.diff()
+        return when {
+            row.operation == "INSERT" -> {
+                val code = row.new["episode_id"]?.toString()?.let(episodes::get)
+                Described(if (code == null) "Made a clip: $title" else "Made a clip of $code: ${title.removePrefix("$code: ")}")
+            }
+            row.operation == "DELETE" -> Described("Deleted the clip \"$title\"")
+            // An agent's suggestion nobody took is dismissed, not removed
+            diff["deleted_at"] != null && row.new["suggestion"] != null && row.new["accepted_at"] == null ->
+                Described(if (row.new["deleted_at"] != null) "Dismissed the suggested clip \"$title\"" else "Brought back the suggested clip \"$title\"")
+            diff["deleted_at"] != null ->
+                Described(if (row.new["deleted_at"] != null) "Removed the clip \"$title\"" else "Brought back the clip \"$title\"")
+            diff["accepted_at"] != null -> Described("Accepted the suggested clip \"$title\"")
+            diff["status"] != null && row.new["status"] == "READY" && row.new["quality"] == "FINAL" ->
+                Described("Rendered the finals of \"$title\"")
+            else -> {
+                val fields = listOfNotNull(diff["title"]?.let { FieldChangeDto("Title", it.from?.toString(), it.to?.toString()) }) +
+                    specChanges(row.old["spec"] as? Map<*, *>, row.new["spec"] as? Map<*, *>)
+                val summary = if (diff["title"] != null && diff["spec"] == null) "Retitled the clip \"${diff["title"]?.from}\": $title"
+                else "Changed the clip \"$title\""
+                Described(summary, fields)
+            }
+        }
+    }
+
+    // A run that found moments to clip in a video, once it's done
+    private fun moments(row: AuditRow): Described {
+        val media = row.new["media_name"]?.toString() ?: "the episode's video"
+        val found = (row.new["found"] as? Number)?.toInt() ?: 0
+        val summary = when (found) {
+            0 -> "Found no moments in $media"
+            1 -> "Found a moment in $media"
+            else -> "Found $found moments in $media"
+        }
+        return Described(summary, listOfNotNull(row.new["notes"]?.let { FieldChangeDto("Asked for", null, excerpt(it)) }))
+    }
+
+    // What changed in a clip's spec, field by field: its pieces as times, its texts as they are, the rest by name only
+    private fun specChanges(old: Map<*, *>?, new: Map<*, *>?): List<FieldChangeDto> {
+        fun pieces(spec: Map<*, *>?) = (spec?.get("pieces") as? List<*>)?.joinToString(", ") {
+            val piece = it as Map<*, *>
+            "${clipTime((piece["start"] as Number).toDouble())}-${clipTime((piece["end"] as Number).toDouble())}"
+        }
+        fun shown(key: String, spec: Map<*, *>?): String? = when (key) {
+            "pieces" -> pieces(spec)
+            "formats" -> (spec?.get(key) as? List<*>)?.joinToString(" and ")
+            "sticker" -> (spec?.get(key) as? Map<*, *>)?.get("text")?.toString()
+            "who", "fixes" -> null
+            else -> spec?.get(key)?.toString()
+        }
+        return CLIP_SPEC_COLUMNS.filter { (key, _) -> old?.get(key) != new?.get(key) }
+            .map { (key, label) -> FieldChangeDto(label, shown(key, old), shown(key, new)) }
+    }
+
+    // Who a person said sits in a seat of a video's camera angle, or took off it
+    private fun seats(row: AuditRow): Described {
+        val media = (row.new["media_name"] ?: row.old["media_name"]).toString()
+        val before = seatedBy(row.old)
+        val after = seatedBy(row.new)
+        val set = after.filter { (seat, person) -> before[seat] != person }
+        val cleared = before.keys - after.keys
+        return when {
+            set.size == 1 && cleared.isEmpty() -> set.entries.single().let { (seat, person) ->
+                Described("Said ${people[person] ?: "someone deleted since"} sits in $seat of $media")
+            }
+            cleared.size == 1 && set.isEmpty() -> Described("Took the person off ${cleared.single()} of $media")
+            else -> Described("Said who sits where in $media")
+        }
     }
 
     // An event of the organisation's, by its title: added by the team, hidden or shown, picked, or changed
@@ -350,7 +451,10 @@ private class Names(
             else -> "a ${kind.label}"
         }
         val name = (row.new["name"] ?: row.old["name"])?.toString()
+        // Fetched by MetaOS, from where it was (MediaImports)
+        val fetchedFrom = row.new["fetched_from"]?.toString()?.let { runCatching { VideoSourceKind.valueOf(it) }.getOrNull() }
         return when (row.operation) {
+            "INSERT" if fetchedFrom != null -> Described("Fetched ${what(kind(row.new))} from ${fetchedFrom.label}: $name")
             "INSERT" -> Described((if (kind(row.new)?.full == true) "Uploaded " else "Added ") + "${what(kind(row.new))}: $name")
             "DELETE" -> Described("Removed ${what(kind(row.old))}: $name")
             // In words that say it all, as the front-end's activity shows fields only for the episode's own changes

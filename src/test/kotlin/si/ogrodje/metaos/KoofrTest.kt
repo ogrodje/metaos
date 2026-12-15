@@ -33,6 +33,15 @@ class FakeKoofr : Koofr {
     override fun read(place: String, path: String, maxBytes: Int) =
         files.getValue(place to path).second!!.let { it.copyOf(minOf(it.size, maxBytes)) }
 
+    /** Where each download started: its path and from which byte */
+    val downloads = mutableListOf<Pair<String, Long>>()
+
+    override fun download(place: String, path: String, from: Long): java.io.InputStream {
+        val content = files.getValue(place to path).second!!
+        downloads += path to from
+        return content.inputStream(from.toInt(), content.size - from.toInt())
+    }
+
     // The image itself stands in for its thumbnail
     override fun thumbnail(place: String, path: String, size: String) =
         files.getValue(place to path).let { (file, content) -> KoofrImage(file.contentType ?: "image/jpeg", content!!) }

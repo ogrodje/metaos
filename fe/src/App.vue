@@ -3,13 +3,14 @@ import {computed, nextTick, ref, watch} from 'vue'
 import {RouterLink, useRoute, useRouter} from 'vue-router'
 import {faDiscord, faGithub, faYoutube} from '@fortawesome/free-brands-svg-icons'
 import {
-  faBuilding, faCalendarDays, faClosedCaptioning, faHouse, faLightbulb, faMicrophone, faUserGroup,
+  faBuilding, faCalendarDays, faClosedCaptioning, faHouse, faLightbulb, faMicrophone, faScissors, faUserGroup,
 } from '@fortawesome/free-solid-svg-icons'
 import {FontAwesomeIcon} from '@fortawesome/vue-fontawesome'
 import {NuxtPage} from '#components'
 import {useHead, useRuntimeConfig, useSwitchLocalePath} from '#imports'
 import {keepUnchanged, useLiveRefresh} from '@/changes'
 import {DISCORD_INVITE} from '@/links'
+import {useFlag} from '@/flagState'
 import LanguageSwitch from '@/components/LanguageSwitch.vue'
 import LeetToggle from '@/components/LeetToggle.vue'
 import SearchPalette from '@/components/SearchPalette.vue'
@@ -98,7 +99,8 @@ useLiveRefresh(() => (auth.authenticated ? loadMe(true) : undefined))
 // The pages, as tabs in the order they're used; the team's only for signed-in users, and while one who was signed in
 // last time is checked, so they don't drop out and come back; Ideas members' too, who vote on them (OG-109). A new section, e.g. Partners or Analytics, is another tab
 // here. API and MCP usage, how to connect to MetaOS, is in the footer. Organisations' address is another word in English,
-// so it goes by its route (organisations.ts).
+// so it goes by its route (organisations.ts). Clips are there while they're tried out (the flag clipper, flags.ts).
+const clipper = useFlag('clipper')
 const pages = computed(() => [
   {key: 'home', to: path('/'), title: t('nav.home'), icon: faHouse},
   {key: 'episodes', to: path('/episodes'), title: t('nav.episodes'), icon: faMicrophone},
@@ -107,6 +109,7 @@ const pages = computed(() => [
   {key: 'organisations', to: path(ORGANISATIONS_PATH), title: t('nav.organisations'), icon: faBuilding, team: true},
   {key: 'events', to: path('/dogodki'), title: t('nav.events'), icon: faCalendarDays},
   {key: 'transcriptions', to: path('/transcriptions'), title: t('nav.transcriptions'), icon: faClosedCaptioning, team: true},
+  ...(clipper.value ? [{key: 'clips', to: path('/clips'), title: t('nav.clips'), icon: faScissors, team: true}] : []),
   {key: 'youtube', to: path('/youtube'), title: t('nav.youtube'), icon: faYoutube, team: true},
 ].filter((page) => (page.team ? auth.likelyTeam : !page.member || auth.member || auth.likelyTeam)))
 

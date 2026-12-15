@@ -32,6 +32,8 @@ import org.springframework.stereotype.Component
 import tools.jackson.core.json.JsonWriteFeature
 import tools.jackson.databind.json.JsonMapper
 import java.io.ByteArrayInputStream
+import java.io.FilterInputStream
+import java.io.InputStream
 import java.net.URI
 import java.net.URLConnection
 import java.net.http.HttpClient
@@ -114,6 +116,12 @@ interface Dropbox {
 
     /** The start of a file, at most [maxBytes] */
     fun read(place: String, path: String, maxBytes: Int): ByteArray
+
+    /**
+     * A file's bytes from byte [from] on, as a stream to read as it comes, e.g. an episode's video, gigabytes, into
+     * MetaOS's bucket (MediaImports); the caller closes it
+     */
+    fun download(place: String, path: String, from: Long): InputStream
 
     /**
      * A link anyone who has it can download a file by, for four hours: how a big file, e.g. an episode's video, goes to
@@ -333,6 +341,14 @@ class DropboxStorage(
             download.inputStream.readNBytes(maxBytes)
         } finally {
             download.close()
+        }
+    }
+
+    override fun download(place: String, path: String, from: Long): InputStream = call {
+        val builder = client.files().downloadBuilder(at(place, path))
+        val download = (if (from > 0) builder.range(from) else builder).start()
+        object : FilterInputStream(download.inputStream) {
+            override fun close() = download.close()
         }
     }
 

@@ -7,7 +7,8 @@ import type { MediaInfoResult } from 'mediainfo.js'
 import type { LinePart } from '@/episodes'
 import type { DateLocale, Translate } from '@/i18n'
 
-export type MediaKind = 'FULL_VIDEO' | 'FULL_AUDIO' | 'BONUS_VIDEO' | 'BONUS_AUDIO'
+// A clip's final (CLIP, clips.ts) is one of the episode's video files too, which its clip lists, not Video and audio
+export type MediaKind = 'FULL_VIDEO' | 'FULL_AUDIO' | 'BONUS_VIDEO' | 'BONUS_AUDIO' | 'CLIP'
 
 /** What's in a file, as ffprobe read it (MediaInfo in the schema); null for what the file doesn't say */
 export interface MediaInfo {

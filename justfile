@@ -7,6 +7,7 @@ web_image := registry / "metaos/metaos-web"
 keycloak_image := registry / "metaos/keycloak"
 gateway_image := registry / "metaos/patreon-gateway"
 scrapers_image := registry / "metaos/scrapers"
+clipper_image := registry / "metaos/clipper"
 ns := "metaos-prod"
 
 # The boot jar docker/Dockerfile copies.
@@ -25,9 +26,13 @@ gateway:
 scrapers:
     ./gradlew -p scrapers bootJar
 
+# Clipper's worker's boot jar, which docker/clipper.Dockerfile copies; a build of its own (clipper/).
+clipper:
+    ./gradlew -p clipper bootJar
+
 # linux/amd64 is what the cluster runs.
 # Build the images locally.
-images: jar web gateway scrapers
+images: jar web gateway scrapers clipper
     #!/usr/bin/env bash
     set -euo pipefail
     TAG=$(git describe --tags --always --dirty)
@@ -41,9 +46,11 @@ images: jar web gateway scrapers
       -t "{{gateway_image}}:latest" -t "{{gateway_image}}:$TAG" --load .
     docker buildx build --platform linux/amd64 -f docker/scrapers.Dockerfile \
       -t "{{scrapers_image}}:latest" -t "{{scrapers_image}}:$TAG" --load .
+    docker buildx build --platform linux/amd64 -f docker/clipper.Dockerfile \
+      -t "{{clipper_image}}:latest" -t "{{clipper_image}}:$TAG" --load .
 
 # Build and push the images, and point the kustomization at the new tag.
-push: jar web gateway scrapers
+push: jar web gateway scrapers clipper
     #!/usr/bin/env bash
     set -euo pipefail
     TAG=$(git describe --tags --always --dirty)
@@ -62,7 +69,9 @@ push: jar web gateway scrapers
       -t "{{gateway_image}}:latest" -t "{{gateway_image}}:$TAG" .
     docker buildx build "${push[@]}" -f docker/scrapers.Dockerfile \
       -t "{{scrapers_image}}:latest" -t "{{scrapers_image}}:$TAG" .
-    cd k8s/base && kustomize edit set image "{{app_image}}:$TAG" "{{web_image}}:$TAG" "{{keycloak_image}}:$TAG" "{{gateway_image}}:$TAG" "{{scrapers_image}}:$TAG"
+    docker buildx build "${push[@]}" -f docker/clipper.Dockerfile \
+      -t "{{clipper_image}}:latest" -t "{{clipper_image}}:$TAG" .
+    cd k8s/base && kustomize edit set image "{{app_image}}:$TAG" "{{web_image}}:$TAG" "{{keycloak_image}}:$TAG" "{{gateway_image}}:$TAG" "{{scrapers_image}}:$TAG" "{{clipper_image}}:$TAG"
 
 # Apply the manifests and wait for the rollout: base on ogrodje-one, elysium on Elysium (k8s/elysium), each its own.
 deploy where="base":
@@ -75,7 +84,7 @@ deploy where="base":
       *) echo "base or elysium" >&2; exit 2 ;;
     esac
     kubectl apply -k "k8s/{{where}}/"
-    for deployment in keycloak metaos metaos-web patreon-gateway scrapers temporal unleash; do
+    for deployment in keycloak metaos metaos-web patreon-gateway scrapers clipper temporal unleash; do
       kubectl rollout status "deployment/$deployment" -n {{ns}} --timeout=5m
     done
 
@@ -98,6 +107,10 @@ gateway-logs *ARGS:
 # The scrapers' logs, followed.
 scrapers-logs *ARGS:
     kubectl logs -n {{ns}} deployment/scrapers -c scrapers --follow --tail=100 {{ARGS}}
+
+# Clipper's worker's logs, followed.
+clipper-logs *ARGS:
+    kubectl logs -n {{ns}} deployment/clipper --follow --tail=100 {{ARGS}}
 
 # After a change to the MCP tools: their snapshot (src/test/resources/mcp-tools.json) and version, by what the change is
 # for assistants that still have the old ones (McpToolsTest, CLAUDE.md). --breaking for one that breaks them.

@@ -75,6 +75,28 @@ private val TOLD_YOUTUBE = """
          or old_row ->> 'episode_id' is distinct from new_row ->> 'episode_id')
 """.trimIndent()
 
+/**
+ * Clips, as the histories tell them: what people did (made one, changed its title or spec, had its finals rendered,
+ * took or dismissed an agent's suggestion, removed it), not how its renders went; an agent's suggestions as the run that
+ * found them, once it's done, not each; and who a person said sits where in a video's cameras, not what the clipper
+ * found
+ */
+private val TOLD_CLIPS = """
+    ((table_name = 'clips'
+      and ((operation = 'INSERT' and new_row ->> 'suggestion' is null)
+           or operation = 'DELETE'
+           or (operation = 'UPDATE'
+               and (old_row ->> 'title' is distinct from new_row ->> 'title'
+                    or old_row -> 'spec' is distinct from new_row -> 'spec'
+                    or old_row ->> 'deleted_at' is distinct from new_row ->> 'deleted_at'
+                    or old_row ->> 'accepted_at' is distinct from new_row ->> 'accepted_at'
+                    or (new_row ->> 'status' = 'READY' and new_row ->> 'quality' = 'FINAL' and old_row ->> 'status' <> 'READY')))))
+     or (table_name = 'clip_suggestion_runs' and operation = 'UPDATE' and new_row ->> 'status' = 'DONE'
+         and old_row ->> 'status' <> 'DONE')
+     or (table_name = 'clip_analyses' and operation = 'UPDATE' and coalesce(client, '') <> '$WORKFLOWS_CLIENT'
+         and old_row -> 'angles' is distinct from new_row -> 'angles'))
+""".trimIndent()
+
 private const val DISTRIBUTION_PREVIEW_COLUMNS =
     "array['preview_status', 'preview_title', 'preview_description', 'preview_site', 'preview_published_at', " +
         "'preview_image_id', 'preview_error', 'previewed_at', 'updated_at']"
@@ -106,7 +128,7 @@ class AuditLog(
     /**
      * Every change to an episode, person, session, show or organisation, oldest first, with people's roles on an
      * episode, the documents, Koofr and Dropbox folders linked to an episode or session, the comments in an episode's or
-     * session's discussion, the votes on an idea, an episode's video and audio and where it went out (its posts), the accounts linked to a
+     * session's discussion, the votes on an idea, an episode's video and audio, its clips and where it went out (its posts), the accounts linked to a
      * person, where people work, the organisations that supported an episode, and episodes
      * moving in and out of a session or show
      */
@@ -130,6 +152,7 @@ class AuditLog(
                or (table_name = 'events' and coalesce(client, '') <> '$WORKFLOWS_CLIENT'
                    and ? in (old_row ->> 'organisation_id', new_row ->> 'organisation_id'))
                or ($TOLD_YOUTUBE and ? in (old_row ->> 'episode_id', new_row ->> 'episode_id'))
+               or ($TOLD_CLIPS and ? in (old_row ->> 'episode_id', new_row ->> 'episode_id'))
                or (table_name in ('person_organisations', 'episode_organisations')
                    and ? in (old_row ->> 'person_id', new_row ->> 'person_id', old_row ->> 'episode_id', new_row ->> 'episode_id',
                              old_row ->> 'organisation_id', new_row ->> 'organisation_id'))
@@ -143,7 +166,7 @@ class AuditLog(
             order by id
             """.trimIndent(),
             toRow, id, id.toString(), id.toString(), id.toString(), id.toString(), id.toString(), id.toString(), id.toString(),
-            id.toString(), id.toString(), id.toString(), id.toString(), id.toString(),
+            id.toString(), id.toString(), id.toString(), id.toString(), id.toString(), id.toString(),
         )
 
     fun recent(limit: Int): List<AuditRow> =
@@ -179,7 +202,8 @@ class AuditLog(
                or (table_name = 'accounts' and old_row ->> 'person_id' is distinct from new_row ->> 'person_id')
                or ($TOLD_DISTRIBUTIONS)
                or (table_name = 'events' and coalesce(client, '') <> '$WORKFLOWS_CLIENT')
-               or ($TOLD_YOUTUBE))
+               or ($TOLD_YOUTUBE)
+               or ($TOLD_CLIPS))
             """.trimIndent()
     }
 

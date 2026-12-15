@@ -39,6 +39,7 @@ import java.time.OffsetDateTime
 import java.util.Base64
 import java.util.HexFormat
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import java.util.zip.CRC32
 import java.util.zip.CRC32C
 import javax.imageio.ImageIO
@@ -53,13 +54,15 @@ import kotlin.test.assertTrue
 class FakeStorage(override val bucket: String = "fake") : Storage {
     class Stored(val file: StoredFile, val bytes: ByteArray, val cacheControl: String?, val contentDisposition: String? = null)
 
-    val files = mutableMapOf<String, Stored>()
-    var uploads = 0
+    // Workflows' activities upload at once, e.g. an artwork generation's drafts, which a map that isn't concurrent lost
+    val files: MutableMap<String, Stored> = ConcurrentHashMap()
+    @Volatile var uploads = 0
 
     override fun file(path: String) = files[storagePath(path)]?.file
     override fun list(folder: String, limit: Int) =
-        files.values.map { it.file }.filter { folder.trim('/').isEmpty() || it.path.startsWith(storagePath(folder) + "/") }.take(limit)
+        files.values.map { it.file }.sortedBy { it.path }.filter { folder.trim('/').isEmpty() || it.path.startsWith(storagePath(folder) + "/") }.take(limit)
 
+    @Synchronized
     override fun upload(path: String, contentType: String, content: InputStream, overwrite: Boolean, cacheControl: String?): StoredFile {
         require(overwrite || storagePath(path) !in files) { "$path is already there" }
         val bytes = content.readAllBytes()
@@ -75,6 +78,7 @@ class FakeStorage(override val bucket: String = "fake") : Storage {
     override fun read(path: String, offset: Long, length: Int) = requireNotNull(files[storagePath(path)]).bytes
         .let { it.copyOfRange(minOf(offset, it.size.toLong()).toInt(), minOf(offset + length, it.size.toLong()).toInt()) }
 
+    @Synchronized
     override fun copy(from: String, to: String, contentDisposition: String?): StoredFile {
         val source = requireNotNull(files[storagePath(from)]) { "There's no file at ${storagePath(from)}" }
         require(storagePath(to) !in files) { "${storagePath(to)} is already there" }

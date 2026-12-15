@@ -13,6 +13,7 @@ import org.springframework.context.annotation.Import
 import org.springframework.context.annotation.Primary
 import org.springframework.http.MediaType
 import org.springframework.jdbc.core.JdbcTemplate
+import org.springframework.security.access.AccessDeniedException
 import org.springframework.security.core.context.SecurityContextHolder
 import org.springframework.security.oauth2.jwt.Jwt
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken
@@ -178,6 +179,7 @@ class YouTubeTest @Autowired constructor(
     private val history: History,
     private val jdbc: JdbcTemplate,
     private val jsonMapper: JsonMapper,
+    private val clips: ClipsRepository,
 ) {
 
     companion object {
@@ -198,9 +200,9 @@ class YouTubeTest @Autowired constructor(
     private val fake get() = youtube as FakeYouTube
     private val bucket get() = storage as FakeStorage
 
-    private fun signedInAs(username: String) {
+    private fun signedInAs(username: String, client: String = "claude-code") {
         val jwt = Jwt.withTokenValue("token").header("alg", "none").subject("$username-id")
-            .claim("preferred_username", username).claim("azp", "claude-code").claim("realm_access", APPROVED).build()
+            .claim("preferred_username", username).claim("azp", client).claim("realm_access", APPROVED).build()
         SecurityContextHolder.getContext().authentication = JwtAuthenticationToken(jwt)
     }
 
@@ -217,7 +219,9 @@ class YouTubeTest @Autowired constructor(
     }
 
     // One of the episode's files, in the bucket with what's in it
-    private fun file(episode: Episode, kind: MediaKind, name: String, bytes: ByteArray = ByteArray(1000) { it.toByte() }, title: String? = null): MediaFile {
+    private fun file(
+        episode: Episode, kind: MediaKind, name: String, bytes: ByteArray = ByteArray(1000) { it.toByte() }, title: String? = null, clip: Clip? = null,
+    ): MediaFile {
         val path = "episode-media/${UUID.randomUUID()}/$name"
         bucket.upload(path, if (kind.video) "video/mp4" else "audio/mpeg", bytes.inputStream(), overwrite = false)
         return media.saveAndFlush(
@@ -230,7 +234,7 @@ class YouTubeTest @Autowired constructor(
                     height = 1080, frameRate = null, bitDepth = null, color = null, audioCodec = "aac", sampleRate = 48000,
                     channels = 2, audioBitrate = null, audioTracks = 1, madeAt = null, encoder = null,
                 ),
-                probe = null,
+                probe = null, clipId = clip?.id, clipFormat = clip?.let { ClipFormat.VERTICAL },
             )
         )
     }
@@ -403,6 +407,24 @@ class YouTubeTest @Autowired constructor(
         val again = await(video)
         assertEquals(setOf(result.videoId, again.videoId), mcp.listYouTubeVideos("S10E10", null, null, null, null, null).map { it.videoId }.toSet())
         assertNull(fake.thumbnails[again.videoId])
+    }
+
+    @Test
+    fun `sends a clip's final as a person asks, never as MetaOS's agents do`() {
+        val episode = episodes.saveAndFlush(Episode(title = "Klip", code = "S10E18"))
+        val video = file(episode, MediaKind.FULL_VIDEO, "S10E18.mp4")
+        val clip = clips.saveAndFlush(
+            Clip(checkNotNull(episode.id), checkNotNull(video.id), video.name, null, "S10E18: Kratko", "{}", ClipStatus.READY, "ana-id", "ana")
+        )
+        val final = file(episode, MediaKind.CLIP, "S10E18-clip-kratko-vertical.mp4", title = clip.title, clip = clip)
+
+        signedInAs("service-account-metaos-agents", client = AGENTS_CLIENT)
+        val refused = assertFailsWith<AccessDeniedException> { mcp.uploadYouTubeVideo("S10E18", final.id, null, null, null, null, null) }
+        assertEquals(AGENTS_MAKE_NO_FINALS, refused.message)
+
+        signedInAs("ana")
+        assertEquals("S10E18: Kratko", mcp.uploadYouTubeVideo("S10E18", final.id, null, null, null, null, null).title)
+        assertNotNull(fake.uploaded[await(final).videoId])
     }
 
     @Test

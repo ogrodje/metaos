@@ -1,0 +1,156 @@
+# clipper (clipper/): renders episodes' clips with ffmpeg and OpenCV (CLAUDE.md, "Clipper"). A Temporal worker on task
+# queue clipper: MetaOS's ClipRenderWorkflow and CameraAnalysisWorkflow ask it to analyse a video's cameras and to
+# render a clip, giving it the source as a URL MetaOS signs and resumable uploads MetaOS starts for what it makes, so it
+# has no database, no bucket key, no API of its own and no Ingress. One pod, one render at a time (MetaOS's slot
+# clipper, and CLIPPER_AT_ONCE), idle most of the time; ranked below everything else on the nodes, so MetaOS, Postgres
+# and their rollouts come first, and a render the scheduler evicts for them Temporal runs again.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: clipper
+  namespace: metaos-prod
+  labels: { app: clipper }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: clipper } }
+  # The new pod starts polling as soon as it's ready, while the old one finishes its render (below), so a deploy
+  # doesn't wait for it; MetaOS's slot keeps a second render from starting meanwhile
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: { maxSurge: 1, maxUnavailable: 0 }
+  template:
+    metadata: { labels: { app: clipper } }
+    spec:
+      # PriorityClass metaos-background (infra/elysium/platform/priority.tf), below the default and never preempting:
+      # when a node needs room, the scheduler takes it from the render, which Temporal runs again later. It has to be in
+      # the cluster before this Deployment, or its pods aren't made (k8s/README.md, one-time setup)
+      priorityClassName: metaos-background
+      # Told to stop, the worker stops polling and finishes the render it's on (up to 15 minutes, the worker's own
+      # graceful shutdown); one cut off after that times out its heartbeat and runs again on the next pod
+      terminationGracePeriodSeconds: 900
+      # Nothing in it talks to the Kubernetes API
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001   # the image's USER (docker/clipper.Dockerfile)
+        runAsGroup: 1001
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: clipper
+          image: registry.folk-decibel.ts.net/metaos/clipper
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ ALL ] }
+          ports:
+            - { containerPort: 8092, name: http }
+          env:
+            # Temporal's frontend, which any pod of metaos-prod may reach (deployment-temporal.yaml's NetworkPolicy)
+            - name: TEMPORAL_ADDRESS
+              value: "temporal:7233"
+            # A render's pieces, overlays and encodes, on the volume below, gone with the pod
+            - name: CLIPPER_SCRATCH
+              value: /scratch
+            # Sentry, MetaOS's project (metaos-config): the worker's errors and warnings
+            - name: SENTRY_DSN
+              valueFrom: { configMapKeyRef: { name: metaos-config, key: SENTRY_DSN } }
+            - name: SENTRY_ENVIRONMENT
+              valueFrom: { configMapKeyRef: { name: metaos-config, key: SENTRY_ENVIRONMENT } }
+          volumeMounts:
+            - { name: scratch, mountPath: /scratch }
+          # Its JVM loads native libraries (OpenCV's) as it starts: up to three minutes before liveness counts. A render
+          # keeps its CPUs busy, so the probes wait a while and forgive a few slow answers rather than kill it
+          startupProbe:
+            httpGet: { path: /actuator/health/liveness, port: http }
+            periodSeconds: 5
+            failureThreshold: 36
+          readinessProbe:
+            httpGet: { path: /actuator/health/readiness, port: http }
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet: { path: /actuator/health/liveness, port: http }
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 6
+          # What a render needs reserved, and limits it can't pass, the CPU's too, unlike the others', as ffmpeg's encode
+          # takes every core it finds; the JVM and ffmpeg share the memory.
+          # From the spike (clipper/README.md): a 60 s final in both formats peaked at 1.3 GiB natively and 2.6 GiB in
+          # the image (Docker's count, page cache too), and took about its own length with ffmpeg on 2 threads
+          resources:
+            requests: { cpu: "1", memory: 2Gi }
+            limits: { cpu: "2", memory: 4Gi }
+      volumes:
+        # Scratch for a render, on the node's disk; past its limit the pod is evicted, and Temporal runs it again
+        - name: scratch
+          emptyDir: { sizeLimit: 20Gi }
+---
+# The JVM's metrics, and Temporal's worker's; the actuator is on its one port, which no Ingress routes
+apiVersion: v1
+kind: Service
+metadata:
+  name: clipper
+  namespace: metaos-prod
+  labels: { app: clipper }
+spec:
+  type: ClusterIP
+  selector: { app: clipper }
+  ports:
+    - { name: http, port: 80, targetPort: http }
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: clipper
+  namespace: metaos-prod
+  labels: { release: prom }
+spec:
+  endpoints:
+    - interval: 30s
+      path: /actuator/prometheus
+      port: http
+  namespaceSelector:
+    matchNames:
+      - metaos-prod
+  selector:
+    matchLabels:
+      app: clipper
+---
+# What clipper may reach: the cluster's DNS (kube-system's kube-dns, as the scrapers'), Temporal, and 443 on public
+# addresses (Cloud Storage's signed URLs, Sentry), so nothing in a source or a spec can make it ask the cluster's
+# services, the node, the tailnet, the cloud's metadata server (169.254.169.254) or a DNS server of its choosing. Nothing reaches it but the kubelet's probes, which come from its node, and Prometheus, as
+# Temporal's NetworkPolicy lets it. IPv6 isn't allowed out, as the scrapers' isn't.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: clipper
+  namespace: metaos-prod
+spec:
+  podSelector:
+    matchLabels: { app: clipper }
+  policyTypes: [ Ingress, Egress ]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: observability }
+      ports:
+        - { port: 8092 }
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: kube-system }
+          podSelector:
+            matchLabels: { k8s-app: kube-dns }
+      ports:
+        - { port: 53, protocol: UDP }
+        - { port: 53, protocol: TCP }
+    - to:
+        - podSelector:
+            matchLabels: { app: temporal }
+      ports:
+        - { port: 7233 }
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except: [ 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10, 169.254.0.0/16 ]
+      ports:
+        - { port: 443 }

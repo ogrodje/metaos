@@ -198,7 +198,9 @@ class Transcriptions(
      * [language] (BCP-47), else its show's language; one that has a transcript by that provider only when it's to be
      * replaced, and none that it's transcribing
      */
-    fun start(ref: String, mediaId: UUID?, provider: String?, language: String?, batch: Boolean, replace: Boolean): Transcription {
+    fun start(
+        ref: String, mediaId: UUID?, provider: String?, language: String?, batch: Boolean, replace: Boolean, requester: Actor? = null,
+    ): Transcription {
         val workflows = workflows()
         val providers = providers()
         val by = providers.of(provider?.trim()?.lowercase()?.ifEmpty { null } ?: providers.default).provider
@@ -213,13 +215,15 @@ class Transcriptions(
             require(jobs.findByIdOrNull(checkNotNull(on.id))?.status?.on != true) { "${file.name} is being transcribed by $by already" }
         }
 
+        // Whoever's signed in, else whom a workflow asks for it for (ClipSourceWorkflow)
         val jwt = currentJwt()
+        val asker = if (jwt != null) Actor(jwt.subject, jwt.getClaimAsString("preferred_username")) else requester
         val workflowId = TranscriptionWorkflow.workflowId(fileId, by)
         val spoken = language?.let(::languageTag) ?: episode.language
         val job = jobs.saveAndFlush(
             Transcription(
                 checkNotNull(episode.id), fileId, file.name, by, spoken, batch, workflowId,
-                jwt?.subject, jwt?.getClaimAsString("preferred_username"),
+                asker?.id, asker?.name,
             )
         )
         val request = TranscriptionRequest(

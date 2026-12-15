@@ -8,7 +8,7 @@ It's about €165 a month, a little over half of it the platform's (two nodes si
 |-------------------------|-----------------------------------------------------------------------------------|-------------------|---------|
 | [`cluster/`](cluster)   | VPC, the VKE cluster and its node pools (platform: two `vhp-4c-8gb-amd`, factory: `vc2-6c-16gb`, tainted), the registry `ams.vultrcr.com/ogrodje` | `elysium/cluster` | `just infra elysium/cluster <command>`, by hand only |
 | [`factory/`](factory)   | Namespace `factory`: Agent Canvas, LiteLLM, the NetworkPolicies between them      | `elysium/factory` | `just infra elysium/factory <command>`, by hand |
-| [`platform/`](platform) | What MetaOS and the other apps share: Postgres, the CloudNativePG operator and `pg/main-cluster`, its roles, databases and backups (below). Still to come: the Tailscale operator, Prometheus, Sysbox | `elysium/platform` | `just infra elysium/platform <command>`, by hand only |
+| [`platform/`](platform) | What MetaOS and the other apps share: Postgres, the CloudNativePG operator and `pg/main-cluster`, its roles, databases and backups (below); PriorityClass `metaos-background`, below the default, for work that can wait (Clipper's renders, `priority.tf`). Still to come: the Tailscale operator, Prometheus, Sysbox | `elysium/platform` | `just infra elysium/platform <command>`, by hand only |
 | [`tunnel/`](tunnel)     | The way in for `ogrodje.si`: Cloudflare Tunnel `elysium-ogrodje-si` of ogrodje.si's account and its `cloudflared` (below). Apart, as its Cloudflare token expires | `elysium/tunnel` | `just infra elysium/tunnel <command>`, by hand only |
 
 None of these are CI's. Their states hold what opens the cluster to an admin, so CI's service account can't read
@@ -187,7 +187,7 @@ it's set, which `restricted` refuses (the factory's `cloudflared` runs only as i
 Elysium's images are in **`ams.vultrcr.com/ogrodje`**, Vultr's registry beside the cluster (`cluster/registry.tf`,
 private, the free plan's 10 GB; 20 GB is $5 a month). **CI pushes them**, as it does to the tailnet's registry:
 
-- **MetaOS'** (`metaos`, `metaos-web`, `keycloak`, `patreon-gateway`, `scrapers`): `deploy.yml` pushes each to both
+- **MetaOS'** (`metaos`, `metaos-web`, `keycloak`, `patreon-gateway`, `scrapers`, `clipper`): `deploy.yml` pushes each to both
   registries with the same tags. Production still pulls from the tailnet's until MetaOS moves here.
 - **Elysium's Canvas** (`elysium-canvas`, `elysium/canvas/Dockerfile`: Canvas with MetaOS' development tools):
   `elysium.yml`, when its Dockerfile changes on master or an `elysium/` branch, tagged `<Canvas' version>-<the

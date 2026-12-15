@@ -7,6 +7,9 @@ import type { IToggle } from 'unleash-proxy-client'
 export const FLAGS = {
   // An episode's page lists its audio and bonus on Patreon too, not only its video (ListenLinks.vue)
   'patreon-links': false,
+  // Clips of episodes' videos for social media: the Clips page, its tab, and Clips in an episode's Behind the episode
+  // (ClipsView.vue, EpisodeClips.vue), while the clipper is tried out
+  clipper: false,
 } satisfies Record<string, boolean>
 
 export type Flag = keyof typeof FLAGS
