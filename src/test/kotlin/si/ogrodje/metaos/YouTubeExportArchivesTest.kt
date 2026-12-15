@@ -6,19 +6,23 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
 import java.io.ByteArrayOutputStream
 import java.io.IOException
+import java.net.InetAddress
 import java.net.InetSocketAddress
+import java.net.ServerSocket
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.file.Files
 import java.time.Instant
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import java.util.zip.CRC32
 import java.util.zip.Deflater
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
+import kotlin.concurrent.thread
 import kotlin.random.Random
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -280,5 +284,27 @@ class YouTubeExportArchivesTest {
         }
         val refused = assertFailsWith<IllegalArgumentException> { web.open("https://user:secret@example.com/a.mp4?sig=x", emptyMap(), 0) }
         assertTrue("secret" !in refused.message.orEmpty() && "sig=x" !in refused.message.orEmpty(), refused.message)
+    }
+
+    @Test
+    fun `connects only to the address it looked up, so DNS that answers otherwise the second time reaches nothing private`() {
+        ServerSocket(0, 50, InetAddress.getLoopbackAddress()).use { server ->
+            val reached = AtomicInteger()
+            thread(isDaemon = true) {
+                while (true) runCatching { server.accept() }.getOrNull()?.also { reached.incrementAndGet() }?.close() ?: break
+            }
+            // Public the first time, this machine every time after that
+            val answers = ArrayDeque(listOf(InetAddress.getByName("2001:db8::1")))
+            val web = PublicDownloads(allowLocal = true) { listOf(answers.removeFirstOrNull() ?: InetAddress.getLoopbackAddress()) }
+            assertFailsWith<Exception> { web.open("http://localhost:${server.localPort}/a.mp4", emptyMap(), 0) }
+            assertEquals(0, reached.get())
+        }
+    }
+
+    @Test
+    fun `refuses a host whose address is private, as it connects`() {
+        val web = PublicDownloads(allowLocal = false) { listOf(InetAddress.getByName("10.0.0.7")) }
+        val refused = assertFailsWith<IllegalArgumentException> { web.open("https://videos.example/a.mp4?sig=x", emptyMap(), 0) }
+        assertTrue("is a private address" in refused.message.orEmpty() && "sig=x" !in refused.message.orEmpty(), refused.message)
     }
 }

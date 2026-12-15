@@ -1,5 +1,14 @@
 package si.ogrodje.metaos
 
+import org.apache.http.client.config.RequestConfig
+import org.apache.http.client.methods.HttpGet
+import org.apache.http.config.RegistryBuilder
+import org.apache.http.conn.DnsResolver
+import org.apache.http.conn.socket.ConnectionSocketFactory
+import org.apache.http.conn.socket.PlainConnectionSocketFactory
+import org.apache.http.conn.ssl.SSLConnectionSocketFactory
+import org.apache.http.impl.client.HttpClients
+import org.apache.http.impl.conn.PoolingHttpClientConnectionManager
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.ObjectProvider
 import org.springframework.beans.factory.annotation.Value
@@ -7,9 +16,11 @@ import org.springframework.stereotype.Component
 import java.io.FilterInputStream
 import java.io.IOException
 import java.io.InputStream
-import java.net.HttpURLConnection
 import java.net.InetAddress
 import java.net.URI
+import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledExecutorService
+import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 
 /**
@@ -377,7 +388,35 @@ class DownloadRefused(val status: Int, message: String) : IOException(message)
  * machine, over http too.
  */
 @Component
-class PublicDownloads(@Value("\${metaos.previews.allow-local:false}") private val allowLocal: Boolean) {
+class PublicDownloads(
+    @Value("\${metaos.previews.allow-local:false}") private val allowLocal: Boolean,
+    // DNS, which tests answer themselves
+    private val lookup: (String) -> List<InetAddress> = { InetAddress.getAllByName(it).toList() },
+) {
+
+    // As PublicWeb's (#210): Apache's HttpClient connects to what its DnsResolver answered, so a host is looked up and
+    // checked once, an IP address in the URL too, and DNS that answers otherwise the second time reaches nothing
+    // private; TLS still verifies the host's name and sends it (SNI). No retries, proxy or redirects, which open()
+    // follows, checking each. A read waits a minute at most; a file takes as long as it takes
+    private val http = HttpClients.custom()
+        .setConnectionManager(
+            PoolingHttpClientConnectionManager(
+                RegistryBuilder.create<ConnectionSocketFactory>()
+                    .register("http", PlainConnectionSocketFactory.getSocketFactory())
+                    .register("https", SSLConnectionSocketFactory.getSocketFactory())
+                    .build(),
+                DnsResolver { addresses(it).toTypedArray() },
+            ).apply { maxTotal = 20; defaultMaxPerRoute = 10 },
+        )
+        .setDefaultRequestConfig(
+            RequestConfig.custom().setConnectTimeout(10_000).setSocketTimeout(60_000)
+                .setConnectionRequestTimeout(10_000).setRedirectsEnabled(false).build(),
+        )
+        .disableRedirectHandling()
+        .disableAutomaticRetries()
+        .disableCookieManagement()
+        .disableContentCompression()
+        .build()
 
     /**
      * The file from byte [from] on, to byte [to] (included) where it's given, and how big it is. A server that sends it
@@ -388,63 +427,56 @@ class PublicDownloads(@Value("\${metaos.previews.allow-local:false}") private va
         var current = runCatching { URI(url) }.getOrElse { throw IllegalArgumentException("The link to the file is not a URL") }
         repeat(MAX_REDIRECTS + 1) {
             check(current)
-            val connection = current.toURL().openConnection() as HttpURLConnection
-            connection.instanceFollowRedirects = false
-            connection.connectTimeout = 10_000
-            connection.readTimeout = 60_000
-            connection.setRequestProperty("User-Agent", USER_AGENT)
-            connection.setRequestProperty("Accept-Encoding", "identity")
-            headers.forEach(connection::setRequestProperty)
-            if (from > 0 || to != null) connection.setRequestProperty("Range", "bytes=$from-${to ?: ""}")
-            val status = try {
-                connection.responseCode
+            val request = HttpGet(current).apply {
+                setHeader("User-Agent", USER_AGENT)
+                setHeader("Accept-Encoding", "identity")
+                headers.forEach { (name, value) -> setHeader(name, value) }
+                if (from > 0 || to != null) setHeader("Range", "bytes=$from-${to ?: ""}")
+            }
+            // A socket timeout is a read's: a server that trickles its headers is let go after a minute too
+            val headersDue = watchdogs.schedule({ request.abort() }, 60, TimeUnit.SECONDS)
+            val response = try {
+                http.execute(request)
             } catch (e: IOException) {
                 throw IOException("${current.host} can't be reached: ${e.message ?: e.javaClass.simpleName}", e)
+            } finally {
+                headersDue.cancel(false)
             }
-            val location = connection.getHeaderField("Location")
-            if (status in 300..399 && location != null) {
-                connection.disconnect()
-                current = runCatching { current.resolve(location.trim()) }.getOrElse { throw IllegalArgumentException("${current.host} redirects to a link that isn't a URL") }
-                return@repeat
+            // Closing the content would read the rest of it, gigabytes maybe, to keep the connection: aborting drops it
+            fun stream(): InputStream = object : FilterInputStream(response.entity?.content ?: InputStream.nullInputStream()) {
+                override fun close() = request.abort()
             }
-            fun stream(): InputStream = object : FilterInputStream(connection.inputStream) {
-                override fun close() {
-                    try {
-                        super.close()
-                    } finally {
-                        connection.disconnect()
+            fun header(name: String): String? = response.getFirstHeader(name)?.value
+            var opened = false
+            try {
+                val status = response.statusLine.statusCode
+                val location = header("Location")
+                if (status in 300..399 && location != null) {
+                    current = runCatching { current.resolve(location.trim()) }.getOrElse { throw IllegalArgumentException("${current.host} redirects to a link that isn't a URL") }
+                    return@repeat
+                }
+                when (status) {
+                    // All of it: what comes before where it's opened is read past
+                    200 -> {
+                        val size = header("Content-Length")?.toLongOrNull() ?: throw IOException("${current.host} doesn't say how big the file is")
+                        if (to != null && from > 0) throw IOException("${current.host} sends the whole file, not the part of it asked for")
+                        return OpenedSource(size, stream().also { if (from > 0) it.skipNBytes(from) }).also { opened = true }
                     }
-                }
-            }
-            when (status) {
-                // All of it: what comes before where it's opened is read past
-                200 -> {
-                    val size = connection.getHeaderFieldLong("Content-Length", -1)
-                    if (size < 0) throw IOException("${current.host} doesn't say how big the file is")
-                    if (to != null && from > 0) {
-                        connection.disconnect()
-                        throw IOException("${current.host} sends the whole file, not the part of it asked for")
+                    // bytes <from>-<last>/<size>
+                    206 -> {
+                        val range = Regex("bytes (\\d+)-(\\d+)/(\\d+)").find(header("Content-Range").orEmpty())
+                            ?: throw IOException("${current.host} sent part of the file without saying which")
+                        if (range.groupValues[1].toLong() != from) throw IOException("${current.host} sent the file from ${range.groupValues[1]}, not $from")
+                        return OpenedSource(range.groupValues[3].toLong(), stream()).also { opened = true }
                     }
-                    return OpenedSource(size, stream().also { if (from > 0) it.skipNBytes(from) })
+                    // Gone, whatever link it's asked with
+                    404, 410 -> throw IllegalArgumentException("${current.host} no longer has the file ($status)")
+                    // The link isn't good, e.g. signed and expired
+                    400, 401, 403 -> throw DownloadRefused(status, "${current.host} refused the link to the file ($status)")
+                    else -> throw IOException("${current.host} answered $status")
                 }
-                // bytes <from>-<last>/<size>
-                206 -> {
-                    val range = Regex("bytes (\\d+)-(\\d+)/(\\d+)").find(connection.getHeaderField("Content-Range").orEmpty())
-                        ?: throw IOException("${current.host} sent part of the file without saying which")
-                    if (range.groupValues[1].toLong() != from) throw IOException("${current.host} sent the file from ${range.groupValues[1]}, not $from")
-                    return OpenedSource(range.groupValues[3].toLong(), stream())
-                }
-                // Gone, whatever link it's asked with
-                404, 410 -> throw IllegalArgumentException("${current.host} no longer has the file ($status)")
-                // The link isn't good, e.g. signed and expired
-                400, 401, 403 -> {
-                    connection.disconnect()
-                    throw DownloadRefused(status, "${current.host} refused the link to the file ($status)")
-                }
-                else -> {
-                    connection.disconnect()
-                    throw IOException("${current.host} answered $status")
-                }
+            } finally {
+                if (!opened) request.abort()
             }
         }
         throw IllegalArgumentException("${shown(current)} redirects more than $MAX_REDIRECTS times")
@@ -462,16 +494,24 @@ class PublicDownloads(@Value("\${metaos.previews.allow-local:false}") private va
         require(allowLocal || (uri.userInfo == null && uri.port in listOf(-1, 443))) {
             "MetaOS fetches videos from $host's https port only, and from an address with no login in it"
         }
+    }
+
+    // The one lookup a connection makes, to the addresses it answers
+    private fun addresses(host: String): List<InetAddress> {
         val addresses = try {
-            InetAddress.getAllByName(host)
+            lookup(host)
         } catch (e: IOException) {
             throw IOException("$host isn't on the internet: ${e.message}", e)
         }
         require(allowLocal || addresses.all(::isPublicAddress)) { "$host is a private address, which MetaOS doesn't fetch from" }
+        return addresses
     }
 
     private companion object {
         const val MAX_REDIRECTS = 5
         const val USER_AGENT = "Mozilla/5.0 (compatible; MetaOS/1.0; +https://ogrodje.si)"
+        val watchdogs: ScheduledExecutorService = Executors.newSingleThreadScheduledExecutor { r ->
+            Thread(r, "public-downloads-watchdog").apply { isDaemon = true }
+        }
     }
 }
