@@ -5,14 +5,17 @@ import { errorMessage, graphql } from '@/graphql'
 import { useLocale } from '@/useLocale'
 import {
   CANCEL_FETCH, CLIP_SOURCE, type ClipSource, FETCH_VIDEO, fetchLine, fetchOn, PREPARE_FOR_CLIPS, progressLines, sourceLine, type VideoSource,
-  VIDEO_SOURCES, working,
+  VIDEO_SOURCES, withLinks, working,
 } from '@/videoImports'
 
-// Fetching an episode's full video into MetaOS from where it already is, its Dropbox or Koofr folders, its video on
-// YouTube in Google's export of the channel, or its post on Patreon (episodeVideoSources), for one that has none: the videos found, the best guess chosen, and, for clips, Fetch
-// the video and transcribe it (prepareEpisodeForClips), which also transcribes it once it's there; else Fetch the video
-// (fetchEpisodeVideo). Then how it's going, as it changes (live updates, and every few seconds while it's on, as a
-// place in line changes without one), with Cancel while it's fetching.
+// Fetching an episode's full video into MetaOS from where it already is, its Dropbox or Koofr folders or its video on
+// YouTube, from Google's export of the channel (episodeVideoSources), for one that has none: the videos found, the best
+// guess chosen, and, for clips, Fetch the video and transcribe it (prepareEpisodeForClips), which also transcribes it
+// once it's there; else Fetch the video (fetchEpisodeVideo). A video on YouTube that no export has yet says Google
+// exports it first, which takes hours. Where nothing MetaOS can fetch is the whole episode, its videos on the channel
+// say where in YouTube Studio a person downloads them, to upload here, as Google's export doesn't reach Ogrodje's
+// channel, a Brand Account (the problems' links). Then how it's going, as it changes (live updates, and every few seconds while
+// it's on, as a place in line changes without one), with Cancel while it's fetching or waiting for the export.
 const props = defineProps<{
   // The episode's code or ID
   episode: string
@@ -41,11 +44,13 @@ const hadThem = ref(false)
 const on = computed(() => working(source.value) || fetchOn(source.value?.fetch))
 // With its video there, getting it ready for clips is transcribing it: no source to choose
 const needsVideo = computed(() => !!source.value && !source.value.video)
-const lines = computed(() => (source.value ? progressLines(source.value, t) : []))
+const lines = computed(() => (source.value ? progressLines(source.value, t, dateLocale.value) : []))
+// The one chosen is fetched once Google has exported the channel's videos
+const exportFirst = computed(() => !!sources.value?.find((it) => it.ref === chosen.value)?.needsExport)
 const doneLine = computed(() => {
   if (props.mode === 'clips') return t('videoFetch.ready')
   const fetch = source.value?.fetch
-  return fetch?.status === 'DONE' ? fetchLine(fetch, t) : t('videoFetch.has', { name: source.value?.video?.name ?? '' })
+  return fetch?.status === 'DONE' ? fetchLine(fetch, t, dateLocale.value) : t('videoFetch.has', { name: source.value?.video?.name ?? '' })
 })
 
 async function load(quietly = false) {
@@ -164,8 +169,14 @@ async function cancel() {
                 </span>
               </label>
             </fieldset>
+            <p v-if="exportFirst" class="note">{{ t('videoFetch.exportFirst') }}</p>
             <ul v-if="problems.length" class="problems">
-              <li v-for="problem in problems" :key="problem">{{ problem }}</li>
+              <li v-for="problem in problems" :key="problem">
+                <template v-for="(part, i) in withLinks(problem)" :key="i">
+                  <a v-if="part.href" :href="part.href" target="_blank" rel="noopener">{{ part.text }}</a>
+                  <template v-else>{{ part.text }}</template>
+                </template>
+              </li>
             </ul>
           </template>
 
@@ -214,6 +225,10 @@ async function cancel() {
 
 .progress {
   color: var(--ink);
+}
+
+.problems a {
+  overflow-wrap: anywhere;
 }
 
 .sources {

@@ -102,7 +102,7 @@ const episodeLink = (fetch: ExportFetch) => (fetch.episode ? path(`/episodes/${f
           <RouterLink v-if="episodeLink(fetch)" :to="episodeLink(fetch)!" class="title" lang="sl">{{ fetch.episode?.title }}</RouterLink>
           <span class="file">{{ fetch.name }}</span>
         </div>
-        <span class="status" :role="fetchOn(fetch) ? 'status' : undefined">{{ fetchLine(fetch, t) }}</span>
+        <span class="status" :role="fetchOn(fetch) ? 'status' : undefined">{{ fetchLine(fetch, t, dateLocale) }}</span>
         <span class="when">{{ formatWhen(fetch.createdAt, dateLocale) }}</span>
         <div class="buttons">
           <button v-if="fetchOn(fetch)" type="button" class="button small" :aria-disabled="busy || undefined" @click="cancel(fetch)">

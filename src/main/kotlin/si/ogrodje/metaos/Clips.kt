@@ -462,7 +462,7 @@ class Clips(
         val files = media.findByEpisodeIdInOrderByUploadedAtAsc(listOf(checkNotNull(episode.id)))
         val file = if (mediaId != null) requireNotNull(files.find { it.id == mediaId }) { "${episode.label()} has no file $mediaId" }
         else requireNotNull(files.find { it.kind == MediaKind.FULL_VIDEO }) {
-            "${episode.label()} has no full video to make a clip of: fetch it from its Dropbox, Koofr, YouTube's export or Patreon and " +
+            "${episode.label()} has no full video to make a clip of: fetch it from YouTube or its Dropbox or Koofr and " +
                 "transcribe it (prepare_episode_for_clips), upload one on its page, or say which file"
         }
         require(file.kind != MediaKind.CLIP) { "${file.name} is a clip; a clip is made of the episode's own video" }

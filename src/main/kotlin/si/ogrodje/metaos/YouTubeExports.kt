@@ -280,6 +280,15 @@ interface YouTubeExportsRepository : JpaRepository<YouTubeExport, UUID> {
     fun failIfOn(id: UUID, error: String, at: OffsetDateTime, on: Collection<YouTubeExportStatus> = YouTubeExportStatus.ON): Int
 }
 
+/** Why an export without a video file fails: the token's account isn't the channel's */
+const val EMPTY_EXPORT = "Google's export has no videos at all, so its token is for an account that has none, as the bot's own " +
+    "Google account hasn't: run google/refresh_token.sh portability again, signed in as the bot, and pick Ogrodje's channel " +
+    "(its Brand Account) where Google asks which account or brand account"
+
+/** When the next export may be asked for, a day after the last Google started; null when it may now */
+fun YouTubeExportsRepository.nextExportAt(): OffsetDateTime? =
+    findFirstByInitiatedAtIsNotNullOrderByInitiatedAtDesc()?.initiatedAt?.plus(EXPORT_EVERY)?.takeIf { it.isAfter(now()) }
+
 /** A file Google made of an export, a ZIP, and its signed link, which is only ever here */
 @Entity
 @Table(name = "youtube_export_parts")
@@ -627,6 +636,9 @@ class YouTubeExportActivitiesImpl(
             changing(exportId) { it.partsIndexed = done + 1 }
         }
         context.heartbeat(all.size)
+        // Google exports the videos of the account that consented: the bot's own has none, and Ogrodje's channel is a
+        // Brand Account, which has to be picked as the bot signs in
+        require(files.isNotEmpty()) { EMPTY_EXPORT }
 
         // What's known of the channel's videos: the export's metadata and MetaOS's, and their uploads as YouTube has them
         val known = catalogue.findAll().filter { it.goneAt == null }
@@ -771,11 +783,13 @@ class YouTubeExports(
     val connected get() = portability.ifAvailable != null
 
     /** When the next export may be asked for, a day after the last Google started; null when it may now */
-    fun nextAt(): OffsetDateTime? =
-        exports.findFirstByInitiatedAtIsNotNullOrderByInitiatedAtDesc()?.initiatedAt?.plus(EXPORT_EVERY)?.takeIf { it.isAfter(now()) }
+    fun nextAt(): OffsetDateTime? = exports.nextExportAt()
 
-    /** Asks Google for an export of the channel's public and unlisted videos: one at a time, and one a day */
-    fun start(): YouTubeExport {
+    /**
+     * Asks Google for an export of the channel's public and unlisted videos: one at a time, and one a day. For whoever's
+     * signed in, else [requester], e.g. whoever asked for a fetch that waits for it (MediaImports).
+     */
+    fun start(requester: Actor? = null): YouTubeExport {
         checkNotNull(portability.ifAvailable) { "MetaOS has no Data Portability token (GOOGLE_PORTABILITY_REFRESH_TOKEN), so it can't export the channel's videos" }
         val workflows = checkNotNull(client.ifAvailable) { "MetaOS runs no workflows (TEMPORAL_ADDRESS), so it can't export the channel's videos" }
         on()?.let { throw IllegalArgumentException("An export of the channel's videos is on already, since ${it.createdAt.atZoneSameInstant(LJUBLJANA).toLocalDateTime().truncatedTo(ChronoUnit.MINUTES)}") }
@@ -786,10 +800,9 @@ class YouTubeExports(
             )
         }
         val jwt = currentJwt()
+        val asker = if (jwt != null) Actor(jwt.subject, jwt.getClaimAsString("preferred_username")) else requester
         val export = try {
-            exports.saveAndFlush(
-                YouTubeExport(EXPORTED_RESOURCES.toTypedArray(), YouTubeExportWorkflow.WORKFLOW_ID, jwt?.subject, jwt?.getClaimAsString("preferred_username"))
-            )
+            exports.saveAndFlush(YouTubeExport(EXPORTED_RESOURCES.toTypedArray(), YouTubeExportWorkflow.WORKFLOW_ID, asker?.id, asker?.name))
         } catch (e: org.springframework.dao.DataIntegrityViolationException) {
             throw IllegalArgumentException("An export of the channel's videos is on already")
         }
@@ -875,8 +888,8 @@ class YouTubeExports(
     /**
      * Fetches every released episode's missing full video from the latest export that can be fetched from, each in its
      * own workflow, as whoever asks (MediaImports.start): those whose video on the channel is there, and looks like the
-     * whole episode. Leaves those with a full video, those whose video is being fetched, and those it hasn't, and says
-     * why. With [dryRun], only says what it would do.
+     * whole episode. Leaves those with a full video, those whose video is being fetched, and those it hasn't, which it
+     * doesn't export again, and says why. With [dryRun], only says what it would do.
      */
     fun fetchMissing(dryRun: Boolean): MissingVideos {
         val released = episodes.findLatestFirstByStatus(EpisodeStatus.PUBLISHED)
@@ -897,10 +910,11 @@ class YouTubeExports(
                 in fetching -> skip("its video is being fetched already")
                 else -> {
                     val found = exported[episode]
-                    val best = found?.sources?.firstOrNull { it.full }
+                    val inIt = found?.sources.orEmpty().filterNot { it.needsExport }
+                    val best = inIt.firstOrNull { it.full }
                     when {
                         best != null -> fetch += MissingVideoFetch(id, label, episode.title, best.ref, best.name, best.size, best.why, null)
-                        found?.sources?.isNotEmpty() == true -> skip("none of its videos in the export looks like the whole episode: ${found.sources.joinToString { it.name }}")
+                        inIt.isNotEmpty() -> skip("none of its videos in the export looks like the whole episode: ${inIt.joinToString { it.name }}")
                         else -> skip(found?.none ?: "it has no video in the export")
                     }
                 }

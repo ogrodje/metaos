@@ -1,6 +1,5 @@
 package si.ogrodje.metaos
 
-import com.sun.net.httpserver.HttpServer
 import io.temporal.client.WorkflowClient
 import io.temporal.client.WorkflowFailedException
 import io.temporal.client.WorkflowOptions
@@ -31,7 +30,6 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import tools.jackson.databind.json.JsonMapper
 import java.io.ByteArrayOutputStream
 import java.io.IOException
-import java.net.InetSocketAddress
 import java.time.Duration
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -117,8 +115,6 @@ class WordySpeech(private val storage: FakeStorage) : SpeechToText {
         "metaos.clips.source-poll-every=100ms",
         "metaos.transcription.poll-every=100ms",
         "metaos.slots.check-every=200ms",
-        // Patreon's video from the stand-in server, over http on this machine
-        "metaos.previews.allow-local=true",
     ]
 )
 @AutoConfigureMockMvc
@@ -143,51 +139,10 @@ class MediaImportsTest @Autowired constructor(
     private val client: WorkflowClient,
     private val history: History,
     private val jsonMapper: JsonMapper,
+    private val catalogue: YouTubeVideosRepository,
 ) {
 
     companion object {
-        // What the stand-in gateway's post has, and what Mux was asked for: its Referer and Range
-        val patreonVideo = video("Patreon")
-        val asked: MutableList<Pair<String?, String?>> = CopyOnWriteArrayList()
-
-        // patreon-gateway, with a post whose video is on Mux, which wants Patreon as its referrer and takes ranges
-        private val gateway: HttpServer = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
-            createContext("/") { exchange ->
-                val path = exchange.requestURI.path
-                val (status, body, headers) = when {
-                    exchange.requestHeaders.getFirst("Authorization") != "Bearer secret" && !path.startsWith("/mux/") ->
-                        Triple(401, """{"error":"Unauthorized"}""".toByteArray(), emptyMap())
-                    path == "/posts/171593625/media" -> Triple(
-                        200,
-                        """[{"kind":"AUDIO","fileName":"S05E20.mp3","sizeBytes":1000,"durationSeconds":60,"url":"https://c10.patreonusercontent.com/a.mp3","expiresAt":null,"referer":null},
-                           {"kind":"VIDEO","fileName":"highest.mp4","sizeBytes":${patreonVideo.size},"durationSeconds":3600,
-                            "url":"http://127.0.0.1:$port/mux/abc/highest.mp4?token=t","expiresAt":"2026-12-05T02:00:00Z","referer":"https://www.patreon.com/"}]""".toByteArray(),
-                        mapOf("Content-Type" to "application/json"),
-                    )
-                    path == "/mux/abc/highest.mp4" -> {
-                        val range = exchange.requestHeaders.getFirst("Range")
-                        asked += exchange.requestHeaders.getFirst("Referer") to range
-                        val from = range?.removePrefix("bytes=")?.removeSuffix("-")?.toInt() ?: 0
-                        when {
-                            exchange.requestHeaders.getFirst("Referer") != "https://www.patreon.com/" -> Triple(403, ByteArray(0), emptyMap())
-                            range != null -> Triple(
-                                206, patreonVideo.copyOfRange(from, patreonVideo.size),
-                                mapOf("Content-Range" to "bytes $from-${patreonVideo.size - 1}/${patreonVideo.size}"),
-                            )
-                            else -> Triple(200, patreonVideo, emptyMap())
-                        }
-                    }
-                    else -> Triple(404, """{"error":"No $path"}""".toByteArray(), emptyMap())
-                }
-                headers.forEach { (name, value) -> exchange.responseHeaders.add(name, value) }
-                exchange.sendResponseHeaders(status, if (body.isEmpty()) -1 else body.size.toLong())
-                exchange.responseBody.use { if (body.isNotEmpty()) it.write(body) }
-            }
-            start()
-        }
-
-        private val port get() = gateway.address.port
-
         /** A video of a megabyte or so, in four chunks, as FakeProbe reads it: ffprobe's answer, then spaces */
         fun video(title: String): ByteArray =
             videoJson(tags = mapOf("title" to title)).padEnd(3 * 256 * 1024 + 1000, ' ').toByteArray()
@@ -196,8 +151,6 @@ class MediaImportsTest @Autowired constructor(
         @DynamicPropertySource
         fun storageKey(registry: DynamicPropertyRegistry) {
             registry.add("metaos.storage.key", ::fakeServiceAccountKey)
-            registry.add("metaos.patreon.gateway-url") { "http://127.0.0.1:$port" }
-            registry.add("metaos.patreon.gateway-token") { "secret" }
         }
     }
 
@@ -249,7 +202,7 @@ class MediaImportsTest @Autowired constructor(
     }
 
     @Test
-    fun `finds an episode's videos in its folders, its session's and on Patreon, and guesses which is the whole episode`() {
+    fun `finds an episode's videos in its folders and its session's, not on Patreon, and guesses which is the whole episode`() {
         val session = sessions.saveAndFlush(Session(java.time.LocalDate.of(2026, 11, 2), "Kino Šiška", null))
         val episode = episode("S05E09", "Svet umetne inteligence", video = null)
         episodes.saveAndFlush(episode.apply { this.session = session; patreonUrl = "https://www.patreon.com/posts/s05e09-171593625" })
@@ -268,9 +221,9 @@ class MediaImportsTest @Autowired constructor(
         val found = mcp.listEpisodeVideoSources("S05E09")
         assertEquals(
             listOf(
-                // Wholly by its title, then the rest, the largest first; the session's by name only, and Patreon's last
+                // Wholly by its title, then the rest, the largest first; the session's by name only
                 "Svet umetne inteligence (master).mov" to true, "C0001.MP4" to false, "S05E09-bonus.mp4" to false, "export.mp4" to false,
-                "all-day.mp4" to false, "S05E09.mp4" to true,
+                "all-day.mp4" to false,
             ),
             found.sources.map { it.name to it.full },
         )
@@ -283,11 +236,38 @@ class MediaImportsTest @Autowired constructor(
         assertEquals("its name says it's not the whole episode (\"bonus\")", found.sources[2].why)
         assertEquals("a larger video is in the episode's folders", found.sources[3].why)
         assertTrue(found.sources[4].session)
-        val patreon = found.sources.last()
-        assertEquals(VideoSourceKind.PATREON, patreon.kind)
-        assertEquals("patreon:171593625", patreon.ref)
-        assertEquals(patreonVideo.size.toLong(), patreon.size)
         assertEquals(emptyList(), found.problems)
+        // Its post on Patreon isn't a source any more
+        assertContains(
+            assertFailsWith<IllegalArgumentException> { mcp.fetchEpisodeVideo("S05E09", "patreon:171593625", null) }.message!!,
+            "has no video patreon:171593625 in its Dropbox or Koofr folders, nor on YouTube",
+        )
+    }
+
+    @Test
+    fun `says where in YouTube Studio its video is downloaded, as Google's export doesn't reach the channel`() {
+        val episode = episodes.saveAndFlush(Episode(title = "Od zvezka do 5000 krav", code = "S07E12").apply { youtubeUrl = "https://youtu.be/s07e12video" })
+        catalogue.saveAndFlush(
+            YouTubeVideo("s07e12video", "UCogrodje", "Od zvezka do 5000 krav").apply {
+                episodeId = episode.id
+                duration = 2970
+                privacy = YouTubePrivacy.PUBLIC
+            }
+        )
+
+        val found = mcp.listEpisodeVideoSources("S07E12")
+        assertEquals(emptyList(), found.sources)
+        assertEquals(
+            listOf(
+                "YouTube: download \"Od zvezka do 5000 krav\" in YouTube Studio, https://studio.youtube.com/video/s07e12video/edit " +
+                    "(⋮, Download, at most 720p), then upload it here, or put it in the episode's Koofr or Dropbox folder",
+            ),
+            found.problems,
+        )
+        assertContains(
+            assertFailsWith<IllegalArgumentException> { mcp.fetchEpisodeVideo("S07E12", null, null) }.message!!,
+            "https://studio.youtube.com/video/s07e12video/edit",
+        )
     }
 
     @Test
@@ -299,9 +279,6 @@ class MediaImportsTest @Autowired constructor(
         assertEquals(true, guessFull("Vres Gams - ogrodje.mov", "S05E09", "Vres gams", session = true, largest = false).first)
         assertEquals(true, guessFull("render.mp4", "S05E09", "Vres gams", session = false, largest = true).first)
         assertEquals(false, guessFull("render.mp4", "S05E09", "Vres gams", session = true, largest = true).first)
-        assertEquals("171593625", patreonPostOf("https://www.patreon.com/posts/s05e09-vres-gams-171593625?utm_source=x"))
-        assertEquals("171593625", patreonPostOf("https://www.patreon.com/ogrodje/posts/171593625"))
-        assertNull(patreonPostOf("https://www.patreon.com/ogrodje"))
     }
 
     @Test
@@ -346,22 +323,6 @@ class MediaImportsTest @Autowired constructor(
         // Read again from the third chunk, not from the start
         assertEquals(listOf(0L, 2L * 256 * 1024), dropbox.downloads.filter { it.first.endsWith("S05E11.mp4") }.map { it.second })
         assertContentEquals(content, bucket.files.getValue(checkNotNull(media.findByIdOrNull(checkNotNull(done.mediaId))).path).bytes)
-    }
-
-    @Test
-    fun `fetches a Patreon post's video with the Referer Mux wants, named by the episode's code`() {
-        signedInAs("bojan")
-        episodes.saveAndFlush(Episode(title = "Na Patreonu", code = "S05E20").apply { patreonUrl = "https://www.patreon.com/posts/s05e20-171593625" })
-        val source = mcp.listEpisodeVideoSources("S05E20").sources.single()
-        assertTrue(source.best)
-
-        val done = ended(mcp.fetchEpisodeVideo("S05E20", source.ref, null).id)
-        assertEquals(MediaImportStatus.DONE, done.status, done.error)
-        assertTrue(asked.isNotEmpty() && asked.all { it.first == "https://www.patreon.com/" })
-        val file = checkNotNull(media.findByIdOrNull(checkNotNull(done.mediaId)))
-        assertEquals("S05E20.mp4", file.name)
-        assertContentEquals(patreonVideo, bucket.files.getValue(file.path).bytes)
-        assertEquals("Fetched the full video from Patreon: S05E20.mp4", history.of(file.episodeId).single { it.summary.startsWith("Fetched") }.summary)
     }
 
     @Test
@@ -449,12 +410,12 @@ class MediaImportsTest @Autowired constructor(
             WorkflowOptions.newBuilder().setTaskQueue(WORKFLOWS_QUEUE).setWorkflowId("clip-source-test-${UUID.randomUUID()}").build(),
         )
         val failed = assertFailsWith<WorkflowFailedException> { none.prepare(ClipSourceRequest("S05E16")) }
-        assertContains(generateSequence<Throwable>(failed) { it.cause }.joinToString { it.message.orEmpty() }, "none was found in its Dropbox, Koofr, YouTube's export or Patreon")
+        assertContains(generateSequence<Throwable>(failed) { it.cause }.joinToString { it.message.orEmpty() }, "none was found in its Dropbox or Koofr folders, nor on YouTube")
 
         signedInAs("ana")
         assertContains(
             assertFailsWith<IllegalArgumentException> { mcp.prepareEpisodeForClips("S05E16", null, null, null) }.message!!,
-            "S05E16 has no full video, and none was found in its Dropbox, Koofr, YouTube's export or Patreon",
+            "S05E16 has no full video, and none was found in its Dropbox or Koofr folders, nor on YouTube",
         )
     }
 

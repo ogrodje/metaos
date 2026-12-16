@@ -24,8 +24,9 @@ import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 
 /**
- * Where MetaOS may fetch an episode's video from (VideoSources): its folders in Dropbox or Koofr, its video on YouTube as
- * uploaded, from Google's export of the channel (YouTubeExports), or its post on Patreon
+ * Where MetaOS may fetch an episode's video from (VideoSources): its folders in Dropbox or Koofr, or its video on YouTube
+ * as uploaded, from Google's export of the channel (YouTubeExports). [PATREON] is where some were fetched from before
+ * (V52__media_imports.sql), which MetaOS no longer does, as Patreon turned the gateway away too often.
  */
 enum class VideoSourceKind(val label: String) {
     DROPBOX("Dropbox"), KOOFR("Koofr"), YOUTUBE_EXPORT("YouTube's export"), PATREON("Patreon")
@@ -33,10 +34,12 @@ enum class VideoSourceKind(val label: String) {
 
 /**
  * A video MetaOS could fetch as an episode's full video (MediaImports): one in its own or its session's Dropbox or
- * Koofr folders, its video on YouTube in Google's export of the channel, or its full video on Patreon, which the [ref]
- * says, e.g. to fetch_episode_video. [where] is its folder, by its place's name and path, the YouTube video's address,
- * or the Patreon post's URL. [full] is a guess, by its name and size, or by which video it is, at whether it's the whole
- * episode, and [why] says what it went by; the [best] is the one fetched when none is named.
+ * Koofr folders, or its video on YouTube in Google's export of the channel, which the [ref] says, e.g. to
+ * fetch_episode_video. [where] is its folder, by its place's name and path, or the YouTube video's address. [full] is a
+ * guess, by its name and size, or by which video it is, at whether it's the whole episode, and [why] says what it went
+ * by; the [best] is the one fetched when none is named. [needsExport]: its video on YouTube, which no export that can be
+ * fetched from has yet, e.g. as there's none or it was uploaded since: fetching it asks Google for one first, and waits
+ * for it (MediaImports), so its name is its title and its size isn't known till then.
  */
 data class VideoSource(
     val kind: VideoSourceKind,
@@ -49,6 +52,7 @@ data class VideoSource(
     val session: Boolean,
     val why: String,
     val best: Boolean = false,
+    val needsExport: Boolean = false,
 )
 
 /** An episode's video sources, the best first in each place, and what couldn't be looked at, e.g. a folder that's gone */
@@ -83,15 +87,17 @@ const val SHORT_SECONDS = 180
 private const val SAME_LENGTH_SECONDS = 10
 
 /**
- * An episode's videos in Google's export of the channel, as fetching from it finds them: those that can be fetched, why
- * there are none where there are none, e.g. its video isn't in the export, and what's in the way of the rest
+ * An episode's videos in Google's export of the channel, as fetching from it finds them: those that can be fetched, then
+ * those that can once Google has exported them again ([VideoSource.needsExport]); why none can be fetched now, where
+ * none can, e.g. its video isn't in the export; and what's in the way of the rest
  */
-data class ExportedSources(val sources: List<VideoSource>, val none: String?, val problems: List<String>)
-
-private val PATREON_POST = Regex("/posts/(?:[^/?#]*-)?(\\d+)(?:[/?#]|$)")
-
-/** The ID of the Patreon post a link is to, e.g. 171593625 of https://www.patreon.com/posts/s05e09-171593625 */
-fun patreonPostOf(url: String): String? = PATREON_POST.find(url)?.groupValues?.get(1)
+data class ExportedSources(
+    val sources: List<VideoSource>,
+    val none: String?,
+    val problems: List<String>,
+    // The episode's videos on the channel, which a person downloads in YouTube Studio where nothing else has the video
+    val channel: List<YouTubeVideo> = emptyList(),
+)
 
 /**
  * Whether a file called [name], in an episode's own folders or its session's ([session]), is likely its full episode,
@@ -122,21 +128,20 @@ fun guessFull(name: String, code: String?, title: String, session: Boolean, larg
  * Where an episode's video can be fetched from, as MetaOS has no full video of it (MediaImports): the videos (MP4, MOV)
  * in its linked Dropbox and Koofr folders, then in its recording session's, each one level down, as its photos are
  * found (KoofrPhotos, DropboxPictures); then its video on YouTube as it was uploaded, in Google's latest export of the
- * channel (YouTubeExports); then its full video on Patreon, the post its Patreon link is to, through patreon-gateway,
- * Mux's re-encode, which a master in a folder or the upload to YouTube is better than. Read only: it lists and reads,
- * never moves or changes anything, and reads only through Dropbox's and Koofr's own APIs, the export's links and the
- * links the gateway gives, from public addresses only ([PublicDownloads]).
+ * channel (YouTubeExports), or, where no export that can be fetched from has it, once Google has exported it. No
+ * longer Patreon's, which patreon-gateway asked for as Patreon's web app does, and Patreon turned away too often. Read
+ * only: it lists and reads, never moves or changes anything, and reads only through Dropbox's and Koofr's own APIs and
+ * the export's links.
  */
 @Component
 class VideoSources(
     private val dropbox: ObjectProvider<Dropbox>,
     private val koofr: ObjectProvider<Koofr>,
-    private val patreon: ObjectProvider<Patreon>,
+    private val portability: ObjectProvider<Portability>,
     private val episodeDropbox: EpisodeDropboxFoldersRepository,
     private val sessionDropbox: SessionDropboxFoldersRepository,
     private val episodeKoofr: EpisodeKoofrFoldersRepository,
     private val sessionKoofr: SessionKoofrFoldersRepository,
-    private val web: PublicDownloads,
     private val exportFiles: YouTubeExportFiles,
     private val catalogue: YouTubeVideosRepository,
     private val media: MediaFilesRepository,
@@ -194,30 +199,14 @@ class VideoSources(
         }
     }
 
-    // Its full video on Patreon, where its link is to a post with one; as a source still when the gateway can't say
-    private fun patreonVideo(episode: Episode, problems: MutableList<String>): VideoSource? {
-        val patreon = patreon.ifAvailable ?: return null
-        val url = episode.patreonUrl ?: return null
-        val post = patreonPostOf(url) ?: return null.also { problems += "Patreon: $url isn't a link to a post" }
-        val video = try {
-            patreon.downloads(post).firstOrNull { it.kind == PatreonMediaKind.VIDEO.name }
-                ?: return null.also { problems += "Patreon: the post $url has no video" }
-        } catch (e: RuntimeException) {
-            problems += "Patreon: patreon-gateway didn't say what the post has (${e.message}); fetching it asks again"
-            null
-        }
-        return VideoSource(
-            // Named by its code, as Mux's names say nothing
-            VideoSourceKind.PATREON, "patreon:$post", episode.code?.let { "$it.mp4" } ?: video?.fileName?.let(::cleanName) ?: "$post.mp4", url,
-            video?.sizeBytes, "video/mp4", full = true, session = false, why = "it's the episode's full video on Patreon, as Mux keeps it",
-        )
-    }
-
     /**
      * The videos of each of [episodes] on the channel (MetaOS's youtube_videos: theirs, not Shorts, not gone) that are in
      * Google's latest export that can still be fetched from, each guessed the whole episode when it's the video its
-     * YouTube link is to, or it's as long as its full audio; or why there are none. For several at once, in a few
-     * queries, as fetching every released episode's missing video asks of them all (YouTubeExports.fetchMissing).
+     * YouTube link is to, or it's as long as its full audio; or why there are none. Then, where MetaOS may export the
+     * channel's videos (its Data Portability token), those no such export has, public or unlisted, as Google exports
+     * those, which fetching one asks it to export first ([VideoSource.needsExport]): as there's none, its links expired,
+     * or the video was uploaded since. For several at once, in a few queries, as fetching every released episode's
+     * missing video asks of them all (YouTubeExports.fetchMissing), which takes only those in the export.
      */
     fun exported(episodes: Collection<Episode>): Map<Episode, ExportedSources> {
         val ids = episodes.mapNotNull { it.id }
@@ -230,17 +219,19 @@ class VideoSources(
         val files = usable?.let { exportFiles.files(it, videos.values.flatten().map(YouTubeVideo::videoId)) }.orEmpty()
         val audio = media.findByEpisodeIdInOrderByUploadedAtAsc(ids).filter { it.kind == MediaKind.FULL_AUDIO }.associateBy { it.episodeId }
         val day = (usable ?: latest)?.let { (it.exportedAt ?: it.createdAt).atZoneSameInstant(LJUBLJANA).toLocalDate() }
+        val exporting = portability.ifAvailable != null
         return episodes.associateWith { episode ->
             val own = videos[episode.id].orEmpty()
             val problems = mutableListOf<String>()
             if (own.isEmpty()) return@associateWith ExportedSources(emptyList(), "it has no video on the channel, as MetaOS knows it", problems)
-            if (usable == null) {
-                val why = if (latest != null) "Google's export of $day can no longer be fetched from, as its links have expired: export the channel's videos again"
-                else "there's no export of the channel's videos yet: export them first"
-                return@associateWith ExportedSources(emptyList(), why, if (latest != null) listOf("YouTube: $why") else problems)
-            }
             val linked = episode.youtubeUrl?.let(::youtubeVideoId)
             val audioSeconds = audio[episode.id]?.info?.duration
+            fun guess(video: YouTubeVideo): Pair<Boolean, String> = when {
+                video.videoId == linked -> true to "it's the video the episode's YouTube link is to, as it was uploaded"
+                audioSeconds != null && video.duration != null && abs(video.duration!! - audioSeconds) <= SAME_LENGTH_SECONDS ->
+                    true to "it's one of the episode's videos on YouTube, as long as its full audio, as it was uploaded"
+                else -> false to "it's one of the episode's videos on YouTube, but not the one its YouTube link is to"
+            }
             val found = own.mapNotNull { video ->
                 val file = files[video.videoId] ?: return@mapNotNull null
                 val name = cleanName(file.name.substringAfterLast('/'))
@@ -250,27 +241,43 @@ class VideoSources(
                 if (file.method != ZIP_STORED && file.method != ZIP_DEFLATED) return@mapNotNull null.also {
                     problems += "YouTube: Google's export has $name compressed in a way MetaOS can't read"
                 }
-                val (full, why) = when {
-                    video.videoId == linked -> true to "it's the video the episode's YouTube link is to, as it was uploaded"
-                    audioSeconds != null && video.duration != null && abs(video.duration!! - audioSeconds) <= SAME_LENGTH_SECONDS ->
-                        true to "it's one of the episode's videos on YouTube, as long as its full audio, as it was uploaded"
-                    else -> false to "it's one of the episode's videos on YouTube, but not the one its YouTube link is to"
-                }
+                val (full, why) = guess(video)
                 VideoSource(
                     VideoSourceKind.YOUTUBE_EXPORT, "$EXPORT_REF${video.videoId}", name, youtubeUrl(video.videoId), file.size, type,
                     full, session = false, why = why,
                 )
             }.sortedWith(compareByDescending<VideoSource> { it.full }.thenByDescending { it.size ?: -1 })
+            // Those Google would export that the export hasn't, by their titles till then; not one it has as a file MetaOS can't read
+            val pending = if (!exporting) emptyList() else own
+                .filter { it.privacy != YouTubePrivacy.PRIVATE && it.videoId !in files }
+                .map { video ->
+                    val (full, why) = guess(video)
+                    VideoSource(
+                        VideoSourceKind.YOUTUBE_EXPORT, "$EXPORT_REF${video.videoId}", cleanName(video.title.replace('/', '-').replace('\\', '-') + ".mp4"),
+                        youtubeUrl(video.videoId), null, "video/mp4", full, session = false, why = why, needsExport = true,
+                    )
+                }.sortedByDescending { it.full }
             val none = when {
                 found.isNotEmpty() -> null
+                // Without the token, nothing Google hasn't exported yet can be fetched, wherever it's asked from
+                !exporting -> FROM_STUDIO
+                usable == null && latest != null ->
+                    "Google's export of $day can no longer be fetched from, as its links have expired: export the channel's videos again"
+                usable == null -> "there's no export of the channel's videos yet: export them first"
                 problems.isNotEmpty() -> problems.first().removePrefix("YouTube: ")
                 else -> "its video on the channel isn't in Google's export of $day"
             }
-            ExportedSources(found, none, problems)
+            // An expired export is in the way only where nothing's offered instead; without the token, [of] says where in
+            // YouTube Studio each video is downloaded, where nothing else has the whole episode
+            if (found.isEmpty() && pending.isEmpty() && exporting && usable == null && latest != null) problems += "YouTube: $none"
+            ExportedSources(found + pending, none, problems, own)
         }
     }
 
-    /** Where [episode]'s video can be fetched from, in order: its folders', its session's, YouTube's export, then Patreon's; the best marked */
+    /**
+     * Where [episode]'s video can be fetched from, in order: its folders', its session's, then YouTube's, those in its
+     * export first, then those Google is to export; the best marked
+     */
     fun of(episode: Episode): VideoSourceList {
         val problems = mutableListOf<String>()
         fun guessed(found: List<Found>, session: Boolean): List<VideoSource> {
@@ -295,9 +302,11 @@ class VideoSources(
                 session = true,
             ).filterNot { candidate -> own.any { it.ref == candidate.ref } }
         }.orEmpty()
-        val exported = exported(listOf(episode)).getValue(episode).also { problems += it.problems }.sources
-        val all = own + session + exported + listOfNotNull(patreonVideo(episode, problems))
+        val youtube = exported(listOf(episode)).getValue(episode).also { problems += it.problems }
+        val all = own + session + youtube.sources
         val best = all.firstOrNull { it.full }
+        // Nothing MetaOS can fetch is the whole episode: a person downloads it from YouTube Studio
+        if (best == null) problems += youtube.channel.map { "YouTube: ${inStudio(it)}" }
         return VideoSourceList(all.map { if (it === best) it.copy(best = true) else it }, problems)
     }
 
@@ -316,19 +325,18 @@ class VideoSources(
         }
         val found = of(episode)
         if (ref.isNullOrBlank()) return requireNotNull(found.best) {
-            "$label has no full video, and none was found in its Dropbox, Koofr, YouTube's export or Patreon" +
+            "$label has no full video, and none was found in its Dropbox or Koofr folders, nor on YouTube" +
                 (if (found.sources.isNotEmpty()) " that looks like the whole episode; name one of its ${found.sources.size} videos" else "") +
                 found.problems.joinToString("") { "; $it" }
         }
         return requireNotNull(found.sources.find { it.ref == ref.trim() }) {
-            "$label has no video $ref in its Dropbox or Koofr folders, YouTube's export or on Patreon; list_episode_video_sources lists those it has"
+            "$label has no video $ref in its Dropbox or Koofr folders, nor on YouTube; list_episode_video_sources lists those it has"
         }
     }
 
     /**
      * Opens a source, by its [ref], from byte [from] on: a Dropbox or Koofr file through their own APIs, wherever it is
-     * now in its place, a video in Google's export where it is in its part (YouTubeExportFiles), or the Patreon post's
-     * video through the link patreon-gateway gives now (one for a day), with the Referer Mux wants
+     * now in its place, or a video in Google's export where it is in its part (YouTubeExportFiles)
      */
     fun open(ref: String, from: Long): OpenedSource {
         val parts = ref.split(':', limit = 3)
@@ -347,22 +355,28 @@ class VideoSources(
                 val size = requireNotNull(file.size) { "Koofr doesn't say how big ${file.name} is" }
                 OpenedSource(size, koofr.download(parts[1], file.path, from))
             }
-            "patreon" -> {
-                val patreon = checkNotNull(patreon.ifAvailable) { "MetaOS has no patreon-gateway (PATREON_GATEWAY_TOKEN)" }
-                val video = requireNotNull(patreon.downloads(patreonPostId(parts.getOrElse(1) { "" })).firstOrNull { it.kind == PatreonMediaKind.VIDEO.name }) {
-                    "The Patreon post has no video"
-                }
-                web.open(video.url, listOfNotNull(video.referer?.let { "Referer" to it }).toMap(), from)
-            }
+            "patreon" -> throw IllegalArgumentException("MetaOS no longer fetches videos from Patreon: fetch the episode's from YouTube")
             "youtube-export" -> {
                 require(parts.size == 2 && parts[1].isNotBlank()) { "$ref isn't a video in YouTube's export" }
                 exportFiles.open(parts[1], from)
             }
-            else -> throw IllegalArgumentException("$ref isn't a video source: dropbox:..., koofr:..., youtube-export:... or patreon:...")
+            else -> throw IllegalArgumentException("$ref isn't a video source: dropbox:..., koofr:... or youtube-export:...")
         }
     }
 
-    private companion object {
+    companion object {
+        /**
+         * Why a video on the channel isn't offered where MetaOS has no token for Google's export, as Ogrodje's hasn't: the
+         * export reaches only the account that consents, and Google refuses a Brand Account's, as Ogrodje's channel is
+         */
+        const val FROM_STUDIO = "MetaOS can't fetch its video from YouTube itself, as Google's export doesn't reach Ogrodje's channel: " +
+            "download it in YouTube Studio and upload it, or put it in the episode's Koofr or Dropbox folder"
+
+        /** Where in YouTube Studio a person downloads [video] (at most 720p), for an episode nothing else has the video of */
+        fun inStudio(video: YouTubeVideo) =
+            "download \"${video.title}\" in YouTube Studio, ${youtubeStudioUrl(video.videoId)} (⋮, Download, at most 720p), " +
+                "then upload it here, or put it in the episode's Koofr or Dropbox folder"
+
         /** A video in Google's export of the channel, by its ID on YouTube */
         const val EXPORT_REF = "youtube-export:"
 
@@ -380,7 +394,7 @@ class VideoSources(
 class DownloadRefused(val status: Int, message: String) : IOException(message)
 
 /**
- * A video file on the web, e.g. Mux's of a Patreon post or a part of Google's export, read as a stream from where it's
+ * A video file on the web, e.g. a part of Google's export of the channel, read as a stream from where it's
  * opened, to where it's asked to end, if it's asked: over https only, from public addresses only ([isPublicAddress],
  * checked again at every redirect, of which it follows a few), as PublicWeb fetches pages, with a read timeout rather
  * than one for the whole, as a file is gigabytes. What it says when it fails never has a link's query, which may be its

@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import {
   type ClipSource, fetchLine, fetchOn, type MediaImport, progressLines, sourceLine, type SourceTranscription, transcriptionLine,
-  type VideoSource, working,
+  type VideoSource, withLinks, working,
 } from '@/videoImports'
 import { t, tSl } from './i18n'
 
 const fetch = (status: MediaImport['status'], more: Partial<MediaImport> = {}): MediaImport =>
-  ({ id: 'f', source: 'PATREON', name: 'S05E09.mp4', status, queued: null, percent: null, error: null, ...more })
+  ({ id: 'f', source: 'DROPBOX', name: 'S05E09.mp4', status, exportAt: null, queued: null, percent: null, error: null, ...more })
 
 const transcription = (status: SourceTranscription['status'], more: Partial<SourceTranscription> = {}): SourceTranscription =>
   ({ id: 't', provider: 'soniox', status, queued: null, percent: null, error: null, ...more })
@@ -17,7 +17,7 @@ const source = (more: Partial<ClipSource> = {}): ClipSource =>
 describe('sources', () => {
   const dropbox: VideoSource = {
     kind: 'DROPBOX', ref: 'dropbox:1:id:2', name: 'S05E09.mp4', where: 'Artwork/Season 5/S05E09', size: 2_400_000_000, full: true,
-    session: false, why: "its name has the episode's code", best: true,
+    session: false, why: "its name has the episode's code", best: true, needsExport: false,
   }
 
   it('says where a source is, how big, and whether it looks like the whole episode', () => {
@@ -26,7 +26,7 @@ describe('sources', () => {
       .toBe('Dropbox · Artwork/Season 5/S05E09 · v mapi snemanja · ni cela epizoda')
   })
 
-  it("doesn't repeat a Patreon post's address", () => {
+  it("doesn't repeat a Patreon post's address, of a fetch from before", () => {
     expect(sourceLine({ ...dropbox, kind: 'PATREON', where: 'https://www.patreon.com/posts/s05e09-1', size: null }, t, 'en-GB'))
       .toBe('Patreon · the whole episode')
   })
@@ -35,7 +35,15 @@ describe('sources', () => {
     const exported: VideoSource = { ...dropbox, kind: 'YOUTUBE_EXPORT', ref: 'youtube-export:aaaaaaaaaa1', where: 'https://youtu.be/aaaaaaaaaa1' }
     expect(sourceLine(exported, t, 'en-GB')).toBe("YouTube (Google's export) · 2.4 GB · the whole episode")
     expect(sourceLine(exported, tSl, 'sl-SI')).toBe('YouTube (Googlov izvoz) · 2,4 GB · cela epizoda')
-    expect(fetchLine(fetch('FETCHING', { source: 'YOUTUBE_EXPORT', percent: 20 }), t)).toBe("Fetching the video from YouTube (Google's export): 20%")
+    expect(fetchLine(fetch('FETCHING', { source: 'YOUTUBE_EXPORT', percent: 20 }), t, 'en-GB')).toBe("Fetching the video from YouTube (Google's export): 20%")
+  })
+
+  it('says a video on YouTube that no export has yet is exported first, its size not known till then', () => {
+    const toExport: VideoSource = {
+      ...dropbox, kind: 'YOUTUBE_EXPORT', ref: 'youtube-export:aaaaaaaaaa1', name: 'S05E09: Vres gams.mp4', size: null, needsExport: true,
+    }
+    expect(sourceLine(toExport, t, 'en-GB')).toBe("YouTube (Google's export) · not exported yet · the whole episode")
+    expect(sourceLine(toExport, tSl, 'sl-SI')).toBe('YouTube (Googlov izvoz) · še ni izvožen · cela epizoda')
   })
 
   it('counts the videos found in four forms in Slovenian', () => {
@@ -45,16 +53,38 @@ describe('sources', () => {
   })
 })
 
+describe('links', () => {
+  it("shows a video's page in YouTube Studio as a link, without the punctuation after it", () => {
+    expect(withLinks('YouTube: download "Ep" in YouTube Studio, https://studio.youtube.com/video/abc_1-x/edit (⋮, Download).')).toEqual([
+      { text: 'YouTube: download "Ep" in YouTube Studio, ' },
+      { text: 'studio.youtube.com/video/abc_1-x/edit', href: 'https://studio.youtube.com/video/abc_1-x/edit' },
+      { text: ' (⋮, Download).' },
+    ])
+    expect(withLinks('see https://example.com/a.')).toEqual([{ text: 'see ' }, { text: 'example.com/a', href: 'https://example.com/a' }, { text: '.' }])
+    expect(withLinks('no links here')).toEqual([{ text: 'no links here' }])
+  })
+})
+
 describe('progress', () => {
   it('says how fetching goes, from its place in line to the file it made', () => {
-    expect(fetchLine(fetch('QUEUED', { queued: 2 }), t)).toBe('Fetching from Patreon: 2 in line')
-    expect(fetchLine(fetch('QUEUED'), t)).toBe('Fetching from Patreon: waiting for its turn')
-    expect(fetchLine(fetch('FETCHING', { percent: 40 }), t)).toBe('Fetching the video from Patreon: 40%')
-    expect(fetchLine(fetch('FETCHING', { percent: 40 }), tSl)).toBe('Pridobivanje videa iz vira Patreon: 40 %')
-    expect(fetchLine(fetch('PROBING'), t)).toBe('Reading S05E09.mp4…')
-    expect(fetchLine(fetch('DONE'), t)).toBe('Fetched S05E09.mp4 from Patreon')
-    expect(fetchLine(fetch('FAILED', { error: 'Patreon no longer has the file (410)' }), t))
-      .toBe("Fetching it from Patreon didn't work: Patreon no longer has the file (410)")
+    expect(fetchLine(fetch('QUEUED', { queued: 2 }), t, 'en-GB')).toBe('Fetching from Dropbox: 2 in line')
+    expect(fetchLine(fetch('QUEUED'), t, 'en-GB')).toBe('Fetching from Dropbox: waiting for its turn')
+    expect(fetchLine(fetch('FETCHING', { percent: 40 }), t, 'en-GB')).toBe('Fetching the video from Dropbox: 40%')
+    expect(fetchLine(fetch('FETCHING', { percent: 40 }), tSl, 'sl-SI')).toBe('Pridobivanje videa iz vira Dropbox: 40 %')
+    expect(fetchLine(fetch('PROBING'), t, 'en-GB')).toBe('Reading S05E09.mp4…')
+    expect(fetchLine(fetch('DONE'), t, 'en-GB')).toBe('Fetched S05E09.mp4 from Dropbox')
+    expect(fetchLine(fetch('FAILED', { error: 'The file is gone from Dropbox' }), t, 'en-GB'))
+      .toBe("Fetching it from Dropbox didn't work: The file is gone from Dropbox")
+  })
+
+  it("says it waits for Google's export, and till when Google allows the next, in Ljubljana's time", () => {
+    const exporting = fetch('EXPORTING', { source: 'YOUTUBE_EXPORT' })
+    expect(fetchLine(exporting, t, 'en-GB')).toBe("Waiting for Google's export of the YouTube channel, which takes minutes to hours")
+    expect(fetchLine({ ...exporting, exportAt: '2026-12-17T09:22:00Z' }, t, 'en-GB'))
+      .toBe("Waiting for Google's export of the YouTube channel: Google allows one a day, and MetaOS asks for the next on 17 December at 10:22")
+    expect(fetchLine({ ...exporting, exportAt: '2026-12-17T09:22:00Z' }, tSl, 'sl-SI'))
+      .toBe('Čaka na Googlov izvoz kanala na YouTubu: Google dovoli en izvoz na dan, naslednji je mogoč od 17. december ob 10:22, ko ga MetaOS zahteva')
+    expect(fetchOn(exporting)).toBe(true)
   })
 
   it('says how transcribing goes', () => {
@@ -64,12 +94,12 @@ describe('progress', () => {
   })
 
   it('shows what is on, and what ended without making it ready', () => {
-    expect(progressLines(source({ fetch: fetch('FETCHING', { percent: 10 }) }), t)).toEqual(['Fetching the video from Patreon: 10%'])
-    expect(progressLines(source({ fetch: fetch('FAILED', { error: 'Gone' }) }), t)).toEqual(["Fetching it from Patreon didn't work: Gone"])
+    expect(progressLines(source({ fetch: fetch('FETCHING', { percent: 10 }) }), t, 'en-GB')).toEqual(['Fetching the video from Dropbox: 10%'])
+    expect(progressLines(source({ fetch: fetch('FAILED', { error: 'Gone' }) }), t, 'en-GB')).toEqual(["Fetching it from Dropbox didn't work: Gone"])
     // Fetched: what's left is the transcript
-    expect(progressLines(source({ video: { id: 'm', name: 'S05E09.mp4' }, fetch: fetch('DONE'), transcription: transcription('RECOGNIZING') }), t))
+    expect(progressLines(source({ video: { id: 'm', name: 'S05E09.mp4' }, fetch: fetch('DONE'), transcription: transcription('RECOGNIZING') }), t, 'en-GB'))
       .toEqual(['Transcribing the video…'])
-    expect(progressLines(source({ ready: true, video: { id: 'm', name: 'S05E09.mp4' }, transcript: { id: 't' }, fetch: fetch('DONE') }), t))
+    expect(progressLines(source({ ready: true, video: { id: 'm', name: 'S05E09.mp4' }, transcript: { id: 't' }, fetch: fetch('DONE') }), t, 'en-GB'))
       .toEqual([])
   })
 

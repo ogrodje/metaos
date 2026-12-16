@@ -32,9 +32,8 @@
 #   GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_DRIVE_REFRESH_TOKEN  the Google bot account's, as locally
 #   GOOGLE_GMAIL_REFRESH_TOKEN    optional, Gmail stays off without it (google/refresh_token.sh)
 #   GOOGLE_YOUTUBE_REFRESH_TOKEN  optional, YouTube stays off without it (google/refresh_token.sh youtube)
-#   GOOGLE_PORTABILITY_REFRESH_TOKEN
-#                                 optional, Google's exports of the channel's videos stay off without it
-#                                 (google/refresh_token.sh portability, for 180 days)
+#   (not GOOGLE_PORTABILITY_REFRESH_TOKEN: Google's export doesn't reach Ogrodje's channel, a Brand Account, so it
+#   stays off; the one Secret Manager has is revoked, 2026-12-16. CLAUDE.md, YouTube)
 #   KOOFR_APP_PASSWORD            optional, the bot's Koofr app password; Koofr stays off without it
 #   PROD_GOOGLE_STORAGE_KEY       optional, the key of production's storage service account (just storage-key
 #                                 prod); Cloud Storage stays off without it
@@ -118,7 +117,6 @@ kubectl create secret generic metaos-secret -n "$NS" \
   --from-literal=google_drive_refresh_token="$GOOGLE_DRIVE_REFRESH_TOKEN" \
   --from-literal=google_gmail_refresh_token="${GOOGLE_GMAIL_REFRESH_TOKEN:-}" \
   --from-literal=google_youtube_refresh_token="${GOOGLE_YOUTUBE_REFRESH_TOKEN:-}" \
-  --from-literal=google_portability_refresh_token="${GOOGLE_PORTABILITY_REFRESH_TOKEN:-}" \
   --from-literal=koofr_app_password="${KOOFR_APP_PASSWORD:-}" \
   --from-literal=google_storage_key="${PROD_GOOGLE_STORAGE_KEY:-}" \
   --from-literal=dropbox_app_key="${DROPBOX_APP_KEY:-}" \

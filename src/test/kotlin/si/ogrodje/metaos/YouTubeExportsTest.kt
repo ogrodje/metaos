@@ -1,5 +1,6 @@
 package si.ogrodje.metaos
 
+import io.temporal.client.WorkflowClient
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
@@ -35,6 +36,7 @@ import java.time.format.DateTimeFormatter
 import java.util.UUID
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.TimeUnit
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import kotlin.test.assertContains
@@ -43,6 +45,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /** Google's Data Portability API, as a stand-in: the export it makes is [urls], once it's said each of [states] */
@@ -72,6 +75,10 @@ class FakePortability : Portability {
         "metaos.youtube-export.poll-every=100ms",
         "metaos.youtube-export.poll-at-most=200ms",
         "metaos.youtube-export.retry-after=100ms",
+        "metaos.imports.export-poll-every=100ms",
+        "metaos.imports.export-poll-at-most=200ms",
+        "metaos.clips.source-poll-every=100ms",
+        "metaos.transcription.poll-every=100ms",
         // The export's parts from the stand-in server, over http on this machine
         "metaos.previews.allow-local=true",
     ]
@@ -91,6 +98,7 @@ class YouTubeExportsTest @Autowired constructor(
     private val storage: Storage,
     private val mcp: YouTubeExportsMCP,
     private val imports: MediaImportsMCP,
+    private val client: WorkflowClient,
     private val history: History,
     private val jdbc: JdbcTemplate,
     private val jsonMapper: JsonMapper,
@@ -154,6 +162,11 @@ class YouTubeExportsTest @Autowired constructor(
     // As if the last export was asked for two days ago, so another may be
     private fun aDayLater() {
         jdbc.update("update youtube_exports set initiated_at = initiated_at - interval '2 days' where initiated_at is not null")
+    }
+
+    // As if the exports there are had expired, so none can be fetched from
+    private fun expired() {
+        jdbc.update("update youtube_exports set expired_at = now() where expired_at is null")
     }
 
     private fun released(code: String, title: String, youtube: String? = null) = episodes.saveAndFlush(
@@ -324,9 +337,10 @@ class YouTubeExportsTest @Autowired constructor(
         assertEquals(MediaImportStatus.FAILED, refused.status)
         assertContains(refused.error!!, "export the channel's videos again")
         assertNotNull(exportRows.findByIdOrNull(started.id)?.expiredAt)
+        // Its video is fetched once Google has exported it again
         val gone = imports.listEpisodeVideoSources("S05E06")
-        assertEquals(emptyList(), gone.sources)
-        assertContains(gone.problems.single(), "can no longer be fetched from")
+        assertEquals(listOf(true), gone.sources.map { it.needsExport })
+        assertEquals(emptyList(), gone.problems)
         assertContains(mcp.fetchMissingEpisodeVideos(true).skipped.single { it.episode == "S05E05" }.why, "can no longer be fetched from")
         assertFalse(checkNotNull(mcp.getYouTubeExport(started.id, false).latest).usable)
         server.refuses = false
@@ -352,6 +366,105 @@ class YouTubeExportsTest @Autowired constructor(
         graphql(fetchAll, writer)
             .andExpect(jsonPath("$.errors").doesNotExist())
             .andExpect(jsonPath("$.data.fetchMissingEpisodeVideos.started").value(false))
+    }
+
+    @Test
+    fun `getting an episode ready for clips asks Google to export its video on the channel, then fetches it from there`() {
+        aDayLater()
+        expired()
+        portability.states.clear()
+        // Not released, so fetching every released episode's missing video leaves it be
+        val episode = episodes.saveAndFlush(Episode(title = "Iz izvoza", code = "S06E01").apply {
+            status = EpisodeStatus.READY
+            youtubeUrl = "https://www.youtube.com/watch?v=fffffffff1f"
+        })
+        onChannel("fffffffff1f", "S06E01: Iz izvoza", episode)
+        val content = video("S06E01")
+        server.files["/s06e01/part-1.zip"] = zipOf(listOf(ZipPart("Takeout/YouTube in YouTube Music/videoposnetki/S06E01 Iz izvoza.mp4", content)), zip64 = false)
+        portability.urls = listOf(link("/s06e01/part-1.zip"))
+        portability.states += listOf("IN_PROGRESS")
+
+        // Its video on the channel, which no export that can be fetched from has: by its title, till Google's exported it
+        val source = imports.listEpisodeVideoSources("S06E01").sources.single()
+        assertTrue(source.needsExport && source.full && source.best)
+        assertEquals("youtube-export:fffffffff1f", source.ref)
+        assertEquals("S06E01: Iz izvoza.mp4", source.name)
+        assertNull(source.size)
+
+        signedInAs("ana")
+        val asked = portability.initiated.size
+        val preparing = imports.prepareEpisodeForClips("S06E01", null, null, null)
+        assertEquals(MediaImportStatus.EXPORTING, preparing.fetch?.status)
+        val ready = client.newUntypedWorkflowStub(ClipSourceWorkflow.workflowId(checkNotNull(episode.id)))
+            .getResult(60, TimeUnit.SECONDS, ClipSourceResult::class.java)
+        assertEquals(asked + 1, portability.initiated.size)
+        // Asked for as whoever asked for the fetch
+        assertEquals("ana", exportRows.findFirstByOrderByCreatedAtDesc()?.requester)
+        val file = checkNotNull(media.findByIdOrNull(UUID.fromString(ready.mediaId)))
+        assertEquals("S06E01 Iz izvoza.mp4", file.name)
+        assertEquals(VideoSourceKind.YOUTUBE_EXPORT, file.fetchedFrom)
+        assertContentEquals(content, bucket.files.getValue(file.path).bytes)
+        assertNotNull(ready.transcriptId)
+    }
+
+    @Test
+    fun `a fetch waits till Google allows another export, and fails when the one it waited for hasn't its video`() {
+        aDayLater()
+        expired()
+        portability.states.clear()
+        // Google exported the channel's videos just now, before this one was there
+        server.files["/older/part-1.zip"] = zipOf(listOf(ZipPart("Takeout/YouTube in YouTube Music/videoposnetki/Drugo.mp4", video("Drugo"))), zip64 = false)
+        portability.urls = listOf(link("/older/part-1.zip"))
+        signedInAs("bojan")
+        val before = exported(mcp.exportYouTubeVideos().id)
+        assertEquals(YouTubeExportStatus.READY, before.status, before.error)
+
+        val episode = episodes.saveAndFlush(Episode(title = "Kasneje", code = "S06E02").apply {
+            status = EpisodeStatus.READY
+            youtubeUrl = "https://youtu.be/ggggggggg2g"
+        })
+        onChannel("ggggggggg2g", "S06E02: Kasneje", episode)
+        assertTrue(imports.listEpisodeVideoSources("S06E02").sources.single().needsExport)
+        val asked = portability.initiated.size
+        val started = imports.fetchEpisodeVideo("S06E02", null, null)
+        assertEquals(MediaImportStatus.EXPORTING, started.status)
+        // Google allows the next a day after the last
+        assertEquals(checkNotNull(before.initiatedAt).plusDays(1).toInstant(), started.exportAt?.toInstant())
+        Thread.sleep(500)
+        assertEquals(MediaImportStatus.EXPORTING, imports.getMediaImport(started.id).status)
+        assertEquals(asked, portability.initiated.size)
+
+        aDayLater()
+        val failed = ended(started.id)
+        assertEquals(asked + 1, portability.initiated.size)
+        assertEquals(MediaImportStatus.FAILED, failed.status)
+        assertContains(failed.error!!, "Its video on YouTube isn't in Google's export of")
+        assertNull(media.findByEpisodeIdAndKind(checkNotNull(episode.id), MediaKind.FULL_VIDEO).firstOrNull())
+    }
+
+    @Test
+    fun `an export without videos, as of the bot's own account rather than the channel's, fails, and the fetch waiting on it says why`() {
+        aDayLater()
+        expired()
+        portability.states.clear()
+        // What Google exported for the bot's own account, which has no videos: its index alone
+        server.files["/empty/part-1.zip"] = zipOf(listOf(ZipPart("Portability/archive_browser.json", """{"totalSize":"0"}""".toByteArray())), zip64 = false)
+        portability.urls = listOf(link("/empty/part-1.zip"))
+        val episode = episodes.saveAndFlush(Episode(title = "Prazno", code = "S06E03").apply {
+            status = EpisodeStatus.READY
+            youtubeUrl = "https://youtu.be/hhhhhhhhh3h"
+        })
+        onChannel("hhhhhhhhh3h", "S06E03: Prazno", episode)
+        signedInAs("bojan")
+
+        val started = imports.fetchEpisodeVideo("S06E03", null, null)
+        assertEquals(MediaImportStatus.EXPORTING, started.status)
+        val failed = ended(started.id)
+        assertEquals(MediaImportStatus.FAILED, failed.status)
+        assertContains(failed.error!!, EMPTY_EXPORT)
+        val export = checkNotNull(mcp.getYouTubeExport(null, false).latest)
+        assertEquals(YouTubeExportStatus.FAILED, export.status)
+        assertEquals(EMPTY_EXPORT, export.error)
     }
 
     @Test
