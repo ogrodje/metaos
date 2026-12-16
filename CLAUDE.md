@@ -1094,8 +1094,11 @@ which costs; the rest wait their turn.
 - Their tools are MetaOS's own MCP tools, at its own `/mcp`, through Spring AI's MCP client (`spring.ai.mcp.client`,
   connected when first used, and not offered as MetaOS's tools in turn), as Keycloak's `metaos-agents`: a confidential
   client whose service account is approved (`infra/keycloak/realm/agents.tf`), with a token by client credentials
-  (Spring Security's OAuth2 client, `METAOS_AGENTS_CLIENT_SECRET`). So the tools check, audit and attribute what agents
-  do as for anyone: service-account-metaos-agents, MCP · its tool. A task names the tools it may use; it gets no others.
+  (Spring Security's OAuth2 client, `METAOS_AGENTS_CLIENT_SECRET`; production's is `PROD_METAOS_AGENTS_CLIENT_SECRET`,
+  `just keycloak output prod -raw agents_client_secret`, through `k8s/set_secrets.sh`). Without it Keycloak refuses them
+  ("Client failed to initialize listing tools", as production's first did, 2026-12-16), so finding moments refuses at
+  once. So the tools check, audit and attribute what agents do as for anyone: service-account-metaos-agents, MCP · its
+  tool. A task names the tools it may use; it gets no others.
 - Temporal's plugin 0.1.1 finds MCP clients only as beans of their own, while Spring AI keeps them in a list, so MetaOS's
   is a bean of its own too (`agentsMcpClient`); its main branch finds both.
 
@@ -1316,9 +1319,10 @@ it only while the flag `clipper` is on (Feature flags).
   as clips of `SUGGESTED`, as whoever asked, with their suggestion (`clips.suggestion`: the run, rank, reason, score)
   and their previews rendered (`metaos.clips.suggest.previews`). A run's row (`clip_suggestion_runs`) says how far it is
   (`QUEUED`, with its place among the agents, `PREPARING`, `RUNNING` once the agent has its turn, `DONE` with how many
-  it kept, `FAILED` with why, `CANCELLED`); cancelled, its children are too. Without `OPENROUTER_API_KEY` it refuses,
-  saying so. A suggestion is one until a person accepts it (`accepted_at`; `acceptClip`, `accept_clip`, which refuse
-  MetaOS's agents), a clip like any other then, a draft with its previews; until then it isn't changed nor rendered
+  it kept, `FAILED` with why, `CANCELLED`); cancelled, its children are too. Without `OPENROUTER_API_KEY`, or the
+  agents' sign-in (`METAOS_AGENTS_CLIENT_SECRET`, Agents), it refuses, saying so. A suggestion is one until a person
+  accepts it (`accepted_at`; `acceptClip`, `accept_clip`, which refuse MetaOS's agents), a clip like any other then, a
+  draft with its previews; until then it isn't changed nor rendered
   whole. Dismissed (`removeClip`, `remove_clip`), it's removed, and the next run is told of it and leaves its moment be.
   The history tells a run once it's done ("Found 5 moments in S05E08.mp4"), not each suggestion, and a suggestion
   accepted or dismissed. GraphQL: `suggestClips`, `cancelClipSuggestions`, `acceptClip`, `clipSuggestionRuns`,
