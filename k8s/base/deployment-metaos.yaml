@@ -110,6 +110,10 @@ spec:
               valueFrom: { secretKeyRef: { name: metaos-secret, key: discord_bot_token, optional: true } }
             - name: METAOS_DISCORD_CLIENT_SECRET
               valueFrom: { secretKeyRef: { name: metaos-secret, key: discord_client_secret, optional: true } }
+            # The agents' sign-in to MetaOS's own MCP tools (Agents.kt), metaos-agents' Keycloak secret: without it they
+            # get no tools, and finding moments to clip refuses
+            - name: METAOS_AGENTS_CLIENT_SECRET
+              valueFrom: { secretKeyRef: { name: metaos-secret, key: agents_client_secret, optional: true } }
             - name: POSTGRES_PASSWORD
               valueFrom: { secretKeyRef: { name: metaos-secret, key: postgres_password } }
             # The bot account's Google OAuth client and refresh tokens; Drive, Gmail and YouTube are off without theirs

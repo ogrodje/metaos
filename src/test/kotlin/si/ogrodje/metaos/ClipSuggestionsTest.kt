@@ -133,8 +133,9 @@ class FakeAgent : FakeAgentActivities {
     properties = [
         "metaos.storage.bucket=ogrodje-metaos-test",
         "spring.temporal.test-server.enabled=true",
-        // Agents on, though nothing asks a model: the agent is a stand-in
+        // Agents on, though nothing asks a model nor signs in: the agent is a stand-in
         "spring.ai.openai.api-key=test",
+        "spring.security.oauth2.client.registration.metaos-agents.client-secret=test",
         "metaos.clips.suggest.agents-queue=$FAKE_AGENTS_QUEUE",
         "metaos.clips.suggest.sources-queue=$FAKE_SOURCES_QUEUE",
         "metaos.clips.suggest.check-every=50ms",
@@ -560,11 +561,18 @@ class ClipSuggestionsTest @Autowired constructor(
         assertFailsWith<IllegalArgumentException> { mcp.suggestClips("S09E75", null, 3, "x".repeat(2001)) }
         assertFailsWith<IllegalArgumentException> { mcp.suggestClips("S09E75", UUID.randomUUID(), 3, null) }
 
-        val off = ClipSuggestions(
+        fun withAgents(key: String, secret: String) = ClipSuggestions(
             clients, clips, runs, episodes, episodePeople, media, transcripts, transcriptions, jsonMapper,
-            "none", true, WORKFLOWS_QUEUE, WORKFLOWS_QUEUE, Duration.ofSeconds(15),
+            key, secret, true, WORKFLOWS_QUEUE, WORKFLOWS_QUEUE, Duration.ofSeconds(15),
         )
+        val off = withAgents("none", "test")
         assertContains(assertFailsWith<IllegalStateException> { off.suggest("S09E75", null, null, null) }.message!!, "agents are off")
+        // Production's agents had OpenRouter's key but not metaos-agents' secret, and failed once the video was ready
+        val unsigned = withAgents("test", "")
+        assertContains(
+            assertFailsWith<IllegalStateException> { unsigned.suggest("S09E75", null, null, null) }.message!!,
+            "METAOS_AGENTS_CLIENT_SECRET",
+        )
         assertTrue(runs.findByEpisodeIdAndStatusIn(checkNotNull(episodes.findByCode("S09E75")?.id), ClipSuggestionStatus.entries).isEmpty())
     }
 }

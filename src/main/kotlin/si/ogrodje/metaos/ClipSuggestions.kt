@@ -674,6 +674,7 @@ class ClipSuggestions(
     private val transcriptions: Transcriptions,
     private val jsonMapper: JsonMapper,
     @Value("\${spring.ai.openai.api-key:none}") agentsKey: String,
+    @Value("\${spring.security.oauth2.client.registration.metaos-agents.client-secret:}") agentsSecret: String,
     @Value("\${metaos.clips.suggest.previews:true}") private val previews: Boolean,
     @Value("\${metaos.clips.suggest.agents-queue:$WORKFLOWS_QUEUE}") private val agentsQueue: String,
     @Value("\${metaos.clips.suggest.sources-queue:$WORKFLOWS_QUEUE}") private val sourcesQueue: String,
@@ -685,6 +686,9 @@ class ClipSuggestions(
     /** Whether MetaOS's agents are on: OpenRouter's key is set */
     val agentsOn = agentsKey.isNotBlank() && agentsKey != "none"
 
+    /** Whether they can sign in to MetaOS's tools, as metaos-agents: without its secret Keycloak refuses them */
+    private val agentsSignIn = agentsSecret.isNotBlank()
+
     fun find(id: UUID): ClipSuggestionRun = requireNotNull(runs.findByIdOrNull(id)) { "No run $id that finds moments" }
 
     /**
@@ -694,6 +698,10 @@ class ClipSuggestions(
      */
     fun suggest(ref: String, mediaId: UUID?, count: Int?, notes: String?): ClipSuggestionRun {
         check(agentsOn) { "MetaOS's agents are off (OPENROUTER_API_KEY), so they can't find moments to clip; make clips by hand meanwhile" }
+        check(agentsSignIn) {
+            "MetaOS's agents can't sign in to its tools (METAOS_AGENTS_CLIENT_SECRET), so they can't find moments to clip; " +
+                "make clips by hand meanwhile"
+        }
         val workflows = checkNotNull(client.ifAvailable) { "MetaOS runs no workflows (TEMPORAL_ADDRESS), so it can't find moments to clip" }
         val episode = clips.findEpisode(ref)
         val episodeId = checkNotNull(episode.id)

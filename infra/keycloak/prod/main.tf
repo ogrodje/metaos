@@ -73,3 +73,10 @@ output "discord_client_secret" {
   value     = module.realm.discord_client_secret
   sensitive = true
 }
+
+# The agents' (infra/keycloak/realm/agents.tf), for MetaOS's metaos-secret (k8s/set_secrets.sh):
+# `just keycloak output prod -raw agents_client_secret | secretspec set PROD_METAOS_AGENTS_CLIENT_SECRET --from-file -`
+output "agents_client_secret" {
+  value     = module.realm.agents_client_secret
+  sensitive = true
+}
