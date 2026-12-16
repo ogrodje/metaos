@@ -947,30 +947,47 @@ uploads, and which Video and audio's list leaves to Clips (see Clipper).
   [`MediaImports.kt`](src/main/kotlin/si/ogrodje/metaos/MediaImports.kt),
   [`V52__media_imports.sql`](src/main/resources/db/migration/V52__media_imports.sql)): the videos right in the episode's
   Dropbox and Koofr folders and the folders right in them, then its session's, then its videos on YouTube as Google's
-  export of the channel has them, as they were uploaded (`YOUTUBE_EXPORT`, see YouTube), then its Patreon post's
-  (`patreonUrl`), which the gateway hands out as the MP4 Mux keeps (`Referer` Patreon's). Each is guessed the whole
-  episode or not, and why: not by a word in its name (bonus, teaser, cam2, ...) or a camera's file name (C0001,
-  GX010123), yes by its code or title, else the largest in the episode's folders; the session's only by name; a video
-  in the export when it's the one the episode's YouTube link is to, or as long as its full audio, give or take 10 s;
-  the best guess is what's fetched unless another is named (`list_episode_video_sources`, `episodeVideoSources`).
+  export of the channel has them, as they were uploaded (`YOUTUBE_EXPORT`, see YouTube), then, where MetaOS has the
+  export's token, its public and unlisted videos there that no export that can be fetched from has yet (`needsExport`:
+  there's none, its links expired, or they were uploaded since), by their titles till then. Not Patreon's, since
+  2026-12-16: patreon-gateway fetched them as Patreon's web app does, and Patreon turned it away too often; fetches of
+  them before stay `PATREON` ([`V54__video_fetches_from_youtube.sql`](src/main/resources/db/migration/V54__video_fetches_from_youtube.sql)).
+  Each is guessed the whole episode or not, and why: not by a word in its name (bonus, teaser, cam2, ...) or a camera's
+  file name (C0001, GX010123), yes by its code or title, else the largest in the episode's folders; the session's only
+  by name; a video on YouTube when it's the one the episode's YouTube link is to, or as long as its full audio, give or
+  take 10 s; the best guess is what's fetched unless another is named (`list_episode_video_sources`,
+  `episodeVideoSources`).
   `EpisodeVideoImportWorkflow`
   (`import-video-<episode ID>`, one an episode at a time, two at once, slot `imports`) streams it to the private bucket
   as a resumable upload, 16 MB a chunk through MetaOS's memory, never its disk, each chunk its heartbeat, so a try cut
-  off goes on from what the bucket has (Dropbox's and Koofr's range requests, Patreon's too, and the export's: a file
+  off goes on from what the bucket has (Dropbox's and Koofr's range requests, and the export's: a file
   stored in its ZIP from where its data starts, a deflated one inflated again from its start); then it's added as an upload
   is (`MediaFiles.addFetched`: ffprobe'd, copied), as the full video, never replacing one unless asked (`replace`), and
-  `fetched_from` says where from ("Fetched the full video from Patreon: S05E09.mp4"). Its rows (`media_imports`:
-  `QUEUED` with its place in line, `FETCHING` with how much, `PROBING`, then `DONE`, `FAILED` with why, `CANCELLED`) have
-  their audit trigger, so pages see them go. A URL is fetched as previews are, public addresses only, at each redirect.
+  `fetched_from` says where from ("Fetched the full video from Dropbox: S05E09.mp4"). A video on YouTube that no export
+  has yet is `EXPORTING` first, holding no turn: the workflow asks Google for an export (YouTubeExports, as whoever
+  asked for the fetch) once none is on and Google allows another, one a day, saying till when it waits for that
+  (`exportAt`), then waits for it, asking how it's going after a minute, then ever less often, up to every ten
+  (`metaos.imports.export-poll-*`), and goes on once it's read, with the file's name; it fails once one asked for
+  since it started ended without its video (failed, expired, or read without it), as another wouldn't have it either.
+  Where nothing MetaOS can fetch is the whole episode, it names the episode's videos on the channel, each with its page
+  in YouTube Studio (`VideoSources.inStudio`, links in the panel), where a person downloads it (⋮, Download: at most
+  720p, five times a day a video) to upload to MetaOS, which keeps it in Cloud Storage, as Google's export doesn't
+  reach Ogrodje's channel (YouTube, below); S05E10, S05E11 and S05E12's were so, 2026-12-16 (`... (YouTube 720p).mp4`).
+  Nothing downloads from YouTube by itself, and nothing new goes to Koofr (Koofr).
+  Its rows (`media_imports`: `EXPORTING`, `QUEUED` with its place in line, `FETCHING` with how much, `PROBING`, then
+  `DONE`, `FAILED` with why, `CANCELLED`) have their audit trigger, so pages see them go. A URL is fetched as previews
+  are, public addresses only, at each redirect.
   MCP: `fetch_episode_video`, `list_media_imports`, `get_media_import`, `cancel_media_import` (`MediaImportsMCP`);
   GraphQL: `fetchEpisodeVideo`, `mediaImports`, `cancelMediaImport`, the team's, changes with `metaos:write`. A missing
-  full video's row in Video and audio has Fetch from Dropbox, Koofr, YouTube or Patreon (`VideoFetch.vue`,
-  [`fe/src/videoImports.ts`](fe/src/videoImports.ts)): what was found, the best guess chosen, then how it's going.
+  full video's row in Video and audio has Fetch from YouTube, Dropbox or Koofr (`VideoFetch.vue`,
+  [`fe/src/videoImports.ts`](fe/src/videoImports.ts)): what was found, the best guess chosen (one Google is to export
+  says so, and that it takes hours), then how it's going.
   Every released episode's missing full video is fetched from the export at once (`fetch_missing_episode_videos`,
   `fetchMissingEpisodeVideos`, with `dryRun`; the YouTube page's Fetch all missing videos): each in a fetch of its own,
   never replacing one, leaving those with their full video, with a fetch on, or whose videos in the export don't look
-  like the whole episode, each with why. `MediaImportsTest` runs it against a bucket in memory and stand-ins for
-  Dropbox, Koofr and the gateway; `YouTubeExportsTest` the export's.
+  like the whole episode, each with why; not those the export hasn't, which it doesn't export again. `MediaImportsTest`
+  runs it against a bucket in memory and stand-ins for Dropbox and Koofr; `YouTubeExportsTest` the export's, and
+  waiting for one.
 - `MediaFilesTest` runs against a bucket in memory with ffprobe's answers as its files (`FakeProbe`); `MediaProbeTest`
   runs ffprobe itself where FFmpeg is installed, also on a file in the dev bucket with its key;
   `GoogleCloudStorageTest` sends a file in chunks and copies it in the dev bucket.
@@ -1274,7 +1291,8 @@ it only while the flag `clipper` is on (Feature flags).
   in YouTube Studio.
 - An episode without its full video or a transcript of it with its words gets them first (`ClipSourceWorkflow`,
   `clip-source-<episode ID>`, [`ClipSource.kt`](src/main/kotlin/si/ogrodje/metaos/ClipSource.kt)): it fetches the video
-  where there's none (Video and audio), then transcribes it, by Soniox where it's on, and answers with both
+  where there's none (Video and audio: a released episode's from YouTube, once Google has exported it, which takes
+  hours), then transcribes it, by Soniox where it's on, and answers with both
   (`ClipSourceRequest`, `ClipSourceResult(mediaId, transcriptId)`), going on with a fetch or transcription that's on
   rather than starting another; cancelled, it cancels only what it started. `prepare_episode_for_clips` and
   `prepareEpisodeForClips` start it, `clipSource` says how far it is, and `createClip` without them says what's missing
@@ -1349,6 +1367,10 @@ it only while the flag `clipper` is on (Feature flags).
   `ClipSuggestionRulesTest` Find moments; `MediaImportsTest` getting an episode ready.
 
 ### Koofr
+
+**Koofr is being retired** (2026-12-16): MetaOS still reads what's in the folders linked there, e.g. as a video's
+source, but nothing new goes there. MetaOS's own files, episodes' video and audio among them, are in Cloud Storage,
+uploaded to MetaOS; a new feature stores there, never in Koofr.
 
 MetaOS also uses the bot account in Koofr ([`Koofr.kt`](src/main/kotlin/si/ogrodje/metaos/Koofr.kt)), through
 Koofr's Java SDK (from JitPack, as it isn't on Maven Central). It works only in the folders other Koofr users share with
@@ -1485,7 +1507,11 @@ by MetaOS's own agents.
   leaves nothing in the audit log, and one no longer on the channel stays, as gone (`gone_at`). YouTube's API hands out
   no video files: the originals are those in MetaOS's bucket, and those in Google's export (below). Nothing is ever
   downloaded from YouTube's site, which its terms forbid.
-- Google's export of the channel's videos, their original files, as they were uploaded
+- Google's export of the channel's videos, their original files, as they were uploaded. **It doesn't reach Ogrodje's
+  channel:** Google's consent for the Data Portability API refuses a Brand Account ("Storitev ni na voljo", the
+  service isn't available for the account, 2026-12-16), and as the bot itself it exports the bot's own account, with
+  no videos, so `GOOGLE_PORTABILITY_REFRESH_TOKEN` stays unset and the export off, and an episode's video on the channel
+  is downloaded in YouTube Studio by a person (Video and audio). What follows is how it works where it can.
   ([`YouTubeExports.kt`](src/main/kotlin/si/ogrodje/metaos/YouTubeExports.kt),
   [`V53__youtube_exports.sql`](src/main/resources/db/migration/V53__youtube_exports.sql)), so a released episode's full
   video, which all are on YouTube and few on Patreon, is fetched for Clipper. It's Google's Data Portability API
@@ -1493,7 +1519,9 @@ by MetaOS's own agents.
   with a refresh token of its own (`google/refresh_token.sh portability`, its consent for 180 days, then run again;
   `GOOGLE_PORTABILITY_REFRESH_TOKEN`, secretspec.toml and `k8s/set_secrets.sh`), off without; the project needs the
   API on (`infra/gcp`). Google allows an export a day: MetaOS refuses another within 24 hours of the last, saying
-  from when (`export_youtube_videos`, `exportYouTubeVideos`). `YouTubeExportWorkflow` (`youtube-export`, one at a
+  from when (`export_youtube_videos`, `exportYouTubeVideos`). A fetch of an episode's video on the channel that no
+  export has asks for one itself, then waits for it (Video and audio, `EXPORTING`), so Clipper gets its videos from
+  YouTube without anyone exporting first. `YouTubeExportWorkflow` (`youtube-export`, one at a
   time) asks Google for it, then how it's going, after a minute, then ever less often, up to every hour, for 3 days at
   most, on Temporal's timer (`metaos.youtube-export.*`). Done, Google gives links to its ZIP files, signed, which open
   every video of the channel: they're kept in `youtube_export_parts`, a table without an audit trigger, never in an
@@ -1507,7 +1535,9 @@ by MetaOS's own agents.
   too), else by its name as it was uploaded; one the ways disagree on, or two videos share, is none, and says why. Its row (`youtube_exports`, with its
   audit trigger, so pages see it go) is `STARTING`, `PREPARING` (Google's making it), `INDEXING` (with how many parts
   are read), then `READY` with how many video files, how many are the channel's videos and how many an episode's, or
-  `FAILED` with why. Its links expire (`expires_at`, the earliest their signatures say), and one Google refuses
+  `FAILED` with why: one without a video file at all fails too (`EMPTY_EXPORT`), as Google exports the videos of the
+  account that consented, and the bot's own has none, Ogrodje's channel being a Brand Account to pick as the bot signs
+  in (2026-12-16's first export was so). Its links expire (`expires_at`, the earliest their signatures say), and one Google refuses
   expires it (`expired_at`): then it's exported again. Its videos are episodes' as `youtube_videos` says, and fetched
   as any video source is (Video and audio), from the latest export that's read and not expired. `get_youtube_export`
   and `youtubeExport` say how the latest is, when the next may be asked for, and its files, which video and episode

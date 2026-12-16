@@ -14,7 +14,7 @@ const state = (more: Partial<YouTubeExportState> = {}): YouTubeExportState => ({
 })
 
 const fetch = (id: string, status: ExportFetch['status'], source: ExportFetch['source'] = 'YOUTUBE_EXPORT'): ExportFetch => ({
-  id, source, name: `${id}.mp4`, status, queued: null, percent: null, error: null, createdAt: '2026-12-04T11:00:00Z', episode: null,
+  id, source, name: `${id}.mp4`, status, exportAt: null, queued: null, percent: null, error: null, createdAt: '2026-12-04T11:00:00Z', episode: null,
 })
 
 describe('the export', () => {

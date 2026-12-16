@@ -71,6 +71,9 @@ class MediaImportsGraphQL(
         return of.mapNotNull { job -> job.mediaId?.let(byId::get)?.let { job to it } }.toMap()
     }
 
+    @BatchMapping(typeName = "MediaImport", field = "exportAt")
+    fun exportAt(of: List<MediaImport>): Map<MediaImport, String> = imports.exportAt(of).mapValues { it.value.toString() }
+
     @BatchMapping(typeName = "MediaImport", field = "queued")
     fun queued(of: List<MediaImport>): Map<MediaImport, Int> {
         val places = imports.places(of)

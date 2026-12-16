@@ -61,7 +61,7 @@ const EXPORT_FIELDS = 'connected exporting nextAt latest { id status parts parts
 
 /** The latest export, what fetching from it would do, and the fetches of episodes' videos */
 export const EXPORT = `{ youtubeExport { ${EXPORT_FIELDS} } `
-  + 'mediaImports(limit: 100) { id source name status queued percent error createdAt episode { id code title } } }'
+  + 'mediaImports(limit: 100) { id source name status exportAt queued percent error createdAt episode { id code title } } }'
 
 export const EXPORT_VIDEOS = `mutation { exportYouTubeVideos { ${EXPORT_FIELDS} } }`
 

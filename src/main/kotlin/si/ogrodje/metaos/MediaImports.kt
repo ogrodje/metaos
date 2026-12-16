@@ -52,15 +52,18 @@ private fun now() = OffsetDateTime.now().truncatedTo(ChronoUnit.MICROS)
 /** Fetching videos takes turns, whoever asks (Slots.kt, metaos.slots.imports), as each is gigabytes through MetaOS */
 const val IMPORTS_SLOT = "imports"
 
-/** How far fetching a video is: waiting for its turn, being sent to the bucket, ffprobe reading it; then how it ended */
+/**
+ * How far fetching a video is: waiting for Google's export of the channel, where its video on YouTube isn't in one yet;
+ * waiting for its turn, being sent to the bucket, ffprobe reading it; then how it ended
+ */
 enum class MediaImportStatus {
-    QUEUED, FETCHING, PROBING, DONE, FAILED, CANCELLED;
+    EXPORTING, QUEUED, FETCHING, PROBING, DONE, FAILED, CANCELLED;
 
-    /** Still on: waiting for its turn, being fetched, or being read */
+    /** Still on: waiting for the export or its turn, being fetched, or being read */
     val on get() = this in ON
 
     companion object {
-        val ON = setOf(QUEUED, FETCHING, PROBING)
+        val ON = setOf(EXPORTING, QUEUED, FETCHING, PROBING)
     }
 }
 
@@ -77,7 +80,8 @@ class MediaImport(
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, columnDefinition = "text")
     val sourceKind: VideoSourceKind,
-    @Column(nullable = false, columnDefinition = "text") val sourceName: String,
+    // A video Google is to export goes by its title till then, then by its file's name (VideoSources.exported)
+    @Column(nullable = false, columnDefinition = "text") var sourceName: String,
     @Column(nullable = false, columnDefinition = "text") val sourceRef: String,
     @Column(columnDefinition = "text") val sourceWhere: String?,
     @Column(nullable = false) val replace: Boolean,
@@ -130,8 +134,21 @@ interface MediaImportsRepository : JpaRepository<MediaImport, UUID> {
     fun endIfOn(id: UUID, status: MediaImportStatus, error: String?, at: OffsetDateTime, on: Collection<MediaImportStatus> = MediaImportStatus.ON): Int
 }
 
-/** What a fetch's workflow keeps: its row, which has the rest, and how long it waits before trying a broken one again */
-data class MediaImportRequest(val importId: UUID, val retryMillis: Long = Duration.ofMinutes(1).toMillis())
+/**
+ * What a fetch's workflow keeps: its row, which has the rest, and how long it waits before trying a broken one again.
+ * With [export], its video on YouTube is in no export that can be fetched from yet: it waits for Google's, asking how
+ * it's going after [exportPollMillis], then ever less often, up to every [exportPollAtMostMillis].
+ */
+data class MediaImportRequest(
+    val importId: UUID,
+    val retryMillis: Long = Duration.ofMinutes(1).toMillis(),
+    val export: Boolean = false,
+    val exportPollMillis: Long = Duration.ofMinutes(1).toMillis(),
+    val exportPollAtMostMillis: Long = Duration.ofMinutes(10).toMillis(),
+)
+
+/** Whether a fetch's video is in an export that can be fetched from yet, and else when MetaOS may ask Google for one, if it has to wait */
+data class ExportWait(val ready: Boolean, val askAtMillis: Long? = null)
 
 /**
  * Where a fetch is, kept with each chunk: the upload it's sending to ([upload], its place in the bucket's uploads/),
@@ -141,11 +158,13 @@ data class MediaImportProgress(val upload: UUID, val session: String? = null, va
 
 /**
  * Fetches an episode's full video into MetaOS's private bucket from where it is (VideoSources: a file in its Dropbox or
- * Koofr folders, or its Patreon post's video), then makes it the episode's full video (MediaFiles, which has ffprobe
- * read it), which Temporal runs to its end through restarts and deploys: the file goes through MetaOS's memory in
- * chunks, never onto its disk, as a resumable upload, and a try that broke off goes on from where the bucket has it. Its
- * ID is the episode's ([workflowId]), so an episode's video is fetched once at a time; fetches take turns
- * ([IMPORTS_SLOT]). It answers with the file's ID. Cancelled, it stops; the part that was sent goes with its session.
+ * Koofr folders, or its video on YouTube in Google's export of the channel), then makes it the episode's full video
+ * (MediaFiles, which has ffprobe read it), which Temporal runs to its end through restarts and deploys: the file goes
+ * through MetaOS's memory in chunks, never onto its disk, as a resumable upload, and a try that broke off goes on from
+ * where the bucket has it. A video on YouTube that no export has yet waits for one first, holding nothing, which it asks
+ * Google for when none is on and Google allows another (one a day, YouTubeExports). Its ID is the episode's
+ * ([workflowId]), so an episode's video is fetched once at a time; fetches take turns ([IMPORTS_SLOT]). It answers with
+ * the file's ID. Cancelled, it stops, not the export; the part that was sent goes with its session.
  */
 @WorkflowInterface
 interface EpisodeVideoImportWorkflow : SlotHolder {
@@ -161,6 +180,13 @@ interface EpisodeVideoImportWorkflow : SlotHolder {
 interface MediaImportActivities {
     /** The fetch's row says it's [status], and, failed, why */
     fun markImport(importId: UUID, status: MediaImportStatus, error: String?)
+
+    /**
+     * Whether its video is in an export that can be fetched from now; else it asks Google for one, unless one's on or
+     * Google allows none yet, and says when it may. It fails once an export asked for since it started was read without
+     * it, failed or expired, as waiting for another wouldn't help.
+     */
+    fun awaitExport(importId: UUID): ExportWait
 
     /** Sends the file to the bucket, chunk by chunk, saying it's alive with each, and answers with the upload it's in */
     fun fetchVideo(importId: UUID): UUID
@@ -219,6 +245,18 @@ class EpisodeVideoImportWorkflowImpl : EpisodeVideoImportWorkflow {
                 .build(),
         )
         try {
+            if (request.export) {
+                var wait = request.exportPollMillis
+                while (true) {
+                    val now = quick.awaitExport(id)
+                    if (now.ready) break
+                    // Till Google allows another, if that's sooner: someone may export the channel's videos meanwhile
+                    val until = now.askAtMillis?.let { maxOf(it - Workflow.currentTimeMillis(), 0) + 1000 }
+                    Workflow.sleep(Duration.ofMillis(minOf(until ?: wait, wait)))
+                    wait = minOf(wait * 2, request.exportPollAtMostMillis)
+                }
+                quick.markImport(id, MediaImportStatus.QUEUED, null)
+            }
             val upload = withSlot(IMPORTS_SLOT, granted) {
                 quick.markImport(id, MediaImportStatus.FETCHING, null)
                 fetching.fetchVideo(id)
@@ -342,6 +380,8 @@ class MediaImportActivitiesImpl(
     private val sources: VideoSources,
     private val mediaFiles: MediaFiles,
     private val jobs: MediaImportsRepository,
+    private val episodes: EpisodesRepository,
+    private val exports: YouTubeExports,
     @Value("\${metaos.imports.chunk:16MB}") chunk: DataSize,
     transactionManager: PlatformTransactionManager,
 ) : MediaImportActivities {
@@ -373,6 +413,40 @@ class MediaImportActivitiesImpl(
                 if (!status.on) job.finishedAt = now()
             }
         }
+    }
+
+    override fun awaitExport(importId: UUID): ExportWait {
+        val job = job(importId)
+        val episode = requireNotNull(episodes.findByIdOrNull(job.episodeId)) { "Its episode is gone" }
+        val exported = sources.exported(listOf(episode)).getValue(episode)
+        exported.sources.find { it.ref == job.sourceRef && !it.needsExport }?.let { file ->
+            // In it at last: by its file's name and size, as Google exported it
+            changing(importId) {
+                it.sourceName = file.name
+                it.size = file.size
+            }
+            return ExportWait(ready = true)
+        }
+        if (exports.on() != null) return ExportWait(ready = false)
+        // One asked for since this started ended without it: another, a day later, wouldn't have it either
+        exports.latest()?.takeIf { it.createdAt.isAfter(job.createdAt) }?.let { latest ->
+            throw IllegalArgumentException(
+                when {
+                    latest.status == YouTubeExportStatus.FAILED -> "Google's export of the channel's videos failed: ${latest.error ?: "it didn't say why"}"
+                    !latest.usable() -> "Google's export of ${latest.day} can no longer be fetched from, as its links have expired"
+                    else -> "Its video on YouTube isn't in Google's export of ${latest.day}, which MetaOS asked for" +
+                        (exported.problems.firstOrNull()?.let { ": ${it.removePrefix("YouTube: ")}" } ?: "")
+                }
+            )
+        }
+        exports.nextAt()?.let { return ExportWait(ready = false, askAtMillis = it.toInstant().toEpochMilli()) }
+        try {
+            val requester = Actor(job.requesterId, job.requester)
+            actingFor(requester) { exports.start(requester) }
+        } catch (_: IllegalArgumentException) {
+            // Another fetch asked for it just now, or Google allows none yet: either way, it's asked again
+        }
+        return ExportWait(ready = false)
     }
 
     override fun fetchVideo(importId: UUID): UUID {
@@ -487,6 +561,8 @@ data class MediaImportDto(
     val where: String?,
     val replace: Boolean,
     val status: MediaImportStatus,
+    // While it's EXPORTING and no export is on: when MetaOS asks Google for one, as Google allows one a day
+    val exportAt: OffsetDateTime?,
     // While it's QUEUED: its place in line, 1 next
     val queued: Int?,
     // While it's FETCHING: how much of the file is in the bucket
@@ -516,8 +592,11 @@ class MediaImports(
     private val episodes: EpisodesRepository,
     private val media: MediaFilesRepository,
     private val jobs: MediaImportsRepository,
+    private val exports: YouTubeExportsRepository,
     private val transcriptions: Transcriptions,
     @Value("\${metaos.imports.retry-after:1m}") private val retryAfter: Duration,
+    @Value("\${metaos.imports.export-poll-every:1m}") private val exportPollEvery: Duration,
+    @Value("\${metaos.imports.export-poll-at-most:10m}") private val exportPollAtMost: Duration,
 ) {
 
     private fun workflows() = checkNotNull(client.ifAvailable) { "MetaOS runs no workflows (TEMPORAL_ADDRESS), so it can't fetch videos" }
@@ -537,7 +616,8 @@ class MediaImports(
     /**
      * Starts fetching the episode's full video from [source] (a ref of [VideoSources]), else from the best guess, as
      * [requester] where nobody's signed in (a workflow's). One that has a full video only when it's to be replaced
-     * ([replace]), and none whose video is being fetched.
+     * ([replace]), and none whose video is being fetched. A video on YouTube that no export has yet is EXPORTING first,
+     * till Google has exported it.
      */
     fun start(ref: String, source: String?, replace: Boolean, requester: Actor? = null): MediaImport {
         val workflows = workflows()
@@ -564,7 +644,10 @@ class MediaImports(
                 workflowId = workflowId,
                 requesterId = asker?.id,
                 requester = asker?.name,
-            ).also { it.size = picked.size }
+            ).also {
+                it.size = picked.size
+                if (picked.needsExport) it.status = MediaImportStatus.EXPORTING
+            }
         )
         val workflow = workflows.newWorkflowStub(
             EpisodeVideoImportWorkflow::class.java,
@@ -576,7 +659,10 @@ class MediaImports(
                 .build(),
         )
         try {
-            WorkflowClient.start(workflow::fetch, MediaImportRequest(checkNotNull(job.id), retryAfter.toMillis()))
+            WorkflowClient.start(
+                workflow::fetch,
+                MediaImportRequest(checkNotNull(job.id), retryAfter.toMillis(), picked.needsExport, exportPollEvery.toMillis(), exportPollAtMost.toMillis()),
+            )
         } catch (e: WorkflowExecutionAlreadyStarted) {
             jobs.endIfOn(checkNotNull(job.id), MediaImportStatus.FAILED, "It was being fetched already", now())
             throw IllegalArgumentException("${episode.label()}'s video is being fetched already")
@@ -650,13 +736,25 @@ class MediaImports(
         return queued.mapNotNull { job -> waiting.indexOf(job.workflowId).takeIf { it >= 0 }?.let { checkNotNull(job.id) to it + 1 } }.toMap()
     }
 
+    /**
+     * When MetaOS asks Google for an export, for those of them EXPORTING while none is on and Google allows none yet (one
+     * a day); none while one's on, which they wait for, or one may be asked for now
+     */
+    fun exportAt(of: Collection<MediaImport>): Map<MediaImport, OffsetDateTime> {
+        val exporting = of.filter { it.status == MediaImportStatus.EXPORTING }
+        if (exporting.isEmpty() || exports.findByStatusIn(YouTubeExportStatus.ON).isNotEmpty()) return emptyMap()
+        val at = exports.nextExportAt() ?: return emptyMap()
+        return exporting.associateWith { at }
+    }
+
     fun dtos(of: List<MediaImport>): List<MediaImportDto> {
         val places = places(of)
+        val exportAt = exportAt(of)
         val names = transcriptions.requesters(of.map { it.requesterId to it.requester })
         return of.map { job ->
             MediaImportDto(
                 checkNotNull(job.id), job.episodeId, job.sourceKind, job.sourceName, job.sourceRef, job.sourceWhere, job.replace,
-                job.status, places[job.id], job.size, job.bytes, job.percent, job.error, job.mediaId,
+                job.status, exportAt[job], places[job.id], job.size, job.bytes, job.percent, job.error, job.mediaId,
                 job.requesterId?.let { names[it] } ?: job.requester, job.createdAt, job.startedAt, job.finishedAt,
             )
         }

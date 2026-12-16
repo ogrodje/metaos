@@ -18,8 +18,10 @@
 #
 # portability is the Data Portability API's (infra/gcp turns it on), which exports the original files of the channel's
 # uploads, as the YouTube Data API never hands them out. Its consent is for a time: pick 180 days, as a one-time access
-# exports once only. Pick Ogrodje's channel as you sign in, as for youtube. Its token stops working when that time is
-# up, so it's re-run then; and the token says nothing of the channel, so only an export shows whose videos it has.
+# exports once only. Google exports the videos of the account that consents, and refuses a
+# Brand Account, as Ogrodje's channel is ("Storitev ni na voljo", 2026-12-16), while the bot's own has none: so it
+# doesn't reach the channel, and MetaOS runs without it (CLAUDE.md, YouTube). Its token
+# stops working when that time is up, so it's re-run then; and the token says nothing of the channel, so only an export shows whose videos it has.
 #
 # Sign in as the bot, not as yourself. Google then redirects to a port nothing listens on, so the browser shows an
 # error page: copy the URL from its address bar back into the terminal.
@@ -45,6 +47,21 @@ case ${1:-drive} in
   *) echo "Usage: $0 [drive|gmail|youtube|portability]" >&2; exit 2 ;;
 esac
 REDIRECT=http://127.0.0.1:8765
+
+# Google won't ask again for Data Portability scopes the account has granted ("Incremental auth is not allowed for the
+# requested scopes"): the grant the current token has goes first, through the API's own reset, which leaves the bot's
+# Drive, Gmail and YouTube tokens be (checked 2026-12-16). Its exports stop until the new token is in.
+if [[ $VARIABLE == GOOGLE_PORTABILITY_REFRESH_TOKEN && -n ${GOOGLE_PORTABILITY_REFRESH_TOKEN:-} ]]; then
+  OLD=$(curl -sS https://oauth2.googleapis.com/token -d grant_type=refresh_token \
+    --data-urlencode "client_id=$GOOGLE_CLIENT_ID" --data-urlencode "client_secret=$GOOGLE_CLIENT_SECRET" \
+    --data-urlencode "refresh_token=$GOOGLE_PORTABILITY_REFRESH_TOKEN" | jq -r '.access_token // empty')
+  if [[ -n $OLD ]]; then
+    read -rp "The current token's grant has to go before Google asks again, which stops its exports till the new one is in. Reset it? [y/N] " RESET
+    [[ $RESET == [yY]* ]] || exit 1
+    curl -sS --fail-with-body -X POST -H "Authorization: Bearer $OLD" https://dataportability.googleapis.com/v1/authorization:reset >/dev/null
+    echo "Reset."
+  fi
+fi
 
 # PKCE
 VERIFIER=$(openssl rand -hex 48)

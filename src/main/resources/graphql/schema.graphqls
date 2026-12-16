@@ -2047,21 +2047,22 @@ input ClipFixInput {
     replacement: String!
 }
 
-"Where MetaOS fetches an episode's video from: its folders, its video on YouTube in Google's export, or Patreon"
+"Where MetaOS fetches an episode's video from: its folders, or its video on YouTube in Google's export"
 enum VideoSourceKind {
     DROPBOX
     KOOFR
     YOUTUBE_EXPORT
+    "Where some were fetched from before; MetaOS no longer fetches Patreon's videos"
     PATREON
 }
 
-"A video MetaOS could fetch as an episode's full video: in its own or its session's folders, Google's export of the channel, or on Patreon"
+"A video MetaOS could fetch as an episode's full video: in its own or its session's folders, or on YouTube, from Google's export of the channel"
 type VideoSource {
     kind: VideoSourceKind!
     "Which file, to fetch it by, e.g. dropbox:<place>:<id>"
     ref: String!
     name: String!
-    "Its folder, by its place's name, the YouTube video's address, or the Patreon post's URL"
+    "Its folder, by its place's name, or the YouTube video's address"
     where: String!
     "Bytes, where it's known"
     size: Float
@@ -2074,6 +2075,8 @@ type VideoSource {
     why: String!
     "The one fetched when none is named"
     best: Boolean!
+    "Its video on YouTube, which no export that can be fetched from has yet: fetching it asks Google to export the channel's videos first, at most once a day, which takes hours. Its name is its title till then"
+    needsExport: Boolean!
 }
 
 "An episode's video sources, and what couldn't be looked at"
@@ -2198,6 +2201,8 @@ type SkippedVideoFetch {
 }
 
 enum MediaImportStatus {
+    "Waiting for Google's export of the YouTube channel, which has its video"
+    EXPORTING
     QUEUED
     FETCHING
     PROBING
@@ -2215,10 +2220,12 @@ type MediaImport {
     "The file's name, e.g. S05E09.mp4"
     name: String!
     ref: String!
-    "Its folder, or the Patreon post's URL"
+    "Its folder, or the YouTube video's address"
     where: String
     replace: Boolean!
     status: MediaImportStatus!
+    "While it's EXPORTING and no export is on: when MetaOS asks Google for one, as Google allows one a day"
+    exportAt: String
     "While it's QUEUED, its place in line, 1 next"
     queued: Int
     "Bytes: the file's, once it's known, and how many are in the bucket"
