@@ -370,12 +370,15 @@ class VideoSources(
          * export reaches only the account that consents, and Google refuses a Brand Account's, as Ogrodje's channel is
          */
         const val FROM_STUDIO = "MetaOS can't fetch its video from YouTube itself, as Google's export doesn't reach Ogrodje's channel: " +
-            "download it in YouTube Studio and upload it, or put it in the episode's Koofr or Dropbox folder"
+            "download it in YouTube Studio and upload it to MetaOS"
 
-        /** Where in YouTube Studio a person downloads [video] (at most 720p), for an episode nothing else has the video of */
+        /**
+         * Where in YouTube Studio a person downloads [video] (at most 720p), for an episode nothing else has the video of,
+         * to upload it to MetaOS, which keeps it in Cloud Storage (not in Koofr, which is being retired)
+         */
         fun inStudio(video: YouTubeVideo) =
             "download \"${video.title}\" in YouTube Studio, ${youtubeStudioUrl(video.videoId)} (⋮, Download, at most 720p), " +
-                "then upload it here, or put it in the episode's Koofr or Dropbox folder"
+                "then upload it here"
 
         /** A video in Google's export of the channel, by its ID on YouTube */
         const val EXPORT_REF = "youtube-export:"

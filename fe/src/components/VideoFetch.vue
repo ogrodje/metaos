@@ -13,8 +13,8 @@ import {
 // guess chosen, and, for clips, Fetch the video and transcribe it (prepareEpisodeForClips), which also transcribes it
 // once it's there; else Fetch the video (fetchEpisodeVideo). A video on YouTube that no export has yet says Google
 // exports it first, which takes hours. Where nothing MetaOS can fetch is the whole episode, its videos on the channel
-// say where in YouTube Studio a person downloads them, to upload here, as Google's export doesn't reach Ogrodje's
-// channel, a Brand Account (the problems' links). Then how it's going, as it changes (live updates, and every few seconds while
+// say where in YouTube Studio a person downloads them, to upload here (to Cloud Storage), as Google's export doesn't
+// reach Ogrodje's channel, a Brand Account (the problems' links). Then how it's going, as it changes (live updates, and every few seconds while
 // it's on, as a place in line changes without one), with Cancel while it's fetching or waiting for the export.
 const props = defineProps<{
   // The episode's code or ID

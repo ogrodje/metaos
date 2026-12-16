@@ -260,7 +260,7 @@ class MediaImportsTest @Autowired constructor(
         assertEquals(
             listOf(
                 "YouTube: download \"Od zvezka do 5000 krav\" in YouTube Studio, https://studio.youtube.com/video/s07e12video/edit " +
-                    "(⋮, Download, at most 720p), then upload it here, or put it in the episode's Koofr or Dropbox folder",
+                    "(⋮, Download, at most 720p), then upload it here",
             ),
             found.problems,
         )

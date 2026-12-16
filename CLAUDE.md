@@ -971,9 +971,9 @@ uploads, and which Video and audio's list leaves to Clips (see Clipper).
   since it started ended without its video (failed, expired, or read without it), as another wouldn't have it either.
   Where nothing MetaOS can fetch is the whole episode, it names the episode's videos on the channel, each with its page
   in YouTube Studio (`VideoSources.inStudio`, links in the panel), where a person downloads it (⋮, Download: at most
-  720p, five times a day a video) to upload or put in the episode's Koofr or Dropbox folder, as Google's export doesn't
-  reach Ogrodje's channel (YouTube, below); S05E02's was so, 2026-12-16 (`S05E02 Urban Rotnik (YouTube 720p).mp4` in
-  its Koofr folder). Nothing downloads from YouTube by itself.
+  720p, five times a day a video) to upload to MetaOS, which keeps it in Cloud Storage, as Google's export doesn't
+  reach Ogrodje's channel (YouTube, below); S05E10, S05E11 and S05E12's were so, 2026-12-16 (`... (YouTube 720p).mp4`).
+  Nothing downloads from YouTube by itself, and nothing new goes to Koofr (Koofr).
   Its rows (`media_imports`: `EXPORTING`, `QUEUED` with its place in line, `FETCHING` with how much, `PROBING`, then
   `DONE`, `FAILED` with why, `CANCELLED`) have their audit trigger, so pages see them go. A URL is fetched as previews
   are, public addresses only, at each redirect.
@@ -1367,6 +1367,10 @@ it only while the flag `clipper` is on (Feature flags).
   `ClipSuggestionRulesTest` Find moments; `MediaImportsTest` getting an episode ready.
 
 ### Koofr
+
+**Koofr is being retired** (2026-12-16): MetaOS still reads what's in the folders linked there, e.g. as a video's
+source, but nothing new goes there. MetaOS's own files, episodes' video and audio among them, are in Cloud Storage,
+uploaded to MetaOS; a new feature stores there, never in Koofr.
 
 MetaOS also uses the bot account in Koofr ([`Koofr.kt`](src/main/kotlin/si/ogrodje/metaos/Koofr.kt)), through
 Koofr's Java SDK (from JitPack, as it isn't on Maven Central). It works only in the folders other Koofr users share with
