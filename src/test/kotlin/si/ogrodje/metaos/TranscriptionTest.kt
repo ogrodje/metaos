@@ -1,6 +1,7 @@
 package si.ogrodje.metaos
 
 import com.jayway.jsonpath.JsonPath
+import io.temporal.api.enums.v1.EventType
 import io.temporal.client.WorkflowClient
 import io.temporal.client.WorkflowFailedException
 import org.junit.jupiter.api.AfterEach
@@ -34,6 +35,8 @@ import tools.jackson.module.kotlin.readValue
 import java.time.Duration
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicInteger
@@ -64,6 +67,9 @@ class FakeSpeech(private val storage: FakeStorage, override val provider: String
     val languages = ConcurrentHashMap<String, String>()
     val hints = ConcurrentHashMap<String, SpeechHints>()
     private val operations = ConcurrentHashMap<String, Pair<String, Int>>()
+    // While it's set, a check waits for it, saying first that it's on
+    @Volatile var checksWait: CountDownLatch? = null
+    val checkOn = Semaphore(0)
 
     override fun start(path: String, output: String, language: String, batch: Boolean, hints: SpeechHints): String {
         starts.incrementAndGet()
@@ -83,6 +89,10 @@ class FakeSpeech(private val storage: FakeStorage, override val provider: String
     }
 
     override fun result(operation: String, path: String, output: String): Recognized {
+        checksWait?.let {
+            checkOn.release()
+            it.await(30, TimeUnit.SECONDS)
+        }
         if (path in failing) throw IllegalStateException("Speech-to-text couldn't transcribe it: no speech")
         val (output, left) = operations.getValue(operation)
         if (holding || left > 0) {
@@ -392,10 +402,15 @@ class TranscriptionTest @Autowired constructor(
         val audio = file(episode, MediaKind.FULL_AUDIO, "S09E89.mp3")
         other.heard[audio.path] = listOf(4.0 to "Nikoli.")
         other.holding = true
+        val checkWaits = CountDownLatch(1)
         try {
             val started = mcp.transcribeEpisode("S09E89", null, "other", null, null, null)
             until("it was heard") { transcription("S09E89", audio, "other")?.status == TranscriptionStatus.RECOGNIZING }
             val before = other.cancelled.size
+            // Cancelled while it asks the provider how it's going, as most are
+            other.checkOn.drainPermits()
+            other.checksWait = checkWaits
+            assertTrue(other.checkOn.tryAcquire(10, TimeUnit.SECONDS), "a check is on")
 
             mcp.cancelTranscription(started.id)
             until("it was cancelled") { mcp.listTranscriptions(null, "other", "S09E89", null).single().status == TranscriptionStatus.CANCELLED }
@@ -403,7 +418,13 @@ class TranscriptionTest @Autowired constructor(
             assertNull(transcripts.findSpoken(checkNotNull(audio.id), "other"))
             val again = assertFailsWith<IllegalArgumentException> { mcp.cancelTranscription(started.id) }
             assertTrue("is cancelled already" in again.message.orEmpty(), again.message)
+            // The check isn't asked to stop, which it wouldn't hear: asked for one that had just ended, Temporal's test
+            // server refused the workflow's task, and it was cancelled only once that had timed out
+            val history = client.fetchHistory(TranscriptionWorkflow.workflowId(checkNotNull(audio.id), "other"))
+            assertTrue(history.events.none { it.eventType == EventType.EVENT_TYPE_ACTIVITY_TASK_CANCEL_REQUESTED })
         } finally {
+            other.checksWait = null
+            checkWaits.countDown()
             other.holding = false
         }
     }

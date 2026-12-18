@@ -1,6 +1,7 @@
 package si.ogrodje.metaos
 
 import io.temporal.activity.Activity
+import io.temporal.activity.ActivityCancellationType
 import io.temporal.activity.ActivityInterface
 import io.temporal.activity.ActivityOptions
 import io.temporal.common.RetryOptions
@@ -136,8 +137,15 @@ class TranscriptionWorkflowImpl : TranscriptionWorkflow {
             .build(),
     )
 
-    // As starting, but for a provider that says it couldn't (IllegalStateException), which asking again won't change
-    private val checking = Workflow.newActivityStub(
+    // As starting, but for a provider that says it couldn't (IllegalStateException), which asking again won't change.
+    // Cancelled, the workflow doesn't ask Temporal to stop a check that's on (ABANDON): it doesn't heartbeat, so it
+    // wouldn't hear it, nor change the row's status, and the workflow goes on at once either way; asked for one that
+    // ended meanwhile, Temporal's test server refused the workflow's whole task, which then waited out its timeout.
+    private val checking = checks(ActivityCancellationType.ABANDON)
+    // Histories from before ask, as they did
+    private val checkingAsBefore = checks(ActivityCancellationType.TRY_CANCEL)
+
+    private fun checks(cancellation: ActivityCancellationType) = Workflow.newActivityStub(
         TranscriptionActivities::class.java,
         ActivityOptions.newBuilder()
             .setStartToCloseTimeout(Duration.ofMinutes(2))
@@ -147,6 +155,7 @@ class TranscriptionWorkflowImpl : TranscriptionWorkflow {
                     .setInitialInterval(Duration.ofSeconds(30)).setBackoffCoefficient(2.0).setMaximumInterval(Duration.ofMinutes(10))
                     .setMaximumAttempts(0).setDoNotRetry(IllegalStateException::class.java.name, *FINAL).build()
             )
+            .setCancellationType(cancellation)
             .build(),
     )
 
@@ -193,9 +202,10 @@ class TranscriptionWorkflowImpl : TranscriptionWorkflow {
      */
     private fun recognize(id: UUID, started: RecognitionStarted, pollEvery: Duration): Recognized {
         val giveUpAt = Workflow.currentTimeMillis() + RECOGNITION_LIMIT.toMillis()
+        val checks = if (Workflow.getVersion("abandoned-checks", Workflow.DEFAULT_VERSION, 1) == 1) checking else checkingAsBefore
         var wait = pollEvery
         while (true) {
-            checking.checkRecognition(id, started).recognized?.let { return it }
+            checks.checkRecognition(id, started).recognized?.let { return it }
             if (Workflow.currentTimeMillis() + wait.toMillis() > giveUpAt) {
                 throw ApplicationFailure.newNonRetryableFailure(
                     "${started.provider} didn't finish in ${RECOGNITION_LIMIT.toHours()} hours", "RecognitionTimedOut",
