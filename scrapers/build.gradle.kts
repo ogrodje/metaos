@@ -1,8 +1,8 @@
 plugins {
-    kotlin("jvm") version "2.4.21"
-    id("org.springframework.boot") version "4.2.0"
+    kotlin("jvm") version "2.5.0"
+    id("org.springframework.boot") version "4.2.1"
     id("io.spring.dependency-management") version "1.1.7"
-    id("org.jetbrains.kotlin.plugin.spring") version "2.4.21"
+    id("org.jetbrains.kotlin.plugin.spring") version "2.5.0"
 }
 
 group = "si.ogrodje.scrapers"
@@ -14,10 +14,10 @@ repositories {
 
 // Playwright's version is also the browser container's in k8s (k8s/base/deployment-scrapers.yaml), as
 // patreon-gateway's: keep them alike
-val playwrightVersion = "1.65.1"
+val playwrightVersion = "1.66.0"
 
 // MetaOS's (../build.gradle.kts), whose workflow calls the scrapers' activities
-val temporalVersion = "1.41.1"
+val temporalVersion = "1.42.0"
 
 // Playwright's driver-bundle has Node.js for five platforms; the image runs on linux/amd64 only, so the boot jar gets
 // Linux's alone, as patreon-gateway's does
@@ -44,12 +44,12 @@ dependencies {
     runtimeOnly("io.micrometer:micrometer-registry-prometheus")
     implementation("tools.jackson.module:jackson-module-kotlin")
     // Sentry, as MetaOS's (../build.gradle.kts, the same version): errors and warnings, off without SENTRY_DSN
-    implementation("io.sentry:sentry-spring-boot-4:8.66.0")
-    implementation("io.sentry:sentry-logback:8.66.0")
+    implementation("io.sentry:sentry-spring-boot-4:8.69.0")
+    implementation("io.sentry:sentry-logback:8.69.0")
 
     // Pages (jsoup), calendars (ical4j), and the few sites that only show their events to a browser (Playwright)
     implementation("org.jsoup:jsoup:1.24.1")
-    implementation("org.mnode.ical4j:ical4j:4.4.0")
+    implementation("org.mnode.ical4j:ical4j:4.5.0")
     implementation("com.microsoft.playwright:playwright:$playwrightVersion")
 
     // Scraping is an activity of MetaOS's events workflow (EventsSync.kt in MetaOS), which the scrapers work on

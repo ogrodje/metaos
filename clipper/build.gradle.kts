@@ -1,8 +1,8 @@
 plugins {
-    kotlin("jvm") version "2.4.21"
-    id("org.springframework.boot") version "4.2.0"
+    kotlin("jvm") version "2.5.0"
+    id("org.springframework.boot") version "4.2.1"
     id("io.spring.dependency-management") version "1.1.7"
-    id("org.jetbrains.kotlin.plugin.spring") version "2.4.21"
+    id("org.jetbrains.kotlin.plugin.spring") version "2.5.0"
 }
 
 group = "si.ogrodje.clipper"
@@ -13,11 +13,11 @@ repositories {
 }
 
 // MetaOS's (../build.gradle.kts), whose workflows call the clipper's activities
-val temporalVersion = "1.41.1"
+val temporalVersion = "1.42.0"
 // OpenCV's Java bindings with its natives (openpnp's build, which has FaceDetectorYN, YuNet's detector); and Skia,
 // through JetBrains' Skiko, which phase 0 compared Java2D with, for the overlays (src/spike, README.md)
 val openCvVersion = "4.9.0-0"
-val skikoVersion = "0.156.1"
+val skikoVersion = "0.158.0"
 
 // OpenCV's jar has its natives for nine platforms, 110 MB; the image runs on linux/amd64 only, so the boot jar gets
 // Linux's alone, as the scrapers' gets Playwright's driver
@@ -45,8 +45,8 @@ dependencies {
     runtimeOnly("io.micrometer:micrometer-registry-prometheus")
     implementation("tools.jackson.module:jackson-module-kotlin")
     // Sentry, as MetaOS's (../build.gradle.kts, the same version): errors and warnings, off without SENTRY_DSN
-    implementation("io.sentry:sentry-spring-boot-4:8.66.0")
-    implementation("io.sentry:sentry-logback:8.66.0")
+    implementation("io.sentry:sentry-spring-boot-4:8.69.0")
+    implementation("io.sentry:sentry-logback:8.69.0")
 
     // The camera analysis and the render are activities of MetaOS's workflows (Clips.kt in MetaOS), which the clipper
     // works on (Activities.kt); as MetaOS's, whose version this has to stay at

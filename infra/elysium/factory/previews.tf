@@ -23,7 +23,7 @@ locals {
   previews_keycloak_label = { "app.kubernetes.io/name" = "keycloak" }
   previews_manager_labels = { "app.kubernetes.io/name" = "previews-manager" }
 
-  keycloak_image = "quay.io/keycloak/keycloak:26.8.1"
+  keycloak_image = "quay.io/keycloak/keycloak:26.8.3"
   postgres_image = "postgres:18-alpine"
 
   # Every container here: restricted's
