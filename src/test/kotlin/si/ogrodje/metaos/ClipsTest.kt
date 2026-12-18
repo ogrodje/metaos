@@ -17,6 +17,7 @@ import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Import
 import org.springframework.data.repository.findByIdOrNull
 import org.springframework.http.MediaType
+import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.security.access.AccessDeniedException
 import org.springframework.security.core.context.SecurityContextHolder
 import org.springframework.security.oauth2.jwt.Jwt
@@ -31,12 +32,15 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.test.web.servlet.request.RequestPostProcessor
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
+import org.springframework.transaction.PlatformTransactionManager
+import org.springframework.transaction.support.TransactionTemplate
 import tools.jackson.databind.json.JsonMapper
 import java.net.URI
 import java.time.Duration
 import java.time.LocalDate
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
@@ -131,6 +135,9 @@ class ClipsTest @Autowired constructor(
     private val transcripts: TranscriptsRepository,
     private val texts: TranscriptTextsRepository,
     private val clipsRepository: ClipsRepository,
+    private val activities: ClipActivitiesImpl,
+    private val transactions: PlatformTransactionManager,
+    private val jdbc: JdbcTemplate,
     private val analyses: ClipAnalysesRepository,
     private val storage: Storage,
     private val jsonMapper: JsonMapper,
@@ -460,6 +467,32 @@ class ClipsTest @Autowired constructor(
         // Previews they may
         assertEquals(ClipStatus.QUEUED, mcp.renderClip(draft.id, false, null).status)
         assertEquals(ClipStatus.READY, rendered(draft.id).status)
+    }
+
+    @Test
+    fun `a render update racing removal cannot bring the clip back`() {
+        episode("S09E69")
+        signedInAs("ana")
+        val id = create("S09E69", "0:10-0:15", render = false).id
+        // Stand in for a running render so we control exactly when its last update arrives.
+        jdbc.update("update clips set status = 'RENDERING' where id = ?", id)
+        Executors.newSingleThreadExecutor().use { pool ->
+            val update = TransactionTemplate(transactions).execute {
+                clips.remove(id)
+                val pending = pool.submit { activities.markClip(id, ClipStatus.FAILED, "render failed") }
+                until("the render waits for the removal to commit") {
+                    jdbc.queryForObject(
+                        "select exists (select from pg_stat_activity where pg_backend_pid() = any(pg_blocking_pids(pid)))",
+                        Boolean::class.java,
+                    ) == true
+                }
+                pending
+            }!!
+            update.get(10, TimeUnit.SECONDS)
+        }
+        val removed = checkNotNull(clipsRepository.findByIdOrNull(id))
+        assertNotNull(removed.deletedAt)
+        assertEquals(ClipStatus.CANCELLED, removed.status)
     }
 
     @Test

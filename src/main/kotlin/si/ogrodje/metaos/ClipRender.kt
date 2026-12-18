@@ -314,10 +314,15 @@ class ClipActivitiesImpl(
     private val transaction = TransactionTemplate(transactionManager)
 
     // The clip's row, changed as whoever asked for its render, in the audit log
-    private fun <T> changing(id: UUID, change: (Clip) -> T): T? {
-        val clip = repository.findByIdOrNull(id) ?: return null
-        return actingFor(Actor(clip.requesterId, clip.requester)) {
-            transaction.execute { change(checkNotNull(repository.findByIdOrNull(id))).also { repository.flush() } }
+    private fun changing(id: UUID, change: (Clip) -> Unit) {
+        val clip = repository.findByIdOrNull(id) ?: return
+        actingFor(Actor(clip.requesterId, clip.requester)) {
+            transaction.executeWithoutResult {
+                // Use the same lock as accept and remove. A late render must never undo either change.
+                val current = repository.lock(id) ?: return@executeWithoutResult
+                change(current)
+                repository.flush()
+            }
         }
     }
 
