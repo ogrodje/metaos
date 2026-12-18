@@ -348,35 +348,32 @@ To try a branch locally:
    `EventsDigestWorkflow` on queue `metaos` with a fresh workflow ID. Supply the
    desired Monday as a quoted ISO date and `true` as the second argument.
 
-### Optional Discord bot preview in #dogodki-dev
+### The preview as Iva, with busy organisers' threads
 
-The bot replaces only the compact test preview (scheduled or manual sample). Leave
-the live weekly webhook and the separate Canvas automation as they are. Don't
-reuse the Discord login application or give the bot privileged gateway intents.
-Create a dedicated bot and grant it View Channel, Send Messages, Read Message
-History, Create Public Threads and Send Messages in Threads in the test text
-channel only. Do not grant Administrator or use the live channel ID.
+Instead of the test webhook, Iva (below) can post the daily sample, in a test channel, `#dogodki-dev`, where an
+organiser that has a lot on a week gets a thread of its own, so a week of Tehnološki park Ljubljana's workshops isn't
+half the list (`DiscordEventsPreview.kt`). Only the sample: the weekly post stays the live channel's webhook, and the
+Canvas's daily summary stays as it is.
 
-Set the following optional production secret settings, apply `k8s/set_secrets.sh`,
-and restart MetaOS. For an isolated local test use the names without `PROD_` in
-the Git-ignored `.env` and a separate test channel/database/Temporal namespace.
+- `DISCORD_EVENTS_PREVIEW_CHANNEL`, in `metaos-config` (`k8s/base/deployment-metaos.yaml`), as Iva's other channels:
+  the test channel's ID. Empty, the sample goes to the test webhook, as before. Never the live channel's.
+- `DISCORD_EVENTS_PREVIEW_ORGANISERS`, beside it: the organisations opted in, by their IDs, comma-separated; Tehnološki
+  park Ljubljana's to begin with. With none, the sample is the same list as the webhook's, as Iva.
+- In Discord, Iva sees the channel (View Channel; it has Send Messages, Create Public Threads and Send Messages in
+  Threads from its invite) and nothing else changes: no token or bot of its own.
 
-- `PROD_DISCORD_EVENTS_PREVIEW_BOT_TOKEN`: the bot token. Leave it empty to retain the test webhook.
-- `PROD_DISCORD_EVENTS_PREVIEW_CHANNEL_ID`: the numeric ID of `#dogodki-dev`.
-- `PROD_DISCORD_EVENTS_PREVIEW_ORGANISER_IDS`: comma-separated organisation UUIDs. Start with TPLJ only.
+An organiser opted in with four or more events in the week gets one thread in the channel, made from a message of Iva's
+there ("Program: ..."), and kept for every day after (`discord_preview_threads`, V55). The sample says, a line a day,
+how many of its events are in the thread, linking to it, and the thread lists them all by day. A programme that didn't
+change since Iva last posted it isn't posted again. Where Iva can't make the thread or post in it (Discord refuses, or
+doesn't answer), its events stay in the sample, as ever; a sample Iva can't post in the channel itself fails, so check
+the channel before starting another by hand. To start a thread over, e.g. after its first message was deleted, delete
+its row.
 
-An opted-in organiser with four or more entries in the preview week gets one
-reusable thread in that channel. The parent digest keeps a linked count per day,
-and the thread lists every event by date. MetaOS skips reposting an unchanged
-thread programme, and uses the inline list when it can't confirm thread delivery.
-A failed main-channel bot post fails the sample; check Discord before starting a
-manual retry. Clearing the bot token restores the old preview after restart.
-
-For acceptance, preview a busy week from a fixture of public events, run it again
-with a new sample ID, and check that the same thread is used without re-posting
-the programme. In a separate test channel, deny thread posting and verify all
-entries remain inline. Check that the summary points to the thread in the mobile
-Discord app. Never point a verification run at the live channel.
+To try it: Iva (dev) in its test server (below), `DISCORD_EVENTS_PREVIEW_CHANNEL` and `_ORGANISERS` in `.envrc`, a
+database with events and Temporal; start a sample as above, then another with a new workflow ID, and see that the same
+thread is used without its programme posted again; take Iva's Send Messages in Threads away there, and see every event
+stay in the sample; and look at it in Discord's mobile app too.
 
 ## Discord: Iva (MetaOS's bot)
 

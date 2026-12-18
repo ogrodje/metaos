@@ -1,11 +1,15 @@
 package si.ogrodje.metaos
 
+import com.sun.net.httpserver.HttpServer
 import org.junit.jupiter.api.Test
 import org.springframework.test.util.ReflectionTestUtils
+import tools.jackson.databind.json.JsonMapper
+import java.net.InetSocketAddress
 import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.util.UUID
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -106,5 +110,73 @@ class DiscordEventsPreviewTest {
         publishGroupedPreview(monday, events, channel, setOf(tplj.id!!), 4, "first", Store(), discord)
         assertEquals(0, discord.created)
         assertEquals(previewMessages(monday, events).single().content, discord.content(channel))
+    }
+
+    /** Iva's side, against a stand-in Discord: each answer by its method and path, or 404 */
+    private fun iva(answers: Map<String, Pair<Int, String>>, test: (IvaPreviewDiscord, List<String>) -> Unit) {
+        val json = JsonMapper.builder().build()
+        val calls = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/") { exchange ->
+            exchange.use {
+                val call = "${it.requestMethod} ${it.requestURI.path}"
+                calls += call + " " + it.requestBody.readAllBytes().decodeToString()
+                val (status, body) = answers[call] ?: (404 to """{"message": "Unknown Channel", "code": 10003}""")
+                val bytes = body.toByteArray()
+                it.responseHeaders.add("Content-Type", "application/json")
+                it.sendResponseHeaders(status, bytes.size.toLong())
+                it.responseBody.write(bytes)
+            }
+        }
+        server.start()
+        try {
+            val config = DiscordConfig(
+                botToken = "token", publicKey = "", applicationId = "1", guildId = "1",
+                apiUrl = "http://127.0.0.1:${server.address.port}", siteUrl = "http://localhost:5173", teamChannels = "",
+                activityChannel = "", forumChannel = "", productionChannel = "", teamRole = "", gateway = false,
+            )
+            test(IvaPreviewDiscord(DiscordApi(config, json)), calls)
+        } finally {
+            server.stop(0)
+        }
+    }
+
+    private fun threadOf(parent: String, locked: Boolean = false) =
+        """{"id": "$thread", "type": 11, "parent_id": "$parent", "thread_metadata": {"locked": $locked}}"""
+
+    @Test fun `Iva posts without mentions, once by its nonce, and says which message`() = iva(
+        mapOf("POST /channels/$channel/messages" to (200 to """{"id": "$thread"}""")),
+    ) { discord, calls ->
+        assertEquals(thread, discord.post(channel, "Dogodki", "preview:run:0"))
+        val body = JsonMapper.builder().build().readTree(calls.single().substringAfter("/messages "))
+        assertEquals(0, body.path("allowed_mentions").path("parse").size())
+        assertTrue(body.path("enforce_nonce").asBoolean())
+        assertEquals(25, body.path("nonce").asString("").length)
+    }
+
+    @Test fun `Iva makes the thread from its starter once, and finds the one made already`() {
+        iva(mapOf("POST /channels/$channel/messages/$thread/threads" to (201 to threadOf(channel)))) { discord, calls ->
+            discord.ensureThread(channel, thread, "TPLJ")
+            assertEquals(listOf("GET /channels/$thread", "POST /channels/$channel/messages/$thread/threads"), calls.map { it.substringBeforeLast(' ') })
+        }
+        iva(mapOf("GET /channels/$thread" to (200 to threadOf(channel)))) { discord, calls ->
+            discord.ensureThread(channel, thread, "TPLJ")
+            assertEquals(1, calls.size)
+        }
+    }
+
+    @Test fun `what Discord refuses, or a thread that isn't the channel's or is locked, is no delivery`() {
+        iva(mapOf("POST /channels/$channel/messages" to (403 to """{"message": "Missing Permissions", "code": 50013}"""))) { discord, _ ->
+            assertFailsWith<DiscordPreviewFailure> { discord.post(channel, "Dogodki", "preview:run:0") }
+        }
+        iva(mapOf("GET /channels/$thread" to (200 to threadOf("223456789012345678")))) { discord, _ ->
+            assertFailsWith<DiscordPreviewFailure> { discord.ensureThread(channel, thread, "TPLJ") }
+        }
+        iva(mapOf("GET /channels/$thread" to (200 to threadOf(channel, locked = true)))) { discord, _ ->
+            assertFailsWith<DiscordPreviewFailure> { discord.ensureThread(channel, thread, "TPLJ") }
+        }
+        iva(mapOf("GET /channels/$thread" to (403 to """{"message": "Missing Access", "code": 50001}"""))) { discord, _ ->
+            assertFailsWith<DiscordPreviewFailure> { discord.ensureThread(channel, thread, "TPLJ") }
+        }
     }
 }
