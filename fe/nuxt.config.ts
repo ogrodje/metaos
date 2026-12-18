@@ -43,7 +43,7 @@ export default defineNuxtConfig({
     project: 'metaos',
     telemetry: false,
     release: { name: '' },
-    sourcemaps: SENTRY_SOURCE_MAPS ? { delete: true } : { disable: true },
+    sourcemaps: SENTRY_SOURCE_MAPS ? { delete: true } : { injectDebugIds: false, upload: false },
   },
   sourcemap: { client: SENTRY_SOURCE_MAPS ? 'hidden' : false },
   // The UI in Slovenian, at the root, or English (UK), under /en (OG-58): the address alone says which, as Cloudflare
