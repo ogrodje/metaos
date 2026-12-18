@@ -356,24 +356,34 @@ half the list (`DiscordEventsPreview.kt`). Only the sample: the weekly post stay
 Canvas's daily summary stays as it is.
 
 - `DISCORD_EVENTS_PREVIEW_CHANNEL`, in `metaos-config` (`k8s/base/deployment-metaos.yaml`), as Iva's other channels:
-  the test channel's ID. Empty, the sample goes to the test webhook, as before. Never the live channel's.
+  the test channel's ID, `#dogodki-dev`'s (`1435965585291739292`, where production's test webhook posted the sample
+  before). Empty, the sample goes to the test webhook, as before. Only a private channel, whose @everyone may not view
+  it: Iva posts nothing in one everyone sees, such as the live one, and the sample fails, saying so.
 - `DISCORD_EVENTS_PREVIEW_ORGANISERS`, beside it: the organisations opted in, by their IDs, comma-separated; Tehnološki
   park Ljubljana's to begin with. With none, the sample is the same list as the webhook's, as Iva.
-- In Discord, Iva sees the channel (View Channel; it has Send Messages, Create Public Threads and Send Messages in
-  Threads from its invite) and nothing else changes: no token or bot of its own.
+- In Discord, Iva needs the channel's View Channel, Read Message History, Send Messages, Embed Links, Create Public
+  Threads and Send Messages in Threads: its role has them, but a private channel lets it in only by an override of its
+  own (`#dogodki-dev` has one with all six since 2026-12-18). No token or bot of its own. Public channels such as
+  `#📅-dogodki` need nothing more, and keep their category's permissions (synced).
 
 An organiser opted in with four or more events in the week gets one thread in the channel, made from a message of Iva's
-there ("Program: ..."), and kept for every day after (`discord_preview_threads`, V55). The sample says, a line a day,
-how many of its events are in the thread, linking to it, and the thread lists them all by day. A programme that didn't
-change since Iva last posted it isn't posted again. Where Iva can't make the thread or post in it (Discord refuses, or
-doesn't answer), its events stay in the sample, as ever; a sample Iva can't post in the channel itself fails, so check
-the channel before starting another by hand. To start a thread over, e.g. after its first message was deleted, delete
-its row.
+there ("Program: ...", which says what the thread is), and kept for every day and week after (`discord_preview_threads`,
+V55). The sample says, a line a day, where and when, how many of its events are in the thread, linking to it. The thread
+has a message a week, its programme: the week and how many, then by day, a line for each time and place with its events
+under it, without the organiser's name on each. A change to that week's programme edits its message where it is (Discord
+marks it edited), adds one where it's grown past a message and deletes what's left over, so each week is there once, as
+it is now; an unchanged one isn't touched. Once an organiser's programme is in its thread, it stays there for the week
+even with fewer events, and says so when none are left, so it doesn't come and go. A thread a week without a new
+programme archived opens again; one whose first message someone deleted starts over, with a new message; a programme
+message someone deleted is posted again, with those after it, in order. Where Iva can't make the thread or post in it
+(Discord refuses, or doesn't answer), its events stay in the sample, as ever; a sample Iva can't post in the channel
+itself fails, so check the channel before starting another by hand.
 
 To try it: Iva (dev) in its test server (below), `DISCORD_EVENTS_PREVIEW_CHANNEL` and `_ORGANISERS` in `.envrc`, a
 database with events and Temporal; start a sample as above, then another with a new workflow ID, and see that the same
-thread is used without its programme posted again; take Iva's Send Messages in Threads away there, and see every event
-stay in the sample; and look at it in Discord's mobile app too.
+thread is used and its programme left be; change one of the organiser's events, start another, and see its programme
+edited; take Iva's Send Messages in Threads away there, and see every event stay in the sample; and look at it in
+Discord's mobile app too.
 
 ## Discord: Iva (MetaOS's bot)
 

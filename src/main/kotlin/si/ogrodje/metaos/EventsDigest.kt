@@ -112,6 +112,23 @@ private fun String.escapedForDiscord() = map { if (it in """\[]*_~`|<>#""") "\\$
 
 internal fun String.previewText(limit: Int) = replace(Regex("""\s+"""), " ").take(limit).escapedForDiscord()
 
+/** A day's heading in the preview, e.g. Sreda 2.12. */
+internal fun previewDay(day: LocalDate): String =
+    day.format(DateTimeFormatter.ofPattern("EEEE d.M.", java.util.Locale.forLanguageTag("sl"))).replaceFirstChar { it.titlecase() }
+
+/** How many events, in Slovenian: 1 dogodek, 2 dogodka, 3 dogodki, 5 dogodkov, and 101 dogodek */
+internal fun dogodki(count: Int) = "$count " + when (count % 100) {
+    1 -> "dogodek"
+    2 -> "dogodka"
+    3, 4 -> "dogodki"
+    else -> "dogodkov"
+}
+
+/** Where an event's announced, as a link Discord shows as it is (no preview), else its page */
+internal fun previewLink(event: Event): String = event.url?.takeIf { url ->
+    url.length <= 900 && (url.startsWith("https://") || url.startsWith("http://")) && url.none { it.isWhitespace() || it in "<>" }
+} ?: "https://ogrodje.si/dogodki/${checkNotNull(event.id)}"
+
 internal fun previewMessages(
     monday: LocalDate, upcoming: List<Event>, threads: Map<UUID, String> = emptyMap(),
 ): List<DigestMessage> {
@@ -121,40 +138,34 @@ internal fun previewMessages(
     val posts = mutableListOf<DigestMessage>()
     var content = heading
     val days = linkedMapOf<String, MutableList<String>>()
-    val threadCounts = events.filter { it.organisation.id in threads }.groupingBy {
-        it.organisation.id to it.startsAt.atZoneSameInstant(LJUBLJANA).toLocalDate().coerceAtLeast(monday.minusDays(1))
-    }.eachCount()
+    // An organiser with a thread is a line a day, where its first event that day would be: those still on from before
+    // the week are one day together
+    fun threadKey(event: Event) =
+        event.organisation.id to event.startsAt.atZoneSameInstant(LJUBLJANA).toLocalDate().coerceAtLeast(monday.minusDays(1))
+    val inThreads = events.filter { it.organisation.id in threads }.groupBy(::threadKey)
     val shownThreads = mutableSetOf<Pair<UUID?, LocalDate>>()
-    val dayFormat = DateTimeFormatter.ofPattern("EEEE d.M.", java.util.Locale.forLanguageTag("sl"))
     for (event in events) {
         val start = event.startsAt.atZoneSameInstant(LJUBLJANA)
         val ongoing = start.toLocalDate() < monday
-        val day = if (ongoing) "Še traja" else start.format(dayFormat).replaceFirstChar { it.titlecase() }
+        val day = if (ongoing) "Še traja" else previewDay(start.toLocalDate())
         val time = if (!ongoing && event.hasStartTime) start.format(DateTimeFormatter.ofPattern("HH:mm ")) else ""
         val thread = threads[event.organisation.id]
         if (thread != null) {
-            val key = event.organisation.id to start.toLocalDate().coerceAtLeast(monday.minusDays(1))
+            val key = threadKey(event)
             if (shownThreads.add(key)) {
-                val count = threadCounts.getValue(key)
-                val label = when (count) {
-                    1 -> "dogodek"
-                    2 -> "dogodka"
-                    3, 4 -> "dogodki"
-                    else -> "dogodkov"
-                }
-                days.getOrPut(day) { mutableListOf() }
-                    .add("${event.organisation.name.previewText(160)} · $count $label v niti <#$thread>")
+                // As the other lines, where and when, where all of them that day agree; the thread's link is its name
+                val those = inThreads.getValue(key)
+                val where = those.map(::previewLocation).distinct().singleOrNull() ?: "Več krajev"
+                val at = those.map {
+                    if (!ongoing && it.hasStartTime) it.startsAt.atZoneSameInstant(LJUBLJANA).format(DateTimeFormatter.ofPattern("HH:mm ")) else ""
+                }.distinct().singleOrNull().orEmpty()
+                days.getOrPut(day) { mutableListOf() }.add("$where · $at**${dogodki(those.size)}** v niti <#$thread>")
             }
             continue
         }
         val title = event.title.previewText(240)
         val organiser = event.organisation.name.previewText(160)
-        val link = event.url?.takeIf { url ->
-            url.length <= 900 && (url.startsWith("https://") || url.startsWith("http://")) &&
-                url.none { it.isWhitespace() || it in "<>" }
-        }
-            ?: "https://ogrodje.si/dogodki/${checkNotNull(event.id)}"
-        val line = "${previewLocation(event)} · ${time}[$organiser] [$title](<$link>)"
+        val line = "${previewLocation(event)} · ${time}[$organiser] [$title](<${previewLink(event)}>)"
         days.getOrPut(day) { mutableListOf() }.add(line)
     }
     for ((day, lines) in days) {

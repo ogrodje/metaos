@@ -1616,8 +1616,8 @@ Elysium in Discord: tasks in a forum, a thread each, Stop, and notices of deploy
 bridge, `elysium/linear-bridge/discord.ts`). This is Iva ([`Discord.kt`](src/main/kotlin/si/ogrodje/metaos/Discord.kt),
 [`V47__discord.sql`](src/main/resources/db/migration/V47__discord.sql)); the weekly events post (OG-65) is a webhook's,
 not Iva's, but for its daily sample, which Iva posts in a test channel once one is set, a thread for each organiser opted in
-with 4 or more events that week ([`DiscordEventsPreview.kt`](src/main/kotlin/si/ogrodje/metaos/DiscordEventsPreview.kt),
-DEPLOY.md, The preview as Iva).
+with 4 or more events that week, with its week's programme, which Iva edits as it changes rather than posting it again
+([`DiscordEventsPreview.kt`](src/main/kotlin/si/ogrodje/metaos/DiscordEventsPreview.kt), DEPLOY.md, The preview as Iva).
 
 - **Who's asking.** Iva acts as whoever used a command, never as itself: it finds the Keycloak user their Discord
   account is linked to (the `discord` identity provider's user ID; they signed in with Discord, or linked it from their
