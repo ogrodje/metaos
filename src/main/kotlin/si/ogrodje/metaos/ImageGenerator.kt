@@ -53,6 +53,7 @@ class OpenRouterImages(
     @Value("\${metaos.artwork.api-key}") private val key: String,
     @Value("\${metaos.artwork.model}") override val model: String,
     private val mapper: JsonMapper,
+    private val web: PublicWeb,
 ) : ImageGenerator {
 
     private val http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).followRedirects(HttpClient.Redirect.NORMAL).build()
@@ -93,10 +94,19 @@ class OpenRouterImages(
         return GeneratedImage(bytes, type, tree["usage"]?.get("cost")?.takeIf { it.isNumber }?.asDouble())
     }
 
+    // OpenRouter names the URL, so it is fetched as any picture on the web is: public addresses only, at each
+    // redirect, and no bigger than a picture MetaOS takes (Images)
     private fun download(url: String): ByteArray {
-        val response = http.send(HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofMinutes(1)).GET().build(), HttpResponse.BodyHandlers.ofByteArray())
-        if (response.statusCode() != 200) throw ImageGeneratorException("OpenRouter's picture answered ${response.statusCode()}")
-        return response.body()
+        val page = try {
+            web.get(url, "image/*", MAX_IMAGE_BYTES + 1)
+        } catch (e: PreviewUnavailable) {
+            throw ImageGeneratorRefused("OpenRouter's picture can't be fetched: ${e.message}")
+        } catch (e: java.io.IOException) {
+            throw ImageGeneratorException("OpenRouter's picture can't be fetched: ${e.message}")
+        }
+        if (page.status != 200) throw ImageGeneratorException("OpenRouter's picture answered ${page.status}")
+        if (page.body.size > MAX_IMAGE_BYTES) throw ImageGeneratorRefused("OpenRouter's picture is over ${MAX_IMAGE_BYTES / 1024 / 1024} MB")
+        return page.body
     }
 }
 

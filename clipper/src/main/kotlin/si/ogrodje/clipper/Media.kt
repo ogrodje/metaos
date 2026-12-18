@@ -85,8 +85,10 @@ class Tools(val ffmpeg: String = "ffmpeg", val ffprobe: String = "ffprobe", val 
 
         /** For a URL: a few tries over a broken connection, and a minute at most without a byte; options of ffmpeg's http
          *  protocol, which go before the input they're for. ffmpeg has no IPv4-only switch, but connects to a host's
-         *  addresses as happy eyeballs do, so a pod with no IPv6 out (Elysium's) gets on with IPv4 */
+         *  addresses as happy eyeballs do, so a pod with no IPv6 out (Elysium's) gets on with IPv4. Only the web's
+         *  protocols, so a file that names another (file:, concat:, a playlist's) doesn't make it read that */
         fun network(input: String): Array<String> = if (input.startsWith("http")) arrayOf(
+            "-protocol_whitelist", "http,https,tls,tcp",
             "-reconnect", "1", "-reconnect_on_network_error", "1", "-reconnect_delay_max", "8",
             "-rw_timeout", "60000000",
         ) else emptyArray()
