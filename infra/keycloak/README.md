@@ -70,8 +70,8 @@ which only the project's owners and CI can read, and development's in `dev/terra
 ## A realm the state doesn't have
 
 `just keycloak adopt <env>` runs [`import.sh`](import.sh), which takes what's in Keycloak into the state, by name, and
-changes nothing there. A Keycloak without realm `metaos`, as compose.yml's starts, gets it made first, as `terraform
-apply` asks: Keycloak gives every new realm its default client registration policies, which have to be adopted rather
+leaves existing realms unchanged. If `metaos` is missing, Terraform first creates the realm and its two roles so
+the scope mappings have role IDs during import. Keycloak's default client registration policies must be adopted rather
 than made again, as two Trusted Hosts policies would refuse what the default one doesn't allow. So, for a new
 development Keycloak, or one whose state was deleted:
 

@@ -25,7 +25,7 @@ k8s/elysium/                 base on Elysium, the Vultr cluster MetaOS moves to,
 k8s/ci/deployer.yaml         what CI may do in the cluster
 docker/Dockerfile            the app: boot jar on distroless java25, non-root
 docker/web.Dockerfile        the front-end: Nuxt's build (fe/.output) on distroless Node 26, non-root
-docker/keycloak.Dockerfile   Keycloak, optimized build, realm "metaos" baked in
+docker/keycloak.Dockerfile   Keycloak, optimized build with the Remember me provider
 docker/patreon-gateway.Dockerfile  patreon-gateway's boot jar on distroless java25, as the app's; its Chromium is Microsoft's image, beside it
 docker/scrapers.Dockerfile   the scrapers' boot jar on distroless java25; their Chromium is Microsoft's image, beside it
 docker/clipper.Dockerfile    Clipper's worker's boot jar on distroless java25, with a static ffmpeg and ffprobe
@@ -130,7 +130,9 @@ just clipper-logs  # follow Clipper's worker
 
 8. **Temporal** (CLAUDE.md, "Workflows"): `PROD_TEMPORAL_DB_PASSWORD` in `.envrc`, then `./k8s/set_secrets.sh` for its
    role, databases and `temporal-secret`, before the deploy that brings `deployment-temporal.yaml`. The deploy starts
-   its server, the Job `temporal-namespace` makes namespace `default` (two weeks' retention) once the server answers,
+   the `schema` init container first. It upgrades the PostgreSQL visibility schema to 1.15 before
+   [Temporal 1.33](https://github.com/temporalio/temporal/releases/tag/v1.33.0) starts. The Job
+   `temporal-namespace` makes namespace `default` (two weeks' retention) once the server answers,
    and MetaOS's pods connect as its workers (`TEMPORAL_ADDRESS`). What MetaOS's workflows use needs its keys too:
    `SONIOX_API_KEY` (Soniox), and the Speech-to-Text API on in project `ogrodje-metaos` (infra/gcp).
 
@@ -162,7 +164,7 @@ kubectl -n metaos-prod port-forward deploy/metaos 9090 &
 curl -s localhost:9090/actuator/health
 kubectl -n metaos-prod logs deploy/temporal -c schema               # its schema, set up or as it was
 kubectl -n metaos-prod get job temporal-namespace                    # namespace default made
-kubectl -n metaos-prod run temporal-cli --rm -it --restart=Never --image=temporalio/admin-tools:1.32.2 \
+kubectl -n metaos-prod run temporal-cli --rm -it --restart=Never --image=temporalio/admin-tools:1.33.0 \
   --env TEMPORAL_ADDRESS=temporal:7233 -- temporal task-queue describe --task-queue metaos   # MetaOS's pods poll it
 # and patreon-gateway the patreon one, the scrapers scrapers and Clipper's worker clipper, likewise (--task-queue ...)
 kubectl get priorityclass metaos-background                          # there before clipper's pods (One-time setup, 10)

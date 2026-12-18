@@ -1,9 +1,9 @@
 plugins {
-    kotlin("jvm") version "2.4.21"
-    kotlin("plugin.jpa") version "2.4.21"
-    id("org.springframework.boot") version "4.2.0"
+    kotlin("jvm") version "2.5.0"
+    kotlin("plugin.jpa") version "2.5.0"
+    id("org.springframework.boot") version "4.2.1"
     id("io.spring.dependency-management") version "1.1.7"
-    id("org.jetbrains.kotlin.plugin.spring") version "2.4.21"
+    id("org.jetbrains.kotlin.plugin.spring") version "2.5.0"
 }
 
 group = "si.ogrodje.metaos"
@@ -23,17 +23,17 @@ repositories {
 // (SecurityTest)
 dependencyManagement {
     imports {
-        mavenBom("org.springframework.ai:spring-ai-bom:2.1.0")
+        mavenBom("org.springframework.ai:spring-ai-bom:2.1.1")
     }
 }
 
 // Sentry's SDK (Sentry.kt): errors, traces and warnings from the app, off without SENTRY_DSN; and its OpenTelemetry
 // agent, which the image runs the app with, for what the SDK doesn't trace (the database, the calls out). The agent's
 // version has to be the SDK's: the SDK refuses to start beside another. The same SDK in patreon-gateway and the scrapers
-val sentryVersion = "8.66.0"
+val sentryVersion = "8.69.0"
 val sentryAgent = configurations.create("sentryAgent") { isTransitive = false }
 
-val temporalVersion = "1.41.1"
+val temporalVersion = "1.42.0"
 
 dependencies {
     implementation("org.jetbrains.kotlin:kotlin-reflect")
@@ -62,7 +62,7 @@ dependencies {
 
     // Security - MCP endpoint is an OAuth2 resource server, Keycloak is the authorization server
     implementation("org.springframework.boot:spring-boot-starter-security-oauth2-resource-server")
-    implementation("org.springaicommunity:mcp-server-security:0.1.14")
+    implementation("org.springaicommunity:mcp-server-security:0.1.15")
 
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test")
     testImplementation("org.springframework.boot:spring-boot-starter-test")
@@ -87,11 +87,11 @@ dependencies {
     implementation("org.postgresql:postgresql")
 
     // Google Drive and Gmail, as Ogrodje's bot account (Google.kt)
-    implementation("com.google.auth:google-auth-library-oauth2-http:1.58.0")
-    implementation("com.google.apis:google-api-services-drive:v3-rev20261106-2.9.2")
-    implementation("com.google.apis:google-api-services-gmail:v1-rev20261106-2.9.2")
+    implementation("com.google.auth:google-auth-library-oauth2-http:1.61.0")
+    implementation("com.google.apis:google-api-services-drive:v3-rev20261211-2.9.4")
+    implementation("com.google.apis:google-api-services-gmail:v1-rev20261201-2.9.4")
     // Google Cloud Storage, as a service account per environment (Storage.kt)
-    implementation("com.google.cloud:google-cloud-storage:2.79.0")
+    implementation("com.google.cloud:google-cloud-storage:2.82.0")
     // Pictures made smaller for the public bucket (Images.kt); TwelveMonkeys reads what ImageIO can't: CMYK JPEGs, WebP
     implementation("net.coobird:thumbnailator:0.4.21")
     implementation("com.twelvemonkeys.imageio:imageio-jpeg:3.15.3")
@@ -119,9 +119,9 @@ dependencies {
     implementation("org.springframework.ai:spring-ai-starter-mcp-client")
     implementation("org.springframework.boot:spring-boot-starter-security-oauth2-client")
     // Speech-to-Text, which transcribes episodes' audio from the bucket (Transcription.kt)
-    implementation("com.google.cloud:google-cloud-speech:4.98.0")
+    implementation("com.google.cloud:google-cloud-speech:4.101.0")
     // Feature flags, from Unleash (Flags.kt): its SDK evaluates them in MetaOS, with Unleash's engine (Yggdrasil, native)
-    implementation("io.getunleash:unleash-client-java:12.3.2")
+    implementation("io.getunleash:unleash-client-java:12.3.3")
 }
 
 // Without Mockito, which no test uses and the test starters bring: Spring's MockitoResetTestExecutionListener would

@@ -1,8 +1,8 @@
 plugins {
-    kotlin("jvm") version "2.4.21"
-    id("org.springframework.boot") version "4.2.0"
+    kotlin("jvm") version "2.5.0"
+    id("org.springframework.boot") version "4.2.1"
     id("io.spring.dependency-management") version "1.1.7"
-    id("org.jetbrains.kotlin.plugin.spring") version "2.4.21"
+    id("org.jetbrains.kotlin.plugin.spring") version "2.5.0"
 }
 
 group = "si.ogrodje.patreon"
@@ -13,10 +13,10 @@ repositories {
 }
 
 // Playwright's version is also the browsers' in its image (k8s/base/deployment-patreon-gateway.yaml): keep them alike
-val playwrightVersion = "1.65.1"
+val playwrightVersion = "1.66.0"
 
 // MetaOS's (../build.gradle.kts), whose workflows call the gateway's activities
-val temporalVersion = "1.41.1"
+val temporalVersion = "1.42.0"
 
 // Playwright's driver-bundle is Node.js for five platforms, 200 MB of the boot jar's 240; the image runs on linux/amd64
 // only, so the boot jar gets a copy with Linux's alone (driver/linux, which DriverJar picks on x86_64). Runs from
@@ -44,8 +44,8 @@ dependencies {
     runtimeOnly("io.micrometer:micrometer-registry-prometheus")
     implementation("tools.jackson.module:jackson-module-kotlin")
     // Sentry, as MetaOS's (../build.gradle.kts, the same version): errors and warnings, off without SENTRY_DSN
-    implementation("io.sentry:sentry-spring-boot-4:8.66.0")
-    implementation("io.sentry:sentry-logback:8.66.0")
+    implementation("io.sentry:sentry-spring-boot-4:8.69.0")
+    implementation("io.sentry:sentry-logback:8.69.0")
 
     // Patreon's web app, signed in as the bot, for what its API can't do (Browser.kt)
     implementation("com.microsoft.playwright:playwright:$playwrightVersion")
