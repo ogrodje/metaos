@@ -27,6 +27,7 @@ class EventsDigestWorkflowTest {
             val worker = env.newWorker(WORKFLOWS_QUEUE)
             worker.registerWorkflowImplementationTypes(EventsDigestWorkflowImpl::class.java)
             worker.registerActivitiesImplementations(object : DigestActivities {
+                override fun publishBotPreview(monday: String, runId: String) = error("The live digest must not use the bot")
                 override fun prepareDigest(monday: String) = error("Unexpected legacy digest")
                 override fun preparePreview(monday: String): List<DigestMessage> {
                     if (attempts.incrementAndGet() <= 5) error("Database temporarily unavailable")
@@ -47,6 +48,32 @@ class EventsDigestWorkflowTest {
         }
     }
 
+    @org.junit.jupiter.api.Test
+    fun `enabled sample publishes only through the bot`() {
+        val options = TestEnvironmentOptions.newBuilder().setWorkflowClientOptions(
+            WorkflowClientOptions.newBuilder().setDataConverter(WorkflowsConfig().temporalDataConverter()).build()
+        ).build()
+        TestWorkflowEnvironment.newInstance(options).use { env ->
+            val calls = CopyOnWriteArrayList<String>()
+            val worker = env.newWorker(WORKFLOWS_QUEUE)
+            worker.registerWorkflowImplementationTypes(EventsDigestWorkflowImpl::class.java)
+            worker.registerActivitiesImplementations(object : DigestActivities {
+                override fun publishBotPreview(monday: String, runId: String): Boolean {
+                    calls.add("$monday/$runId")
+                    return true
+                }
+                override fun prepareDigest(monday: String) = error("Unexpected legacy digest")
+                override fun preparePreview(monday: String) = error("Unexpected webhook preview")
+                override fun postDigest(message: DigestMessage, sample: Boolean) = error("Unexpected webhook post")
+            })
+            env.start()
+            env.workflowClient.newWorkflowStub(EventsDigestWorkflow::class.java,
+                WorkflowOptions.newBuilder().setTaskQueue(WORKFLOWS_QUEUE).setWorkflowId("bot-preview-test").build())
+                .publish("2026-03-30", true)
+            assertEquals(listOf("2026-03-30/bot-preview-test"), calls.toList())
+        }
+    }
+
     @ParameterizedTest
     @ValueSource(booleans = [false, true])
     fun `only confirmed rejections retry without a channel check`(alreadyPosted: Boolean) {
@@ -58,6 +85,7 @@ class EventsDigestWorkflowTest {
             val worker = env.newWorker(WORKFLOWS_QUEUE)
             worker.registerWorkflowImplementationTypes(EventsDigestWorkflowImpl::class.java)
             worker.registerActivitiesImplementations(object : DigestActivities {
+                override fun publishBotPreview(monday: String, runId: String) = false
                 override fun prepareDigest(monday: String) = error("Unexpected legacy digest")
                 override fun preparePreview(monday: String) = listOf("one", "two").map { DigestMessage(it, emptyList()) }
                 override fun postDigest(message: DigestMessage, sample: Boolean): Long {

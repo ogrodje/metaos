@@ -51,6 +51,12 @@ data:
   DISCORD_FORUM_CHANNEL: "1579995906311454853"
   DISCORD_PRODUCTION_CHANNEL: "1579994903381803180"
   DISCORD_TEAM_ROLE: ""
+  # The events digest's daily sample as Iva, in #dogodki-dev rather than through its test webhook, each organiser here
+  # (by its ID, comma-separated; Tehnološki park Ljubljana's) with 4 or more events that week in a thread of its own
+  # (DiscordEventsPreview.kt, DEPLOY.md); off while the channel is empty. Only a private channel: Iva posts nothing in
+  # one everyone sees, such as the live one
+  DISCORD_EVENTS_PREVIEW_CHANNEL: "1435965585291739292"
+  DISCORD_EVENTS_PREVIEW_ORGANISERS: "b5cfb2db-7edf-49a8-b1ea-b004b9cbe888"
 ---
 apiVersion: apps/v1
 kind: Deployment
