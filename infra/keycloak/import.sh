@@ -5,8 +5,8 @@
 #
 #   just keycloak adopt dev|prod
 #
-# It changes nothing in Keycloak, but for a realm that isn't there yet, which it creates first (asking, as `terraform
-# apply` does): Keycloak gives every new realm its default client registration policies, which Terraform has to adopt
+# For a new installation, Terraform asks to create the realm and its two roles first. Existing realms are read only.
+# Keycloak gives every new realm its default client registration policies, which Terraform has to adopt
 # rather than create again, as two Trusted Hosts policies would refuse every registration the default one doesn't allow.
 #
 # Skips what's in the state already, so it can be run again. Runs in the environment's directory, initialised, with
@@ -34,7 +34,9 @@ api() { curl -sS --fail-with-body -H "Authorization: Bearer $TOKEN" "$KC/admin/r
 
 if ! api "" >/dev/null 2>&1; then
   echo "Realm $REALM isn't at $KC yet: creating it first, so Keycloak makes its defaults"
-  terraform apply -input=false -target="$MODULE.keycloak_realm.metaos"
+  # Terraform evaluates scopes.tf during import. Its role mapper keys need the new realm's role IDs by then.
+  terraform apply -input=false -target="$MODULE.keycloak_realm.metaos" \
+    -target="$MODULE.keycloak_role.metaos_member" -target="$MODULE.keycloak_role.metaos_user"
 fi
 
 in_state=$(terraform state list 2>/dev/null || true)
