@@ -21,6 +21,7 @@ export interface ListedEvent {
   id: string
   title: string
   description?: string | null
+  registrationUrl?: string | null
   url: string | null
   start: string
   end: string | null
@@ -108,6 +109,7 @@ export type EventSource = 'MANUAL' | string
 /** An event as the team sees it: whether it's hidden, who found it where, and whose it is */
 export interface TeamEvent extends ListedEvent {
   description: string | null
+  descriptionOverridden?: boolean
   hidden: boolean
   /** Whether the team gave it its region, rather than its place or its organisation telling it */
   regionManual: boolean
@@ -120,9 +122,9 @@ export const EVENT_FIELDS = `id title url start end hasStartTime hasEndTime loca
   place { name address fromOrganisation } meetup { name logo mainColor backgroundColor }`
 
 /** An event's fields for the team, on top of everyone's */
-export const TEAM_EVENT_FIELDS = `${EVENT_FIELDS} description hidden regionManual source sourceUrl organisation { id name }`
+export const TEAM_EVENT_FIELDS = `${EVENT_FIELDS} description descriptionOverridden registrationUrl hidden regionManual source sourceUrl organisation { id name }`
 
-/** Whether the team may change [event] wholly: their own; one a scraper found only hides or is picked */
+/** Whether the team may change [event] wholly: their own; imported events only expose editorial fields and curation controls */
 export const isManual = (event: Pick<TeamEvent, 'source'>) => event.source === 'MANUAL'
 
 /** The team's view of the upcoming events: the hidden ones too */
@@ -144,6 +146,7 @@ export interface EventInput {
   start?: string
   end?: string
   description?: string
+  registrationUrl?: string
   url?: string
   locationName?: string
   locationAddress?: string
@@ -438,7 +441,7 @@ export interface EventDetails extends ListedEvent {
   moreFromOrganiser: ListedEvent[]
 }
 
-export const EVENT_PAGE = `query ($id: ID!) { event(id: $id) { ${EVENT_FIELDS} description hidden
+export const EVENT_PAGE = `query ($id: ID!) { event(id: $id) { ${EVENT_FIELDS} description registrationUrl hidden
   organisation { id name description logo { ${IMAGE_FIELDS} } websiteUrl linkedinUrl twitterUrl instagramUrl facebookUrl }
   moreFromOrganiser { ${EVENT_FIELDS} } } }`
 

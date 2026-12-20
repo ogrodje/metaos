@@ -2,16 +2,12 @@
 import { computed, onMounted, ref, useId } from 'vue'
 import RegionSelect from '@/components/RegionSelect.vue'
 import {
-  CREATE_EVENT, type EventInput, formTime, inputTime, type Region, type TeamEvent, UPDATE_EVENT,
+  CREATE_EVENT, type EventInput, formTime, inputTime, isManual, type Region, type TeamEvent, UPDATE_EVENT,
 } from '@/events'
 import { errorMessage, graphql } from '@/graphql'
 import { useLocale } from '@/useLocale'
 
-// An event of the team's own, added (createEvent) or changed wholly (updateEvent), as those a scraper found only hide
-// and are picked: who it's by, its title, when it starts and ends (a day, and a time in Ljubljana where it has one),
-// where it's announced, where it is and what it's about. Who it's by is chosen among the organisations that aren't
-// archived, unless the page is the organisation's own (organisation). Its region is what its place tells, unless one is
-// chosen.
+// The team can wholly edit its own events and correct imported descriptions and signup links.
 const props = defineProps<{
   event?: TeamEvent
   organisation?: { id: string, name: string }
@@ -24,6 +20,8 @@ const emit = defineEmits<{
 
 const { t } = useLocale()
 const id = useId()
+const imported = !!props.event && !isManual(props.event)
+const restoreDescription = ref(false)
 
 const start = formTime(props.event?.start ?? null, props.event?.hasStartTime ?? true)
 const end = formTime(props.event?.end ?? null, props.event?.hasEndTime ?? true)
@@ -38,6 +36,7 @@ const form = ref({
   locationName: props.event?.locationName ?? '',
   locationAddress: props.event?.locationAddress ?? '',
   description: props.event?.description ?? '',
+  registrationUrl: props.event?.registrationUrl ?? '',
   region: (props.event?.regionManual ? props.event.region ?? '' : '') as Region | '',
 })
 
@@ -46,7 +45,12 @@ const organisations = ref<{ id: string, name: string }[]>()
 const loadError = ref<string>()
 
 const title = ref<HTMLInputElement>()
+const description = ref<HTMLTextAreaElement>()
 onMounted(async () => {
+  if (imported) {
+    description.value?.focus()
+    return
+  }
   title.value?.focus()
   if (props.organisation) return
   try {
@@ -70,13 +74,17 @@ const error = ref<string>()
 async function save() {
   if (busy.value) return
   const value = form.value
-  if (!value.organisation || !value.title.trim() || !value.startDay) {
+  if (!imported && (!value.organisation || !value.title.trim() || !value.startDay)) {
     error.value = t('eventForm.required')
     return
   }
   busy.value = true
   error.value = undefined
-  const input: EventInput = {
+  const input: EventInput = imported ? {
+    ...(restoreDescription.value ? { description: '' } :
+      value.description.trim() !== (props.event?.description ?? '').trim() ? { description: value.description.trim() } : {}),
+    ...(value.registrationUrl.trim() !== (props.event?.registrationUrl ?? '') ? { registrationUrl: value.registrationUrl.trim() } : {}),
+  } : {
     organisation: value.organisation,
     title: value.title.trim(),
     start: inputTime({ day: value.startDay, time: value.startTime }),
@@ -85,6 +93,7 @@ async function save() {
     locationName: value.locationName.trim(),
     locationAddress: value.locationAddress.trim(),
     description: value.description.trim(),
+    registrationUrl: value.registrationUrl.trim(),
     // A new one says its region only when chosen; a change clears one that was
     ...(value.region || props.event ? { region: value.region } : {}),
   }
@@ -106,49 +115,59 @@ async function save() {
   <form class="event-form" :aria-labelledby="`${id}-title`" @submit.prevent="save" @keydown.esc.prevent="emit('close')">
     <h3 :id="`${id}-title`" class="form-title">{{ event ? t('eventForm.edit') : t('eventForm.add') }}</h3>
     <div class="fields">
-      <label v-if="!organisation" class="wide">
-        <span class="label">{{ t('eventForm.organisation') }}</span>
-        <select v-model="form.organisation" class="input" required>
-          <option value="" disabled>{{ organisations ? t('eventForm.chooseOrganisation') : t('common.loading') }}</option>
-          <option v-for="each in choices" :key="each.id" :value="each.id">{{ each.name }}</option>
-        </select>
-      </label>
-      <label class="wide">
-        <span class="label">{{ t('eventForm.title') }}</span>
-        <input ref="title" v-model="form.title" class="input" type="text" lang="sl" autocomplete="off" required>
-      </label>
-      <div class="when" role="group" :aria-labelledby="`${id}-start`">
-        <span :id="`${id}-start`" class="label">{{ t('eventForm.start') }}</span>
-        <input v-model="form.startDay" class="input" type="date" required :aria-label="t('eventForm.startDay')">
-        <input v-model="form.startTime" class="input" type="time" :aria-label="t('eventForm.startTime')">
-      </div>
-      <div class="when" role="group" :aria-labelledby="`${id}-end`">
-        <span :id="`${id}-end`" class="label">{{ t('eventForm.end') }}</span>
-        <input v-model="form.endDay" class="input" type="date" :aria-label="t('eventForm.endDay')">
-        <input v-model="form.endTime" class="input" type="time" :aria-label="t('eventForm.endTime')">
-      </div>
-      <label class="wide">
-        <span class="label">{{ t('eventForm.url') }}</span>
-        <input v-model="form.url" class="input" type="url" inputmode="url" placeholder="https://" autocomplete="off">
-      </label>
-      <label>
-        <span class="label">{{ t('eventForm.locationName') }}</span>
-        <input v-model="form.locationName" class="input" type="text" lang="sl" autocomplete="off">
-      </label>
-      <label>
-        <span class="label">{{ t('eventForm.locationAddress') }}</span>
-        <input v-model="form.locationAddress" class="input" type="text" lang="sl" autocomplete="off">
-      </label>
-      <label>
-        <span class="label">{{ t('eventForm.region') }}</span>
-        <RegionSelect v-model="form.region" :found="event && !event.regionManual ? event.region : null"/>
-      </label>
+      <template v-if="!imported">
+        <label v-if="!organisation" class="wide">
+          <span class="label">{{ t('eventForm.organisation') }}</span>
+          <select v-model="form.organisation" class="input" required>
+            <option value="" disabled>{{ organisations ? t('eventForm.chooseOrganisation') : t('common.loading') }}</option>
+            <option v-for="each in choices" :key="each.id" :value="each.id">{{ each.name }}</option>
+          </select>
+        </label>
+        <label class="wide">
+          <span class="label">{{ t('eventForm.title') }}</span>
+          <input ref="title" v-model="form.title" class="input" type="text" lang="sl" autocomplete="off" required>
+        </label>
+        <div class="when" role="group" :aria-labelledby="`${id}-start`">
+          <span :id="`${id}-start`" class="label">{{ t('eventForm.start') }}</span>
+          <input v-model="form.startDay" class="input" type="date" required :aria-label="t('eventForm.startDay')">
+          <input v-model="form.startTime" class="input" type="time" :aria-label="t('eventForm.startTime')">
+        </div>
+        <div class="when" role="group" :aria-labelledby="`${id}-end`">
+          <span :id="`${id}-end`" class="label">{{ t('eventForm.end') }}</span>
+          <input v-model="form.endDay" class="input" type="date" :aria-label="t('eventForm.endDay')">
+          <input v-model="form.endTime" class="input" type="time" :aria-label="t('eventForm.endTime')">
+        </div>
+        <label class="wide">
+          <span class="label">{{ t('eventForm.url') }}</span>
+          <input v-model="form.url" class="input" type="url" inputmode="url" placeholder="https://" autocomplete="off">
+        </label>
+        <label>
+          <span class="label">{{ t('eventForm.locationName') }}</span>
+          <input v-model="form.locationName" class="input" type="text" lang="sl" autocomplete="off">
+        </label>
+        <label>
+          <span class="label">{{ t('eventForm.locationAddress') }}</span>
+          <input v-model="form.locationAddress" class="input" type="text" lang="sl" autocomplete="off">
+        </label>
+        <label>
+          <span class="label">{{ t('eventForm.region') }}</span>
+          <RegionSelect v-model="form.region" :found="event && !event.regionManual ? event.region : null"/>
+        </label>
+      </template>
       <label class="wide">
         <span class="label">{{ t('eventForm.description') }}</span>
-        <textarea v-model="form.description" class="input" rows="3" lang="sl"/>
+        <textarea ref="description" v-model="form.description" class="input" rows="3" lang="sl" :disabled="restoreDescription"/>
+      </label>
+      <label v-if="imported && event?.descriptionOverridden" class="wide restore">
+        <input v-model="restoreDescription" type="checkbox">
+        {{ t('eventForm.restoreDescription') }}
+      </label>
+      <label class="wide">
+        <span class="label">{{ t('eventForm.registrationUrl') }}</span>
+        <input v-model="form.registrationUrl" class="input" type="url" inputmode="url" placeholder="https://" autocomplete="off">
       </label>
     </div>
-    <p class="hint">{{ t('eventForm.hint') }}</p>
+    <p class="hint">{{ t(imported ? 'eventForm.importedHint' : 'eventForm.hint') }}</p>
     <p v-if="loadError" class="error" role="alert">{{ loadError }}</p>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
     <div class="buttons">
@@ -211,6 +230,11 @@ textarea.input {
   padding: 10px;
   line-height: 22px;
   resize: vertical;
+}
+
+.restore {
+  display: flex;
+  align-items: center;
 }
 
 .hint {
