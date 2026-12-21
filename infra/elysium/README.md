@@ -198,6 +198,18 @@ secretspec's scope `registry`); the factory's pods pull with a read-only one, th
 `factory/set_secrets.sh` makes once. For pushing from a laptop, `just registry-login` logs Docker in for an hour.
 Each login is a new one Vultr makes from `VULTR_API_KEY`; they last as long as the registry.
 
+**Each repository keeps its two latest images**, the two pushed last, tagged or not: Vultr's retention, which runs
+daily and deletes the rest, as MetaOS' deploys filled the 10 GB in three weeks (2026-12-21: a push of the Canvas was refused at
+9.9 GB). It's Vultr's API's, as its Terraform provider has none of it: `just registry-retention` sets it as the
+justfile says, changing nothing when it is so, and `just registry-retention dry-run` asks for a run that deletes
+nothing. So:
+
+- **MetaOS** can go back one deploy (its images are by digest, `deploy.yml`), not further.
+- **The Canvas** keeps the image the factory runs only until two newer ones are pushed: apply the factory
+  (`canvas_image`) after each new Canvas image, before the next is built, or the one it runs is deleted and a Canvas
+  that restarts can't pull it.
+- **Fencer** scans each repository's `latest` (`just fencer-registry-login`), which is always among the two.
+
 ## Moving MetaOS here: `k8s/elysium`
 
 MetaOS runs here as it does on ogrodje-one, from [`k8s/elysium`](../../k8s/elysium/kustomization.yaml): `k8s/base`
