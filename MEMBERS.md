@@ -92,8 +92,13 @@ account. Every change is in the person's history, as whoever made it.
 ## Home
 
 Anyone not signed in gets "Join the professionals" (`JoinOgrodje.vue`) under the latest releases, in place of "On
-Ogrodje's team?": what a member does, Sign in with Discord or Google, and Ogrodje's vision. A member gets the same
-three, as links: the ideas to vote on, what's in the works, and their profile.
+Ogrodje's team?": two doors, as signing in here and joining Ogrodje's Discord server are two things, neither of which
+does the other, built the same: the place's mark, its name and a sentence, four things to do there, and its way in.
+Membership on ogrodje.si: what a member does (what's in the works, the ideas to vote on, their profile, and Ogrodje in
+their AI assistant over MCP), and Sign in with Discord or Google; and the chat on Discord: what it's for, its channels
+by their names (#build-n-hack, #news-n-tools, #ai, #jobs), and Open Ogrodje's Discord server. Then Ogrodje's vision. A
+member gets the same doors, the first with its four as links (the Episodes, Ideas and Usage pages, and their own) and
+You're signed in at its foot.
 
 ## Trying it
 
