@@ -193,8 +193,11 @@ yarn test       # the tests in src/**/__tests__, with vitest (also ./gradlew feT
 - A list loads behind rows like its own (`LoadingRows.vue`), so the page doesn't jump, and what didn't load says why
   with Try again (`LoadError.vue`); `graphql.ts` words errors so they say what to do, e.g. that it's for staff, as message keys (`UserError`) that `errorMessage(error, t)` says in the page's language. Dates are in the page's language (`dateLocale`), whatever the browser's.
 - Home is what's being made for the team, and the latest releases for everyone (as a grid of `EpisodeCard`s, two rows
-  of four, with "Join the professionals" under them, `JoinOgrodje.vue`: what a member does and the sign-ins, or for a
-  member the same as links, OG-109, and for both a link to Ogrodje's Discord, `DISCORD_INVITE` in `links.ts`, as the footer's and Events' have), and at its end, for everyone, Ogrodje's supporters and
+  of four, with "Join the professionals" under them, `JoinOgrodje.vue`, OG-109: two doors, as signing in and
+  joining Ogrodje's Discord server are two things, neither of which does the other, built the same (its mark, name and
+  sentence, four things to do there, its way in under a rule): membership on ogrodje.si, what a member does and the
+  sign-ins, or for a member the same as links; and the chat on Discord, its channels by name, which opens its server,
+  `DISCORD_INVITE` in `links.ts`, as the footer's and Events' do), and at its end, for everyone, Ogrodje's supporters and
   partners, large (`SupporterLogos.vue`'s `large`; see Organisations). Signed in, two columns: first what needs attention
   ([`fe/src/attention.ts`](fe/src/attention.ts): recording dates that passed, recordings in the next two weeks with no
   confirmed guest or doc, episodes recorded 60 days ago that aren't out, and episodes released 3 days ago that aren't on
