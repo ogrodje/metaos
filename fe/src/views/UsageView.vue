@@ -391,6 +391,8 @@ const matches = computed(() => {
                 <code><MarkedText :text="tool.name" :words="filterWords"/></code>
                 <!-- Members' too; the rest are staff's (Members.kt) -->
                 <span v-if="tool.member" class="member">{{ t('usage.tools.member') }}</span>
+                <!-- Writers': members the team turned writing posts on for (Posts.kt) -->
+                <span v-else-if="tool.writer" class="member">{{ t('usage.tools.writer') }}</span>
               </dt>
               <dd><MarkedText :text="tool.description" :words="filterWords"/></dd>
             </div>

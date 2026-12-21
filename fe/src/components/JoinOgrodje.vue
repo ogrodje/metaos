@@ -26,12 +26,12 @@ const auth = useAuthStore()
 const { t, path } = useLocale()
 
 // The person a member is, by their account or their verified email; read in the browser only, once they're known
-const me = ref<{ id: string } | null>(null)
+const me = ref<{ id: string, handle: string | null } | null>(null)
 
 async function loadMe() {
   if (!props.member) return
   try {
-    me.value = (await graphql<{ me: { person: { id: string } | null } | null }>('{ me { person { id } } }')).me?.person ?? null
+    me.value = (await graphql<{ me: { person: { id: string, handle: string | null } | null } | null }>('{ me { person { id handle } } }')).me?.person ?? null
   } catch {
     me.value = null
   }

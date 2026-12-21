@@ -323,6 +323,7 @@ class DiscordFeed(
                     ChangeKind.EPISODE -> "/episodes/${subject.code ?: subject.id}"
                     ChangeKind.SESSION -> "/sessions/${subject.id}"
                     ChangeKind.ORGANISATION -> "/organizacije/${subject.id}"
+                    ChangeKind.POST -> subject.path ?: "/write/${subject.id}"
                     else -> "/people/${subject.id}"
                 }
                 " · [${DiscordUi.escaped(listOfNotNull(subject.code, subject.name).joinToString(" "))}](${config.siteUrl}$path)"

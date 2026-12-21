@@ -43,7 +43,7 @@ export interface Organisation extends Supporter {
   vatId: string | null
   companyId: string | null
   address: string | null
-  contactPerson: { id: string, name: string } | null
+  contactPerson: { id: string, name: string, handle?: string | null } | null
   meetupUrl: string | null
   eventbriteUrl: string | null
   icalUrl: string | null
@@ -101,7 +101,7 @@ export const SUPPORTER_FIELDS = `id name tier websiteUrl logo { ${IMAGE_FIELDS} 
 /** The fields of an Organisation, for a query */
 export const ORGANISATION_FIELDS = `
   ${SUPPORTER_FIELDS} description supporting supportStartedAt supportEndedAt linkedinUrl twitterUrl instagramUrl
-  facebookUrl vatId companyId address contactPerson { id name } meetupUrl eventbriteUrl icalUrl lumaUrl discordUrl
+  facebookUrl vatId companyId address contactPerson { id name handle } meetupUrl eventbriteUrl icalUrl lumaUrl discordUrl
   kompotUrl mainColor backgroundColor collectsEvents archived venueName venueAddress region regionManual
 `
 

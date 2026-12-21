@@ -11,7 +11,7 @@ export interface Voter {
   // Their person's name, or else their username
   name: string
   username: string | null
-  person: Pick<Person, 'id' | 'name'> | null
+  person: Pick<Person, 'id' | 'name' | 'handle'> | null
   vote: Vote
 }
 
@@ -24,7 +24,7 @@ export interface Votes {
   voters: Voter[]
 }
 
-const FIELDS = 'score up down mine voters { name username person { id name } vote }'
+const FIELDS = 'score up down mine voters { name username person { id name handle } vote }'
 
 /** An episode's votes, for a query */
 export const VOTE_FIELDS = `votes { ${FIELDS} }`

@@ -4,14 +4,16 @@ import { episodePath } from '~/episodes'
 import { eventPath } from '~/events'
 import { personPath } from '~/people'
 
-// Where search engines find the pages anyone may see: the lists, every released episode and everyone on them, and the
-// upcoming events, as MetaOS's API gives them to someone who isn't signed in, each in both languages, Slovenian at its
+// Where search engines find the pages anyone may see: the lists, every released episode and everyone on them, the
+// writers' current posts and the writers, and the upcoming events, as MetaOS's API gives them to someone who isn't signed in, each in both languages, Slovenian at its
 // address and English under /en, which each names as the other's (hreflang, OG-58). Kept for an hour (nuxt.config.ts).
 
 interface Listed {
   episodes: { id: string, code: string | null, airedDate: string | null }[]
-  people: { id: string }[]
+  people: { id: string, handle: string | null }[]
   events: { id: string }[]
+  // Writers' posts, and so the writers, at their handles (OG-143)
+  posts: { path: string | null, archived: boolean, editedAt: string | null, firstPublishedAt: string | null, author: { id: string, handle: string | null } | null }[]
 }
 
 const LISTS = ['/', '/episodes', '/people', '/dogodki', '/usage', '/zasebnost', '/vizija', '/navodila']
@@ -32,7 +34,9 @@ export default defineEventHandler(async (event) => {
   const response = await fetch(`${metaosUrl}/graphql`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-    body: JSON.stringify({ query: '{ episodes { id code airedDate } people { id } events { id } }' }),
+    body: JSON.stringify({
+      query: '{ episodes { id code airedDate } people { id handle } events { id } posts(limit: 100) { path archived editedAt firstPublishedAt author { id handle } } }',
+    }),
     signal: AbortSignal.timeout(10_000),
   })
   const { data, errors } = response.ok ? await response.json() as { data?: Listed, errors?: unknown[] } : {}
@@ -41,7 +45,11 @@ export default defineEventHandler(async (event) => {
   const urls = [
     ...LISTS.map((path) => ({ path, modified: null })),
     ...data.episodes.map((episode) => ({ path: episodePath(episode), modified: episode.airedDate })),
-    ...data.people.map((person) => ({ path: personPath(person), modified: null })),
+    ...[...new Map([...data.people, ...data.posts.flatMap((post) => (post.author ? [post.author] : []))]
+      .map((person) => [person.id, person])).values()].map((person) => ({ path: personPath(person), modified: null })),
+    // Not an archived one, which stays at its address but is no longer current
+    ...data.posts.flatMap((post) => (post.path && !post.archived
+      ? [{ path: post.path, modified: (post.editedAt ?? post.firstPublishedAt)?.slice(0, 10) ?? null }] : [])),
     ...data.events.map((event) => ({ path: eventPath(event), modified: null })),
   ]
   setHeader(event, 'content-type', 'application/xml; charset=utf-8')

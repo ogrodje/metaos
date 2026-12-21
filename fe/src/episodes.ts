@@ -26,6 +26,8 @@ export type EpisodeStatus =
 
 export interface EpisodePerson {
   personId: string
+  // Their address, /people/<handle>
+  handle?: string | null
   name: string
   roles: Role[]
   // Only where a page asks for it, e.g. an episode's
@@ -140,15 +142,17 @@ export interface FieldChange {
 /** What a change is to (ChangeKind in the schema) */
 export type ChangeKind =
   | 'EPISODE' | 'SESSION' | 'PERSON' | 'DOCUMENT' | 'KOOFR_FOLDER' | 'DROPBOX_FOLDER' | 'COMMENT' | 'VOTE' | 'ACCOUNT' | 'MEDIA' | 'DISTRIBUTION'
-  | 'ORGANISATION' | 'EVENT' | 'CLIP' | 'OTHER'
+  | 'ORGANISATION' | 'EVENT' | 'CLIP' | 'POST' | 'OTHER'
 
 /** The episode, session or person a change is to, e.g. on the home page's recent activity */
 export interface ChangeSubject {
-  kind: 'EPISODE' | 'SESSION' | 'PERSON' | 'ORGANISATION'
+  kind: 'EPISODE' | 'SESSION' | 'PERSON' | 'ORGANISATION' | 'POST'
   id: string
-  // An episode's title, a session's date and place, a person's or an organisation's name
+  // An episode's title, a session's date and place, a person's or an organisation's name, a post's title
   name: string
   code: string | null
+  // A person's page, at their handle, or a post's address, once it's published (Posts.kt)
+  path?: string | null
 }
 
 /** A change from the audit log, told as what happened */
@@ -170,6 +174,8 @@ export interface Change {
 export interface PersonName {
   id: string
   name: string
+  // Their address, /people/<handle>, where a query asks for it
+  handle?: string | null
   // Where a page asks for it, e.g. the Ideas page
   avatar?: Image | null
 }
@@ -274,7 +280,7 @@ export const EPISODE_FIELDS = `
   session {
     id date name location cancelledAt documents { fileId url } koofrFolders { path url } dropboxFolders { path url }
   }
-  people { personId name roles }
+  people { personId handle name roles }
   documents { fileId url }
   koofrFolders { path url }
   dropboxFolders { path url }

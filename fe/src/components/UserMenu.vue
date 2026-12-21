@@ -4,7 +4,7 @@ import { RouterLink, useRoute } from 'vue-router'
 import type { IconDefinition } from '@fortawesome/fontawesome-svg-core'
 import { faDiscord, faGithub, faGoogle } from '@fortawesome/free-brands-svg-icons'
 import {
-  faArrowRightFromBracket, faArrowUpRightFromSquare, faCircleCheck, faCircleExclamation, faCircleQuestion, faKey, faLanguage, faUser,
+  faArrowRightFromBracket, faArrowUpRightFromSquare, faCircleCheck, faCircleExclamation, faCircleQuestion, faKey, faLanguage, faPen, faUser,
   faXmark,
 } from '@fortawesome/free-solid-svg-icons'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
@@ -23,10 +23,12 @@ import { useLocale } from '@/useLocale'
 const props = defineProps<{
   // Who MetaOS takes the signed-in user for
   name?: string
-  // Their person: undefined until MetaOS has said, null when their account isn't linked to one
-  person?: { id: string } | null
+  // Their person: undefined until MetaOS has said, null when their account isn't linked to one; at their handle
+  person?: { id: string, handle?: string | null } | null
   // Whether they may link accounts to people, which only one user may
   canLinkAccounts?: boolean
+  // Whether they write posts, which they do at Write (Posts.kt)
+  writer?: boolean
 }>()
 
 const auth = useAuthStore()
@@ -154,6 +156,7 @@ watch(() => route.fullPath, () => { open.value = false })
           <span v-if="auth.team || auth.member" class="role">{{ auth.team ? t('menu.staff') : t('menu.member') }}</span>
         </p>
         <RouterLink v-if="person" class="item" :to="path(personPath(person))"><FontAwesomeIcon :icon="faUser"/>{{ t('menu.yourPage') }}</RouterLink>
+        <RouterLink v-if="person && writer" class="item" :to="path('/write')"><FontAwesomeIcon :icon="faPen"/>{{ t('menu.write') }}</RouterLink>
         <!-- Once MetaOS has said that your account isn't anyone. Only Oto links accounts to people, on the People page,
              which has everyone and those nobody's linked to. -->
         <RouterLink v-else-if="person === null && canLinkAccounts" class="item" :to="path('/people')"><FontAwesomeIcon :icon="faCircleQuestion"/>{{ t('menu.whichPerson') }}</RouterLink>

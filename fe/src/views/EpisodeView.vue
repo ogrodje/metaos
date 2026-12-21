@@ -68,7 +68,7 @@ function names(episode: EpisodeDetails, episodeRef: unknown) {
 async function fetchEpisode(ref: string) {
   return (await graphql<{ episode: EpisodeDetails | null }>(`query ($ref: String!) {
     episode(ref: $ref) {
-      ${EPISODE_FIELDS} ${PATREON_FIELDS} titleB titleC summary machineSummary addedDate language recommendedBy { id name } ${KOOFR_FIELDS}
+      ${EPISODE_FIELDS} ${PATREON_FIELDS} titleB titleC summary machineSummary addedDate language recommendedBy { id name handle } ${KOOFR_FIELDS}
       ${DROPBOX_FIELDS} ${ARTWORK_FIELDS} ${PICTURE_FIELDS} ${HISTORY_FIELDS} ${COMMENT_FIELDS} ${VOTE_FIELDS} ${MEDIA_FIELDS} ${YOUTUBE_FIELDS}
       ${EPISODE_TRANSCRIPT_FIELDS} ${DISTRIBUTION_FIELDS} people { avatar { ${IMAGE_FIELDS} } } supportedBy { id name websiteUrl }
     }
@@ -316,7 +316,7 @@ const pastTitle = useScrolledPast(titleBlock)
           <section v-if="episode.people.length" aria-labelledby="people">
             <h2 id="people">{{ t('episode.people') }}</h2>
             <div class="people">
-              <PersonLine v-for="person in episode.people" :id="person.personId" :key="person.personId" :name="person.name"
+              <PersonLine v-for="person in episode.people" :id="person.personId" :key="person.personId" :handle="person.handle" :name="person.name"
                           :avatar="person.avatar" :role="person.roles.map((role) => roleName(role, t)).join(', ')"/>
             </div>
           </section>

@@ -30,4 +30,11 @@ class UsageToolsTest {
         val marked = Regex("""name: '(\w+)', member: true""").findAll(File("fe/src/tools.ts").readText()).map { it.groupValues[1] }
         assertEquals(MEMBER_TOOLS.sorted(), marked.toList().sorted(), "MEMBER_TOOLS, and those fe/src/tools.ts marks member")
     }
+
+    // And writers theirs (Posts.kt)
+    @Test
+    fun `the Usage page marks the tools writers use, and only those`() {
+        val marked = Regex("""name: '(\w+)', writer: true""").findAll(File("fe/src/tools.ts").readText()).map { it.groupValues[1] }
+        assertEquals(WRITER_TOOLS.sorted(), marked.toList().sorted(), "WRITER_TOOLS, and those fe/src/tools.ts marks writer")
+    }
 }

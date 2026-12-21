@@ -8,7 +8,7 @@ export interface CommentAuthor {
   name: string
   username: string | null
   // Linked to them by verified email when they wrote it; null without one, or once they've been deleted
-  person: { id: string, name: string, avatar: Image | null } | null
+  person: { id: string, name: string, handle?: string | null, avatar: Image | null } | null
 }
 
 /** A comment in an episode's or a session's discussion, as on GitHub */
@@ -32,7 +32,7 @@ export interface Comment {
 export const MAX_COMMENT_LENGTH = 20_000
 
 // A comment's own fields, as the discussion has them and as the mutations answer with them
-const FIELDS = `id body createdAt editedAt tool client mine author { name username person { id name avatar { ${IMAGE_FIELDS} } } }`
+const FIELDS = `id body createdAt editedAt tool client mine author { name username person { id name handle avatar { ${IMAGE_FIELDS} } } }`
 
 /** An episode's or a session's discussion, for a query */
 export const COMMENT_FIELDS = `comments { ${FIELDS} }`

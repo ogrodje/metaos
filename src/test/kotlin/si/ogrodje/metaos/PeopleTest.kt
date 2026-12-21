@@ -61,10 +61,12 @@ class PeopleTest @Autowired constructor(
             PersonDto(
                 person, "Andraž Vrhovec", null, "CTO @ Koofr", "http://andraz.example", "https://si.linkedin.com/in/andraz",
                 "https://x.com/andraz", "https://www.instagram.com/andraz", "https://www.facebook.com/andraz",
-                "https://github.com/andraz",
+                "https://github.com/andraz", handle = linked.handle,
             ),
             linked,
         )
+        // Everyone has a handle, from their name (Posts.kt), with a number when another has it
+        assertTrue(linked.handle!!.startsWith("andraz-vrhovec"), linked.handle)
         assertEquals(linked, peopleMCP.list().single { it.id == person })
 
         assertFailsWith<IllegalArgumentException> { peopleMCP.setLink(person, SocialNetwork.LINKEDIN, "http://www.linkedin.com/in/andraz") }

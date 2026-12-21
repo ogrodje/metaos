@@ -8,6 +8,8 @@ import { useLocale } from '@/useLocale'
 // Someone in a line: their picture, their name, which leads to their page, and what they are, e.g. host
 defineProps<{
   id: string
+  // Their address, /people/<handle>, else their ID's leads there
+  handle?: string | null
   name: string
   avatar?: Image | null
   role?: string
@@ -19,7 +21,7 @@ const { path } = useLocale()
 <template>
   <div class="person-line">
     <PersonAvatar :image="avatar ?? null" :name="name" :size="24"/>
-    <RouterLink class="name" :to="path(personPath({ id }))">{{ name }}</RouterLink>
+    <RouterLink class="name" :to="path(personPath({ id, handle }))">{{ name }}</RouterLink>
     <span v-if="role" class="role">{{ role }}</span>
   </div>
 </template>

@@ -12,7 +12,7 @@ data class VoterOutDto(val name: String, val username: String?, val personId: UU
 /** An idea's votes as MCP clients get them */
 data class VotesOutDto(val score: Int, val up: Int, val down: Int, val mine: Vote, val voters: List<VoterOutDto>)
 
-private fun VotesDto.out() = VotesOutDto(score, up, down, mine, voters.map { VoterOutDto(it.name, it.username, it.person?.id, it.vote) })
+internal fun VotesDto.out() = VotesOutDto(score, up, down, mine, voters.map { VoterOutDto(it.name, it.username, it.person?.id, it.vote) })
 
 /**
  * Votes on episode ideas (Votes.kt). Voting is a transaction of its own, so the audit log has the tool's name

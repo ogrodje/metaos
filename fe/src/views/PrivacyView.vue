@@ -31,7 +31,7 @@ onMounted(() => {
       <header>
         <h1 id="policy">Politika zasebnosti</h1>
         <p class="meta">
-          Velja od 10. decembra 2026.
+          Velja od 21. decembra 2026.
           <RouterLink class="link" :to="switchLocalePath('en')" hreflang="en" lang="en" @click="rememberLocale('en')">
             In English
           </RouterLink>
@@ -89,8 +89,10 @@ onMounted(() => {
         <strong>Kaj hranimo o članih.</strong> Vaš račun pri strežniku za prijavo (ime, uporabniško ime, e-poštni
         naslov in identifikatorje računov, s katerimi se prijavljate) in isti račun v MetaOS, povezan z vašo osebo,
         ko je ta v naši evidenci. Hranimo vaše glasove o idejah, pri katerih vidi, kdo je glasoval, le ekipa, in kar
-        sami spremenite na svojem profilu: opis, povezave in sliko, ki so javni na strani vaše osebe. Prijava velja 30
-        dni brez uporabe in največ 90 dni. Vsako spremembo v MetaOS, tudi glas ali spremembo profila, zabeležimo skupaj
+        sami spremenite na svojem profilu: opis, povezave in sliko, ki so javni na strani vaše osebe. Če vam ekipa
+        vklopi pisanje, hranimo vaše zapise: osnutke vidite le vi, objavljeni pa so javni na vašem naslovu
+        (ogrodje.si/people/…) in v njegovem viru RSS, dokler jih ne umaknete ali izbrišete. Hranimo tudi glasove o zapisih,
+        pri katerih vidi, kdo je glasoval, le ekipa. Prijava velja 30 dni brez uporabe in največ 90 dni. Vsako spremembo v MetaOS, tudi glas ali spremembo profila, zabeležimo skupaj
         s tem, kdo jo je naredil, in komentarje, ki jih napiše ekipa.
       </p>
       <p>
@@ -193,7 +195,7 @@ onMounted(() => {
       <header>
         <h1 id="policy">Privacy policy</h1>
         <p class="meta">
-          Effective 10 December 2026.
+          Effective 21 December 2026.
           <RouterLink class="link" :to="switchLocalePath('sl')" hreflang="sl" lang="sl" @click="rememberLocale('sl')">
             V slovenščini
           </RouterLink>
@@ -250,8 +252,10 @@ onMounted(() => {
         <strong>What we keep about members.</strong> Your account at the sign-in server (name, username, email address
         and the IDs of the accounts you sign in with) and the same account in MetaOS, linked to the person you are,
         once they’re in our records. We keep your votes on ideas, whose voters only the team sees, and what you change
-        on your profile yourself: your bio, links and picture, which are public on your person’s page. A sign-in lasts
-        30 days without use and 90 days at most. We record every change in MetaOS, a vote or a change to a profile too,
+        on your profile yourself: your bio, links and picture, which are public on your person’s page. If the team turns
+        writing on for you, we keep your posts: only you see their drafts, and the published ones are public at your
+        address (ogrodje.si/people/…) and in its RSS feed until you unpublish or delete them. We also keep votes on posts,
+        whose voters only the team sees. A sign-in lasts 30 days without use and 90 days at most. We record every change in MetaOS, a vote or a change to a profile too,
         together with who made it, and the comments the team writes.
       </p>
       <p>

@@ -58,13 +58,16 @@ useHead({
 // Who MetaOS takes the signed-in user for, and their person, through their account: undefined until MetaOS has said,
 // null when it isn't linked to anyone; and whether they may link accounts to people, which only one user may
 const name = ref<string>()
-const person = ref<{ id: string } | null>()
+const person = ref<{ id: string, handle: string | null } | null>()
 const canLinkAccounts = ref(false)
+// Whether they write posts (Posts.kt): staff, and members the team turned writing on for
+const writer = ref(false)
 
 interface Me {
   username: string | null
-  person: { id: string, name: string } | null
+  person: { id: string, name: string, handle: string | null } | null
   canLinkAccounts: boolean
+  writer: boolean
 }
 
 // Only the latest load counts: an earlier one may answer after it
@@ -78,14 +81,16 @@ async function loadMe(quietly = false) {
     name.value = auth.username
     person.value = undefined
     canLinkAccounts.value = false
+    writer.value = false
   }
   if (!auth.authenticated) return
   try {
-    const {me} = await graphql<{ me: Me | null }>('{ me { username person { id name } canLinkAccounts } }')
+    const {me} = await graphql<{ me: Me | null }>('{ me { username person { id name handle } canLinkAccounts writer } }')
     if (load !== loads) return
     name.value = me?.person?.name ?? me?.username ?? auth.username
-    person.value = keepUnchanged(person.value, me?.person ? {id: me.person.id} : null)
+    person.value = keepUnchanged(person.value, me?.person ? {id: me.person.id, handle: me.person.handle} : null)
     canLinkAccounts.value = me?.canLinkAccounts === true
+    writer.value = me?.writer === true
   } catch (error) {
     if (load !== loads) return
     if (quietly) throw error
@@ -160,7 +165,7 @@ function reload() {
       <div v-if="auth.ready" class="actions">
         <!-- Search is the team's, as most of what it finds is -->
         <SearchPalette v-if="auth.team"/>
-        <UserMenu :name="name" :person="person" :can-link-accounts="canLinkAccounts"/>
+        <UserMenu :name="name" :person="person" :can-link-accounts="canLinkAccounts" :writer="writer"/>
       </div>
     </div>
   </header>

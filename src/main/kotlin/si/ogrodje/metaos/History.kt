@@ -14,7 +14,7 @@ data class FieldChangeDto(val field: String, val from: String?, val to: String?)
 /** What a change is to, so the front-end can tell changes apart without reading their words, e.g. to group them */
 enum class ChangeKind {
     EPISODE, SESSION, PERSON, DOCUMENT, KOOFR_FOLDER, DROPBOX_FOLDER, COMMENT, VOTE, ACCOUNT, MEDIA, DISTRIBUTION, ORGANISATION, EVENT, CLIP,
-    OTHER,
+    POST, OTHER,
 }
 
 /** A change to an episode or session, or to what's linked to it, as the front-end shows it */
@@ -33,7 +33,7 @@ data class HistoryEntryDto(
 )
 
 /** The episode, session, person or organisation a change is to, by name, e.g. Poletna vročica, with its code */
-data class ChangeSubjectDto(val kind: ChangeKind, val id: UUID, val name: String, val code: String?)
+data class ChangeSubjectDto(val kind: ChangeKind, val id: UUID, val name: String, val code: String?, val path: String? = null)
 
 // Each table by what its changes are to; an episode moving in or out of a session is one to the episode
 private fun kindOf(table: String) = when (table) {
@@ -44,7 +44,8 @@ private fun kindOf(table: String) = when (table) {
     "episode_koofr_folders", "session_koofr_folders" -> ChangeKind.KOOFR_FOLDER
     "episode_dropbox_folders", "session_dropbox_folders" -> ChangeKind.DROPBOX_FOLDER
     "comments" -> ChangeKind.COMMENT
-    "idea_votes" -> ChangeKind.VOTE
+    "idea_votes", "post_votes" -> ChangeKind.VOTE
+    "posts" -> ChangeKind.POST
     "accounts" -> ChangeKind.ACCOUNT
     "episode_media", "transcripts", "youtube_videos" -> ChangeKind.MEDIA
     "distributions" -> ChangeKind.DISTRIBUTION
@@ -70,6 +71,8 @@ private fun AuditRow.subject(): Pair<ChangeKind, String>? {
         "accounts" -> id("person_id")?.let { ChangeKind.PERSON to it }
         "organisations" -> ChangeKind.ORGANISATION to rowId.toString()
         "person_organisations", "episode_organisations", "events" -> id("organisation_id")?.let { ChangeKind.ORGANISATION to it }
+        "posts" -> ChangeKind.POST to rowId.toString()
+        "post_votes" -> id("post_id")?.let { ChangeKind.POST to it }
         else -> null
     }
 }
@@ -134,13 +137,19 @@ private val EVENT_COLUMNS = linkedMapOf(
 // A person's work at an organisation
 private val WORK_COLUMNS = linkedMapOf("title" to "Title", "started_at" to "Started", "ended_at" to "Left")
 
+// A writer's post's, as they published it (Posts.kt)
+private val POST_COLUMNS = linkedMapOf(
+    "title" to "Title", "summary" to "Summary", "body" to "Text", "slug" to "Address", "cover_image_id" to "Cover",
+    "language" to "Language",
+)
+
 // A post's, as someone gave them
 private val DISTRIBUTION_COLUMNS = linkedMapOf(
     "channel" to "Channel", "url" to "URL", "title" to "Title", "note" to "Note", "posted_at" to "Posted",
 )
 
 // Too long to show what they were and what they became
-private val LONG_COLUMNS = setOf("summary", "machine_summary", "description")
+private val LONG_COLUMNS = setOf("summary", "machine_summary", "description", "body")
 private val DATE_COLUMNS =
     setOf("recording_date", "aired_date", "added_date", "date", "support_started_at", "support_ended_at", "started_at", "ended_at")
 // Pictures, by the names of the files they were made from
@@ -185,13 +194,22 @@ class History(private val auditLog: AuditLog, private val jdbcTemplate: JdbcTemp
             rows, people = ids(ChangeKind.PERSON), sessions = ids(ChangeKind.SESSION), organisations = ids(ChangeKind.ORGANISATION),
         )
         val episodes = byId("select id, code, title from episodes", ids(ChangeKind.EPISODE)) { it.getString(2) to it.getString(3) }
+        // A post by its title, and where it is, once it's published
+        val posts = byId(
+            "select * from (select posts.id, coalesce(posts.title, '') as title, people.handle, posts.slug from posts " +
+                "join people on people.id = posts.person_id) post",
+            ids(ChangeKind.POST),
+        ) { rs -> rs.getString(2) to rs.getString(3)?.let { handle -> rs.getString(4)?.let { postPath(handle, it) } } }
+        // A person's page, at their handle
+        val handles = byId("select id, handle from people", ids(ChangeKind.PERSON)) { rs -> rs.getString(2) }
         return rows.mapNotNull { row ->
             val (kind, id) = row.subject() ?: return@mapNotNull null
             val about = when (kind) {
                 ChangeKind.EPISODE -> episodes[id]?.let { (code, title) -> ChangeSubjectDto(kind, UUID.fromString(id), title, code) }
                 ChangeKind.SESSION -> names.sessions[id]?.let { ChangeSubjectDto(kind, UUID.fromString(id), it, null) }
                 ChangeKind.ORGANISATION -> names.organisations[id]?.let { ChangeSubjectDto(kind, UUID.fromString(id), it, null) }
-                else -> names.people[id]?.let { ChangeSubjectDto(kind, UUID.fromString(id), it, null) }
+                ChangeKind.POST -> posts[id]?.let { (title, path) -> ChangeSubjectDto(kind, UUID.fromString(id), title, null, path) }
+                else -> names.people[id]?.let { ChangeSubjectDto(kind, UUID.fromString(id), it, null, handles[id]?.let(::personPath)) }
             }
             names.entry(row, subject = id, about)
         }
@@ -274,7 +292,8 @@ private class Names(
         "episode_koofr_folders", "session_koofr_folders" -> folder(row, "Koofr")
         "episode_dropbox_folders", "session_dropbox_folders" -> folder(row, "Dropbox")
         "comments" -> comment(row)
-        "idea_votes" -> vote(row)
+        "idea_votes", "post_votes" -> vote(row)
+        "posts" -> post(row)
         "accounts" -> account(row)
         "episode_media" -> media(row)
         "transcripts" -> transcript(row)
@@ -569,6 +588,28 @@ private class Names(
             "INSERT" -> Described("Voted ${way(row.new)}")
             "DELETE" -> Described("Took back a vote ${way(row.old)}")
             else -> Described("Changed a vote to ${way(row.new)}")
+        }
+    }
+
+    // A writer's post (Posts.kt), by its title: published, changed, taken off, hidden by staff, deleted
+    private fun post(row: AuditRow): Described {
+        val title = (row.new["title"] ?: row.old["title"])?.toString()?.let { "\"$it\"" } ?: "a post"
+        val diff = row.diff()
+        val change = { what: String -> diff[what] }
+        return when {
+            row.operation == "INSERT" -> Described("Started a post")
+            row.operation == "DELETE" -> Described("Deleted the post $title for good")
+            change("deleted_at") != null ->
+                Described(if (change("deleted_at")?.to != null) "Deleted the post $title" else "Restored the post $title")
+            change("hidden_at") != null -> if (change("hidden_at")?.to != null) {
+                Described("Hid the post $title", listOf(FieldChangeDto("Why", null, row.new["hidden_reason"]?.toString())))
+            } else Described("Showed the post $title again")
+            change("first_published_at") != null -> Described("Published the post $title")
+            change("published_at")?.to != null -> Described("Published the post $title again", fields(diff, POST_COLUMNS))
+            change("published_at") != null -> Described("Unpublished the post $title")
+            change("archived_at") != null ->
+                Described(if (change("archived_at")?.to != null) "Archived the post $title" else "Took the post $title out of the archive")
+            else -> Described("Updated the post $title", fields(diff, POST_COLUMNS))
         }
     }
 

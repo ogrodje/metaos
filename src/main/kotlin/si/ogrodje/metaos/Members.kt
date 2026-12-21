@@ -8,6 +8,7 @@ import org.springframework.ai.mcp.annotation.McpTool
 import org.springframework.aop.Advisor
 import org.springframework.aop.support.DefaultPointcutAdvisor
 import org.springframework.aop.support.annotation.AnnotationMatchingPointcut
+import org.springframework.beans.factory.ObjectProvider
 import org.springframework.beans.factory.config.BeanDefinition
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
@@ -46,6 +47,18 @@ val MEMBER_TOOLS = setOf(
     "list_idea_votes", "vote_on_idea", "upvote_idea", "downvote_idea",
     // The Events page's events
     "list_events",
+    // Writers' posts, and votes on them, as themselves (Posts.kt)
+    "list_posts", "get_post", "list_post_votes", "vote_on_post", "upvote_post", "downvote_post",
+)
+
+/**
+ * The MCP tools of writers (Posts.kt): staff, and members the team turned writing on for, who write and publish their own
+ * posts. Members who aren't writers may call them, as [memberTools] can't tell a writer, and Posts refuses them; they
+ * aren't listed them (MemberToolsFilter), as their assistant would offer what they can't use.
+ */
+val WRITER_TOOLS = setOf(
+    "list_my_posts", "create_post", "update_post_draft", "publish_post", "unpublish_post", "archive_post", "unarchive_post",
+    "discard_post_draft", "delete_post", "add_post_image", "set_my_handle",
 )
 
 /**
@@ -73,7 +86,7 @@ private val java.lang.reflect.Method.toolName: String
  */
 fun memberTools(): Advisor =
     DefaultPointcutAdvisor(AnnotationMatchingPointcut.forMethodAnnotation(McpTool::class.java), MethodInterceptor {
-        if (!teamView() && it.method.toolName !in MEMBER_TOOLS) {
+        if (!teamView() && it.method.toolName !in MEMBER_TOOLS && it.method.toolName !in WRITER_TOOLS) {
             throw AccessDeniedException("${it.method.toolName} is for Ogrodje's team only; members have ${MEMBER_TOOLS.sorted().joinToString()}")
         }
         it.proceed()
@@ -96,7 +109,7 @@ class MembersConfig {
  * every other answer, e.g. a tool's, goes as it was.
  */
 @Component
-class MemberToolsFilter(private val json: JsonMapper) : OncePerRequestFilter() {
+class MemberToolsFilter(private val json: JsonMapper, private val accounts: ObjectProvider<Accounts>) : OncePerRequestFilter() {
 
     override fun shouldNotFilter(request: HttpServletRequest) =
         !request.requestURI.startsWith("/mcp") || request.method != "POST"
@@ -107,7 +120,7 @@ class MemberToolsFilter(private val json: JsonMapper) : OncePerRequestFilter() {
         chain.doFilter(request, wrapped)
         val type = wrapped.contentType?.let { runCatching { MediaType.parseMediaType(it) }.getOrNull() }
         if (type?.isCompatibleWith(MediaType.APPLICATION_JSON) == true) {
-            membersOnly(wrapped.contentAsByteArray)?.let { body ->
+            membersOnly(wrapped.contentAsByteArray) { accounts.ifAvailable?.signedInPerson()?.writer == true }?.let { body ->
                 wrapped.resetBuffer()
                 wrapped.setContentLength(body.size)
                 wrapped.outputStream.write(body)
@@ -116,11 +129,12 @@ class MemberToolsFilter(private val json: JsonMapper) : OncePerRequestFilter() {
         wrapped.copyBodyToResponse()
     }
 
-    /** The answer with only the member's tools in it, or null when it isn't tools/list's */
-    internal fun membersOnly(body: ByteArray): ByteArray? {
+    /** The answer with only the member's tools in it, a [writer]'s too, or null when it isn't tools/list's */
+    internal fun membersOnly(body: ByteArray, writer: () -> Boolean = { false }): ByteArray? {
         val answer = runCatching { json.readTree(body) }.getOrNull() as? ObjectNode ?: return null
         val tools = answer.get("result")?.get("tools") as? ArrayNode ?: return null
-        val kept = tools.values().filter { tool: JsonNode -> tool.get("name")?.asString() in MEMBER_TOOLS }
+        val theirs = if (writer()) MEMBER_TOOLS + WRITER_TOOLS else MEMBER_TOOLS
+        val kept = tools.values().filter { tool: JsonNode -> tool.get("name")?.asString() in theirs }
         tools.removeAll()
         kept.forEach(tools::add)
         return json.writeValueAsBytes(answer)

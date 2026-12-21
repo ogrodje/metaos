@@ -1,18 +1,22 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { errorMessage, graphql } from '@/graphql'
+import { VOTE_ON_POST } from '@/posts'
 import { useLocale } from '@/useLocale'
 import { scoreText, toggled, type Vote, VOTE_ON_IDEA, type Votes, votersText } from '@/votes'
 
 // An idea's vote buttons: ▲ its score ▼ stacked, on the Ideas page's rows, or Up and Down with their counts in a row, in
-// its page's panel. A click casts that vote, or takes it back when it's yours already; the score names who voted on
-// hover. The idea's votes come back with the answer, which the page takes; the live updates bring everyone else's.
-const props = defineProps<{
+// its page's panel; a post's the same (Posts.kt). A click casts that vote, or takes it back when it's yours already; the
+// score names who voted on hover. The votes come back with the answer, which the page takes; the live updates bring
+// everyone else's.
+const props = withDefaults(defineProps<{
+  // The idea's ID, or the post's
   episodeId: string
   title: string
   votes: Votes
   layout: 'stacked' | 'row'
-}>()
+  on?: 'idea' | 'post'
+}>(), { on: 'idea' })
 
 const emit = defineEmits<{ voted: [votes: Votes] }>()
 
@@ -35,7 +39,8 @@ async function vote(clicked: Exclude<Vote, 'NONE'>) {
   sending.value = true
   error.value = undefined
   try {
-    const answer = await graphql<{ votes: Votes }>(VOTE_ON_IDEA, { ref: props.episodeId, vote: toggled(props.votes.mine, clicked) })
+    const answer = await graphql<{ votes: Votes }>(props.on === 'post' ? VOTE_ON_POST : VOTE_ON_IDEA,
+      { ref: props.episodeId, vote: toggled(props.votes.mine, clicked) })
     emit('voted', answer.votes)
   } catch (e) {
     error.value = errorMessage(e, t)

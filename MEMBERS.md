@@ -8,6 +8,9 @@ Who gets what in MetaOS, and why (OG-109). There are three kinds of people:
   own profile.
 - **Staff**: the team, members an admin gives `metaos-user` (CLAUDE.md, Authentication). Everything.
 
+A member the team turns writing on for is also a **writer** (OG-143, Writers below): they write and publish posts under
+their own page, `ogrodje.si/people/<handle>`.
+
 Members change nothing but their own votes and their own profile, and see nothing that's the team's own: its
 discussions and history, its files, who might be a guest, who suggested what, the titles it's still testing, people's
 emails and finance details, Patreon's members. Ogrodje's vision says it's by professionals, for professionals and with
@@ -33,6 +36,9 @@ a member asks. The Usage page marks them (`member` in `fe/src/tools.ts`).
 | `list_idea_votes` | An idea's score, ups and downs, and their own vote; not who voted | Who voted how stays the team's |
 | `vote_on_idea`, `upvote_idea`, `downvote_idea` | Vote, as themselves, on an idea | Members say what's recorded next |
 | `list_events` | The Events page's events; not the hidden ones | Public already, as the Events page |
+| `list_posts`, `get_post` | Writers' published posts, and their own drafts | Public already, on the writers' pages |
+| `list_post_votes` | A post's score, ups and downs, and their own vote; not who voted | As ideas' |
+| `vote_on_post`, `upvote_post`, `downvote_post` | Vote, as themselves, on a published post that isn't theirs nor archived | Readers say what's worth reading |
 
 ### What members don't get, and why
 
@@ -64,6 +70,10 @@ member tool.
 | People's pages | on a released episode | also on one in the works, and their own | ✓ |
 | Votes (`Episode.votes`) | | score, ups, downs, their own | and who voted |
 | `voteOnIdea` | | ✓ | ✓ |
+| Posts (`posts`, `post`, `postAt`, `Person.posts`), writers' pages (`personByHandle`) | published, not hidden | and their own drafts | and the hidden ones (`hiddenPosts`) |
+| `voteOnPost` | | ✓ | ✓ |
+| Writing (`myPosts`, `createPost`, `savePostDraft`, `addPostImage`, `publishPost`, `unpublishPost`, `archivePost`, `unarchivePost`, `discardPostDraft`, `deletePost`, `setMyHandle`) | | writers, their own | their own |
+| `setPersonWriter`, `setPersonHandle`, `hidePost`, `unhidePost` | | | ✓ |
 | Their own profile (`updateProfile`, `setPersonAvatar`, `removePersonAvatar`, `imageUpload`) | | their own | anyone's |
 | Comments, history, docs, Koofr and Dropbox folders, media, transcripts, distribution, YouTube, sessions, organisations, recent changes, upcoming recordings, search | | | ✓ |
 
@@ -88,6 +98,29 @@ They change, on their page:
 
 Their name and email stay the team's: the episodes credit them by their name, and their email is what links their
 account. Every change is in the person's history, as whoever made it.
+
+## Writers
+
+Staff write, and turn writing on for a member, one by one (`set_person_writer`, `setPersonWriter`, Writing in their
+person's panel, `WriterSwitch.vue`), which gives their person a handle from their name if it has none. A writer
+publishes at once: nobody reviews a post first, and staff hide one that shouldn't be there (`hide_post`, with why, which
+its author sees). Writing is a person's, so a member needs one (Their profile, above) before the team can turn it on.
+
+Their tools (`WRITER_TOOLS` in `Members.kt`), listed only to writers, as the Usage page marks them (`writer` in
+`fe/src/tools.ts`; `UsageToolsTest` compares them):
+
+| Tool | What it does |
+|---|---|
+| `list_my_posts` | Their posts, drafts too |
+| `create_post`, `update_post_draft`, `discard_post_draft` | A draft, in Markdown, saved with its version, so an assistant doesn't overwrite what was saved elsewhere |
+| `add_post_image` | A picture for a post, published as any is (Pictures, CLAUDE.md), as its Markdown or its cover |
+| `publish_post`, `unpublish_post` | On their page at once, or off it, staying theirs |
+| `archive_post`, `unarchive_post` | Still at its address, marked as no longer current, folded on their page, out of the feed and the sitemap, and taking no new votes |
+| `delete_post` | Gone, soft-deleted as everything is |
+| `set_my_handle` | Their address; the old one still leads to them |
+
+On the pages: Write in their menu (`/write`, `WriteView.vue`): their address, a new post by its title, and their posts
+by what they are; and the editor (`/write/<id>`, `PostEditView.vue`), which saves as they type.
 
 ## Home
 

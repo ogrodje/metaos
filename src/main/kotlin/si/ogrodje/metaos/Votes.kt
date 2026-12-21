@@ -67,10 +67,31 @@ interface IdeaVotesRepository : JpaRepository<IdeaVote, UUID> {
 /** Who voted which way, by their person's name, or else their username */
 data class VoterDto(val name: String, val username: String?, val person: Person?, val vote: Vote)
 
-/** An idea's votes: ups minus downs, how many each, the signed-in user's own, and who voted, ups first */
+/** One vote, an idea's or a post's: who cast it (their Keycloak user ID, and their username then), and which way */
+data class CastVote(val voterId: String, val voter: String?, val value: Short)
+
+/** An idea's or a post's votes: ups minus downs, how many each, the signed-in user's own, and who voted, ups first */
 data class VotesDto(val score: Int, val up: Int, val down: Int, val mine: Vote, val voters: List<VoterDto>) {
     companion object {
         val NONE = VotesDto(0, 0, 0, Vote.NONE, emptyList())
+
+        /**
+         * Some votes counted: [me]'s own among them, and who voted, ups first, by their people where [people] has
+         * them; none at all without [people], as who voted is the team's
+         */
+        fun of(votes: List<CastVote>, me: String?, people: Map<String, Person>?): VotesDto {
+            if (votes.isEmpty()) return NONE
+            val ups = votes.sortedByDescending { it.value }
+            return VotesDto(
+                score = votes.sumOf { it.value.toInt() },
+                up = votes.count { it.value > 0 },
+                down = votes.count { it.value < 0 },
+                mine = votes.find { it.voterId == me }?.let { Vote.of(it.value.toInt()) } ?: Vote.NONE,
+                voters = if (people == null) emptyList() else ups.map {
+                    VoterDto(people[it.voterId]?.name ?: it.voter ?: "Someone", it.voter, people[it.voterId], Vote.of(it.value.toInt()))
+                },
+            )
+        }
     }
 }
 
@@ -91,17 +112,8 @@ class Votes(private val votes: IdeaVotesRepository, private val accounts: Accoun
         val people = if (named) accounts.people(byEpisode.values.flatten().map { it.voterId }) else emptyMap()
         val me = currentJwt()?.subject
         return episodes.associateWith { episode ->
-            val of = byEpisode[episode.id].orEmpty().sortedByDescending { it.value }
-            if (of.isEmpty()) VotesDto.NONE
-            else VotesDto(
-                score = of.sumOf { it.value.toInt() },
-                up = of.count { it.value > 0 },
-                down = of.count { it.value < 0 },
-                mine = of.find { it.voterId == me }?.let { Vote.of(it.value.toInt()) } ?: Vote.NONE,
-                voters = if (!named) emptyList() else of.map {
-                    VoterDto(people[it.voterId]?.name ?: it.voter ?: "Someone", it.voter, people[it.voterId], Vote.of(it.value.toInt()))
-                },
-            )
+            val cast = byEpisode[episode.id].orEmpty().map { CastVote(it.voterId, it.voter, it.value) }
+            VotesDto.of(cast, me, people.takeIf { named })
         }
     }
 

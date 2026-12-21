@@ -7,13 +7,15 @@ import type { Translate } from '@/i18n'
 // as MEMBER_TOOLS in Members.kt, which UsageToolsTest also checks; the rest are staff's.
 
 /** The tools' version, as MetaOS gives it to assistants, which `just mcp-tools` writes (McpToolsTest) */
-export const TOOLS_VERSION = '1.16.0'
+export const TOOLS_VERSION = '1.17.0'
 
 export interface Tool {
   name: string
   description: string
   // Members use it too, not only staff (MEMBER_TOOLS in Members.kt)
   member?: boolean
+  // Writers use it too: members the team turned writing posts on for (WRITER_TOOLS in Members.kt)
+  writer?: boolean
 }
 
 export interface ToolGroup {
@@ -24,7 +26,7 @@ export interface ToolGroup {
 }
 
 /** The groups and their tools, by name: what they're called and what they do are in the messages */
-export const TOOL_GROUPS: { id: string, tools: { name: string, member?: boolean }[] }[] = [
+export const TOOL_GROUPS: { id: string, tools: { name: string, member?: boolean, writer?: boolean }[] }[] = [
   {
     id: 'search',
     tools: [
@@ -106,6 +108,32 @@ export const TOOL_GROUPS: { id: string, tools: { name: string, member?: boolean 
       { name: 'create_event' },
       { name: 'update_event' },
       { name: 'refresh_events' },
+    ],
+  },
+  {
+    id: 'posts',
+    tools: [
+      { name: 'list_posts', member: true },
+      { name: 'get_post', member: true },
+      { name: 'list_post_votes', member: true },
+      { name: 'vote_on_post', member: true },
+      { name: 'upvote_post', member: true },
+      { name: 'downvote_post', member: true },
+      { name: 'list_my_posts', writer: true },
+      { name: 'create_post', writer: true },
+      { name: 'update_post_draft', writer: true },
+      { name: 'add_post_image', writer: true },
+      { name: 'publish_post', writer: true },
+      { name: 'unpublish_post', writer: true },
+      { name: 'archive_post', writer: true },
+      { name: 'unarchive_post', writer: true },
+      { name: 'discard_post_draft', writer: true },
+      { name: 'delete_post', writer: true },
+      { name: 'set_my_handle', writer: true },
+      { name: 'set_person_writer' },
+      { name: 'set_person_handle' },
+      { name: 'hide_post' },
+      { name: 'unhide_post' },
     ],
   },
   {
@@ -321,6 +349,8 @@ export function toolGroups(t: Translate): ToolGroup[] {
     id: group.id,
     title: t(`tools.groups.${group.id}.title`),
     about: t(`tools.groups.${group.id}.about`),
-    tools: group.tools.map(({ name, member }) => ({ name, description: t(`tools.descriptions.${name}`), member: member === true })),
+    tools: group.tools.map(({ name, member, writer }) => ({
+      name, description: t(`tools.descriptions.${name}`), member: member === true, writer: writer === true,
+    })),
   }))
 }
