@@ -30,11 +30,12 @@ data class EventDto(
     // Which scraper found it, or MANUAL for the team's own
     val source: String,
     val sourceUrl: String?,
+    val registrationUrl: String?,
 )
 
 fun Event.toDto() = EventDto(
     id, title, organisation.id, organisation.name, startsAt.toInstant(), endsAt?.toInstant(), hasStartTime, hasEndTime,
-    description, url, locationName, locationAddress, place(), region(), regionManual, hiddenAt != null, promotedAt != null, source, sourceUrl,
+    publishedDescription, url, locationName, locationAddress, place(), region(), regionManual, hiddenAt != null, promotedAt != null, source, sourceUrl, registrationUrl,
 )
 
 private const val EVENT_ID = "Event ID (list_events)"
@@ -112,8 +113,8 @@ class EventsMCP(private val events: Events, private val organisations: Organisat
             readOnlyHint = false, destructiveHint = true, idempotentHint = true, openWorldHint = true
         ),
         description = "Change an event: hide it from the Events page or show it again, make it one of Ogrodje's " +
-            "picks, or give it its region; and the team's own (source MANUAL) wholly, as a scraper keeps what it found as the site says. " +
-            "Omitted fields are left as they are; empty text clears one. Nothing is deleted"
+            "picks, give it its region, or correct its description or registration link across refreshes. The team's own " +
+            "(source MANUAL) can also change wholly. Omitted fields stay as they are; an empty imported description restores the scraped text. Nothing is deleted"
     )
     fun update(
         @McpToolParam(description = EVENT_ID) id: UUID,
@@ -123,13 +124,14 @@ class EventsMCP(private val events: Events, private val organisations: Organisat
         @McpToolParam(description = "When it starts: $TIME (the team's own only)", required = false) start: String? = null,
         @McpToolParam(description = "When it ends: $TIME; empty for none (the team's own only)", required = false) end: String? = null,
         @McpToolParam(description = "Where it's announced; empty clears it (the team's own only)", required = false) url: String? = null,
-        @McpToolParam(description = "What it's about (the team's own only)", required = false) description: String? = null,
+        @McpToolParam(description = "Public description; empty restores the scraped description on imported events", required = false) description: String? = null,
         @McpToolParam(description = "Where it is (the team's own only)", required = false) locationName: String? = null,
         @McpToolParam(description = "Its address (the team's own only)", required = false) locationAddress: String? = null,
         @McpToolParam(description = "ID of the organisation it's by (the team's own only)", required = false) organisationId: UUID? = null,
         @McpToolParam(description = "$REGION; empty for the one its place tells, else its organisation's", required = false) region: String? = null,
+        @McpToolParam(description = "Separate HTTP(S) signup link; empty clears it", required = false) registrationUrl: String? = null,
     ): EventDto = events.update(
-        id, EventChanges(organisationId, title, start, end, description, url, locationName, locationAddress, hidden, promoted, region),
+        id, EventChanges(organisationId, title, start, end, description, url, locationName, locationAddress, hidden, promoted, region, registrationUrl),
     ).toDto()
 
     @McpTool(

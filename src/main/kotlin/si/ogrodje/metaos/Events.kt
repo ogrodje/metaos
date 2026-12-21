@@ -1,12 +1,14 @@
 package si.ogrodje.metaos
 
 import jakarta.persistence.*
+import org.hibernate.annotations.DynamicUpdate
 import org.springframework.data.domain.Pageable
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Query
 import org.springframework.data.repository.findByIdOrNull
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
+import java.net.URI
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
@@ -35,6 +37,7 @@ val LJUBLJANA: ZoneId = ZoneId.of("Europe/Ljubljana")
  */
 @Entity
 @Table(name = "events")
+@DynamicUpdate
 class Event(
     @ManyToOne(optional = false)
     @JoinColumn(name = "organisation_id")
@@ -53,6 +56,11 @@ class Event(
 
     @Column(columnDefinition = "text") var sourceUrl: String? = null
     @Column(columnDefinition = "text") var description: String? = null
+    // Separate from the scraped text so corrections and the latest source survive independently.
+    @Column(columnDefinition = "text") var descriptionOverride: String? = null
+    @Column(columnDefinition = "text") var registrationUrl: String? = null
+    val publishedDescription: String? get() = descriptionOverride ?: description
+
     @Column(nullable = false) var descriptionIsFallback: Boolean = false
     @Column(columnDefinition = "text") var url: String? = null
     var endsAt: OffsetDateTime? = null
@@ -192,6 +200,7 @@ data class EventChanges(
     val promoted: Boolean? = null,
     // Its region, by its key or name ([Region.parse]), a scraper's too; empty for the one its place tells
     val region: String? = null,
+    val registrationUrl: String? = null,
 )
 
 /** One that a scraper found, as MetaOS keeps it (the scrapers' ScrapedEvent, of the same shape) */
@@ -297,13 +306,13 @@ class Events(
         return events.save(event)
     }
 
-    /** Changes [id]: the team's own wholly, a scraper's only whether it's hidden or promoted and its region, as its scraper keeps the rest */
+    /** Changes [id]: the team's own wholly, a scraper's visibility, promotion, region and editorial corrections */
     @Transactional
     fun update(id: UUID, changes: EventChanges): Event {
         val event = find(id)
-        require(event.manual || listOf(changes.title, changes.start, changes.end, changes.description, changes.url,
+        require(event.manual || listOf(changes.title, changes.start, changes.end, changes.url,
             changes.locationName, changes.locationAddress, changes.organisation).all { it == null }) {
-            "${event.title} is found by a scraper (${event.source}), which keeps what it says: only whether it's hidden or promoted and its region change"
+            "${event.title} is found by a scraper (${event.source}), which keeps its title, schedule, organiser, venue and announcement link"
         }
         change(event, changes)
         return event
@@ -323,7 +332,18 @@ class Events(
             event.hasEndTime = end?.second ?: true
         }
         require(event.endsAt == null || !event.endsAt!!.isBefore(event.startsAt)) { "It can't end before it starts" }
-        changes.description?.let { event.description = it.trim().ifEmpty { null } }
+        changes.description?.let {
+            val text = it.trim().ifEmpty { null }
+            require(text == null || text.length <= MAX_DESCRIPTION) { "An event description is at most $MAX_DESCRIPTION characters" }
+            if (event.manual) event.description = text else event.descriptionOverride = text
+        }
+        changes.registrationUrl?.let {
+            event.registrationUrl = it.trim().ifEmpty { null }?.also { link ->
+                val uri = runCatching { URI(link) }.getOrNull()
+                require(uri != null && uri.scheme?.lowercase() in setOf("http", "https") &&
+                    uri.host != null && uri.userInfo == null) { "Use an absolute HTTP or HTTPS registration link" }
+            }
+        }
         changes.url?.let { url ->
             event.url = url.trim().ifEmpty { null }?.also { require(it.matches(Regex("^https?://.+"))) { "Its link is http or https, not $it" } }
         }

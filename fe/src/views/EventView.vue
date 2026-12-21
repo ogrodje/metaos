@@ -173,7 +173,10 @@ const organiserOnline = computed(() => !!organiserLinks.value && Object.entries(
               <span v-if="place?.fromOrganisation" class="line aside">{{ t('event.usualVenue') }}</span>
             </Fact>
           </dl>
-          <a v-if="event.url" class="button primary announced" :href="event.url" target="_blank" rel="noopener">
+          <a v-if="event.registrationUrl" class="button primary announced" :href="event.registrationUrl" target="_blank" rel="noopener">
+            {{ t('event.register') }}<FontAwesomeIcon class="external" :icon="faArrowUpRightFromSquare"/><span class="visually-hidden"> {{ t('events.newTab') }}</span>
+          </a>
+          <a v-if="event.url" class="button announced" :class="{ primary: !event.registrationUrl }" :href="event.url" target="_blank" rel="noopener">
             {{ t('event.announced') }}<FontAwesomeIcon class="external" :icon="faArrowUpRightFromSquare"/><span class="visually-hidden"> {{ t('events.newTab') }}</span>
           </a>
           <CalendarMenu v-if="calendarLinks" class="to-calendar" :links="calendarLinks" align="left"/>

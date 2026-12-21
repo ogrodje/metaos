@@ -611,6 +611,7 @@
     "unreachable": "MetaOS can't be reached; check the connection"
   },
   "event": {
+    "register": "Register",
     "about": "About {title}",
     "allEvents": "← All events and conferences",
     "announced": "On the organiser's page",
@@ -633,6 +634,9 @@
     "where": "Where"
   },
   "eventForm": {
+    "registrationUrl": "Registration link",
+    "restoreDescription": "Restore imported description",
+    "importedHint": "These corrections survive imports. An empty description restores the imported text; an empty registration link removes that button.",
     "add": "Add an event",
     "chooseOrganisation": "Choose an organisation",
     "description": "Description",
@@ -1651,7 +1655,7 @@
       "update_episode": "Change an episode's code, title, alternative titles for A/B tests, summaries or dates",
       "update_episode_distribution": "Change a post's URL, channel, note, title or when it went out",
       "update_episode_media": "Change a file's title, or what it is, e.g. a bonus video that's the full video",
-      "update_event": "Change an event: hide it, pick it, give it its region, or, one the team added, anything",
+      "update_event": "Change visibility, promotion, region, description or registration link; change the rest on manually added events",
       "update_organisation": "Change an organisation: its tier, links, where its events are and in which region, colours, whether it gathers events, archive it",
       "update_patreon_post": "Change a post's title, text or who may see it",
       "update_person_organisation": "Change a person's title at an organisation, or when they started or left",

@@ -118,7 +118,7 @@ const map = computed(() => mapUrl(place.value))
         <button type="button" class="button small quiet" :aria-disabled="busy || undefined" :aria-pressed="team.promoted"
                 :aria-label="t('events.team.pickLabel', { title: event.title })"
                 @click="update({ promoted: !team.promoted })">{{ team.promoted ? t('events.team.unpick') : t('events.team.pick') }}</button>
-        <button v-if="isManual(team)" :id="`${id}-edit`" type="button" class="button small quiet"
+        <button :id="`${id}-edit`" type="button" class="button small quiet"
                 :aria-label="t('events.team.editLabel', { title: event.title })" @click="editing = true">{{ t('common.edit') }}</button>
       </span>
       <p v-if="error" class="error" role="alert">{{ error }}</p>

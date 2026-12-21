@@ -197,6 +197,39 @@ class EventsTest @Autowired constructor(
     }
 
     @Test
+    fun `staff can correct imported details without losing the source or its later updates`() {
+        val by = organisation("Editorial corrections test")
+        val item = found("editorial-1", "Imported event").copy(description = "Imported text")
+        keep(by, listOf(item))
+        val id = checkNotNull(eventsMCP.list(organisationId = by).single().id)
+        val change = """mutation { updateEvent(id: "$id", input: {
+            description: "Room K04; registration required", registrationUrl: "https://example.org/signup"
+        }) { description descriptionOverridden registrationUrl url } }"""
+        graphql(change).andExpect(jsonPath("$.errors[0].extensions.classification").value("UNAUTHORIZED"))
+        graphql(change, writer)
+            .andExpect(jsonPath("$.data.updateEvent.description").value("Room K04; registration required"))
+            .andExpect(jsonPath("$.data.updateEvent.descriptionOverridden").value(true))
+            .andExpect(jsonPath("$.data.updateEvent.registrationUrl").value("https://example.org/signup"))
+            .andExpect(jsonPath("$.data.updateEvent.url").value(item.eventUrl))
+        assertFailsWith<IllegalArgumentException> { eventsMCP.update(id, registrationUrl = "javascript:alert(1)") }
+        assertFailsWith<IllegalArgumentException> { eventsMCP.update(id, url = "https://example.org/changed") }
+
+        val refreshed = item.copy(description = "New imported text", title = "Revised title")
+        assertEquals(FoundCounts(0, 1), keep(by, listOf(refreshed)))
+        assertEquals(FoundCounts(0, 0), keep(by, listOf(refreshed)))
+        graphql("""{ event(id: "$id") { title description registrationUrl url } }""")
+            .andExpect(jsonPath("$.data.event.title").value("Revised title"))
+            .andExpect(jsonPath("$.data.event.description").value("Room K04; registration required"))
+            .andExpect(jsonPath("$.data.event.registrationUrl").value("https://example.org/signup"))
+            .andExpect(jsonPath("$.data.event.url").value(item.eventUrl))
+
+        val reset = eventsMCP.update(id, description = "", registrationUrl = "")
+        assertEquals("New imported text", reset.description)
+        assertNull(reset.registrationUrl)
+        assertEquals(item.eventUrl, reset.url)
+    }
+
+    @Test
     fun `the team adds its own events, by days or times in Ljubljana`() {
         val by = organisation("Manual Test")
         val created = eventsMCP.create(by, "Ogrodje meetup", start = "2030-03-05T18:00", end = "2030-03-05T21:00", url = "https://ogrodje.si")

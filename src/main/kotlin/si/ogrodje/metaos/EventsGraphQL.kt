@@ -27,8 +27,9 @@ data class EventInput(
     val hidden: Boolean? = null,
     val promoted: Boolean? = null,
     val region: String? = null,
+    val registrationUrl: String? = null,
 ) {
-    fun changes() = EventChanges(organisation, title, start, end, description, url, locationName, locationAddress, hidden, promoted, region)
+    fun changes() = EventChanges(organisation, title, start, end, description, url, locationName, locationAddress, hidden, promoted, region, registrationUrl)
 }
 
 /**
@@ -83,6 +84,12 @@ class EventsGraphQL(
 
     @SchemaMapping(typeName = "Event")
     fun hidden(event: Event): Boolean = event.hiddenAt != null
+
+    @SchemaMapping(typeName = "Event")
+    fun description(event: Event): String? = event.publishedDescription
+
+    @SchemaMapping(typeName = "Event")
+    fun descriptionOverridden(event: Event): Boolean = event.descriptionOverride != null
 
     @SchemaMapping(typeName = "Event")
     fun sourceUrl(event: Event): String? = event.sourceUrl.takeIf { signedIn() }

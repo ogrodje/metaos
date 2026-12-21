@@ -199,6 +199,9 @@ type Event {
     id: ID!
     title: String!
     description: String
+    descriptionOverridden: Boolean!
+    "A separate staff-provided signup link"
+    registrationUrl: String
     "Where it's announced, e.g. on Meetup or Eventbrite"
     url: String
     start: String!
@@ -569,8 +572,8 @@ type Mutation {
     """
     createEvent(input: EventInput!): Event!
     """
-    Change an event: the team's own wholly; one a scraper found, only whether it's hidden or promoted. What's left out
-    stays as it is, and empty text clears it.
+    Change an event: the team's own wholly; for an imported event, visibility, promotion, region, description override
+    and registration link. Omitted fields stay as they are; an empty imported description restores the scraped text.
     """
     updateEvent(id: ID!, input: EventInput!): Event!
     """
@@ -589,7 +592,10 @@ input EventInput {
     start: String
     "As start; empty for none"
     end: String
+    "Description; empty restores the scraped text for imported events"
     description: String
+    "A separate HTTP(S) signup link; empty clears it"
+    registrationUrl: String
     "Where it's announced"
     url: String
     locationName: String

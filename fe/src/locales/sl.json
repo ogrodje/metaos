@@ -611,6 +611,7 @@
     "unreachable": "MetaOS ni dosegljiv; preverite povezavo"
   },
   "event": {
+    "register": "Prijava",
     "about": "O dogodku {title}",
     "allEvents": "← Vsi dogodki in konference",
     "announced": "Na strani organizatorja",
@@ -633,6 +634,9 @@
     "where": "Kje"
   },
   "eventForm": {
+    "registrationUrl": "Povezava za prijavo",
+    "restoreDescription": "Obnovi uvoženi opis",
+    "importedHint": "Popravki ostanejo tudi po uvozu. Prazen opis obnovi uvoženo besedilo, prazna povezava za prijavo pa odstrani gumb.",
     "add": "Nov dogodek",
     "chooseOrganisation": "Izberite organizacijo",
     "description": "Opis",
@@ -1651,7 +1655,7 @@
       "update_episode": "Spremeni kodo, naslov, nadomestne naslove za teste A/B, povzetke ali datume epizode",
       "update_episode_distribution": "Spremeni URL, kanal, opombo ali naslov objave ali kdaj je izšla",
       "update_episode_media": "Spremeni naslov datoteke ali kaj je, na primer bonus video, ki je v resnici celoten video",
-      "update_event": "Spremeni dogodek: ga skrije ali izpostavi, mu določi regijo, ročno dodanemu pa karkoli",
+      "update_event": "Spremeni vidnost, izpostavitev, regijo, opis ali povezavo za prijavo; pri ročno dodanih dogodkih tudi ostale podatke",
       "update_organisation": "Spremeni organizacijo: vrsto podpore, povezave, kje so njeni dogodki in v kateri regiji, barve, ali zbira dogodke, jo arhivira",
       "update_patreon_post": "Spremeni naslov ali besedilo objave ali kdo jo sme videti",
       "update_person_organisation": "Spremeni naziv osebe v organizaciji ali kdaj je začela ali odšla",
