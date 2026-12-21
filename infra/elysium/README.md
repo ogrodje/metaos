@@ -198,9 +198,9 @@ secretspec's scope `registry`); the factory's pods pull with a read-only one, th
 `factory/set_secrets.sh` makes once. For pushing from a laptop, `just registry-login` logs Docker in for an hour.
 Each login is a new one Vultr makes from `VULTR_API_KEY`; they last as long as the registry.
 
-**Each repository keeps its two latest images**, the two pushed last, tagged or not: Vultr's retention, which runs
-daily and deletes the rest, as MetaOS' deploys filled the 10 GB in three weeks (2026-12-21: a push of the Canvas was refused at
-9.9 GB). It's Vultr's API's, as its Terraform provider has none of it: `just registry-retention` sets it as the
+**Each repository keeps its two latest images**, the two pushed last, tagged or not: Vultr's retention, which runs daily
+and deletes the rest, as MetaOS' deploys filled the 10 GB in three weeks (2026-12-21: a push of the Canvas was refused
+at 9.9 GB). It's Vultr's API's, as its Terraform provider has none of it: `just registry-retention` sets it as the
 justfile says, changing nothing when it is so, and `just registry-retention dry-run` asks for a run that deletes
 nothing. So:
 
