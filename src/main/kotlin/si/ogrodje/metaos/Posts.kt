@@ -15,6 +15,7 @@ import org.springframework.transaction.annotation.Transactional
 import java.text.Normalizer
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
+import java.time.temporal.ChronoUnit
 import java.util.UUID
 
 /*
@@ -100,7 +101,7 @@ class PostDraft(
     @Column(name = "cover_image_id") var coverImageId: UUID? = null,
     @Column(nullable = false, columnDefinition = "text") var language: String = "sl",
     @Column(nullable = false) var version: Int = 0,
-    @Column(nullable = false) var savedAt: OffsetDateTime = OffsetDateTime.now(ZoneOffset.UTC),
+    @Column(nullable = false) var savedAt: OffsetDateTime = postsNow(),
 ) {
     override fun equals(other: Any?) = this === other || (other is PostDraft && postId == other.postId)
     override fun hashCode() = postId.hashCode()
@@ -253,6 +254,9 @@ fun personPath(handle: String) = "/people/$handle"
 
 /** A post's address on the site: under its author's page, /people/<handle> */
 fun postPath(handle: String, slug: String) = "${personPath(handle)}/$slug"
+
+// Now, to the microsecond Postgres keeps, so what's answered is what's read back (Linux's clock has nanoseconds)
+private fun postsNow() = OffsetDateTime.now(ZoneOffset.UTC).truncatedTo(ChronoUnit.MICROS)
 
 /** Handles nobody takes: the site's own words, and its people's (handle_for in V57 has them too, PostsTest checks) */
 val RESERVED_HANDLES = setOf(
@@ -524,7 +528,7 @@ class Posts(
         coverImageId?.let { draft.coverImageId = it }
         checked(draft)
         draft.version += 1
-        draft.savedAt = OffsetDateTime.now(ZoneOffset.UTC)
+        draft.savedAt = postsNow()
         drafts.saveAndFlush(draft)
         return dtos(listOf(post), person).single()
     }
@@ -553,7 +557,7 @@ class Posts(
             )
         }
         jdbc.update("delete from post_slugs where person_id = ? and slug = ? and post_id = ?", personId, address, post.id)
-        val now = OffsetDateTime.now(ZoneOffset.UTC)
+        val now = postsNow()
         val changed = post.title != content.title || post.summary != content.summary || post.body != content.body ||
             post.coverImageId != content.coverImageId || post.language != content.language
         if (post.firstPublishedAt != null && changed) post.editedAt = now
@@ -591,7 +595,7 @@ class Posts(
         val (person, post) = own(id, writing = false)
         require(post.publishedAt != null) { "Only a published post is archived: one that isn't on the site is its author's alone already" }
         if (post.archivedAt == null) {
-            post.archivedAt = OffsetDateTime.now(ZoneOffset.UTC)
+            post.archivedAt = postsNow()
             posts.saveAndFlush(post)
         }
         return dtos(listOf(post), person).single()
@@ -635,7 +639,7 @@ class Posts(
         require(why.isNotEmpty()) { "Say why it's hidden: its author is told" }
         require(why.length <= MAX_HIDDEN_REASON) { "A reason is at most $MAX_HIDDEN_REASON characters" }
         val post = locked(id)
-        post.hiddenAt = OffsetDateTime.now(ZoneOffset.UTC)
+        post.hiddenAt = postsNow()
         post.hiddenReason = why
         post.hiddenBy = currentJwt()?.subject
         posts.saveAndFlush(post)
