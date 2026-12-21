@@ -6,7 +6,7 @@
 #
 # Built and pushed to the Vultr registry (ams.vultrcr.com/ogrodje) by CI, .github/workflows/elysium.yml, when this file
 # changes; `just canvas-image` says its tag, which goes into infra/elysium/factory's canvas_image.
-ARG CANVAS=ghcr.io/openhands/agent-canvas:1.48.0
+ARG CANVAS=ghcr.io/openhands/agent-canvas:1.57.0
 
 FROM eclipse-temurin:25-jdk AS jdk
 
@@ -72,9 +72,22 @@ LABEL org.opencontainers.image.source="https://github.com/ogrodje/metaos" \
       org.opencontainers.image.description="Elysium's Agent Canvas, with MetaOS' development tools"
 USER root
 
-RUN apt-get update \
+# Debian as of DEBIAN, a snapshot of its own: Canvas pins apt to the snapshot it was built from (its DEBIAN_SNAPSHOT,
+# 1.57.0's is 2026-12-07), whose Chromium, curl and ffmpeg lacked the security fixes Fencer found (VULN-A4S). So the
+# image's packages are upgraded to a later one, still a fixed date, so a build is the same build. A later date is
+# Debian's later fixes. Docker's own packages come from its repository, unpinned, as Canvas has it.
+#
+# Not Docker's daemon: dockerd, containerd and runc (docker-ce, containerd.io, its rootless extras) can't run in a
+# Canvas, as the factory's namespace keeps out privileged pods (infra/elysium/factory/main.tf), and Canvas' entrypoint
+# starts none, but their CVEs were Fencer's (VULN-A4T, runc's, and containerd's). The client, compose and buildx stay.
+ARG DEBIAN=20261221T000000Z
+RUN sed -i -E "s#(snapshot\.debian\.org/archive/debian(-security)?/)[0-9]{8}T[0-9]{6}Z/#\1$DEBIAN/#" \
+      /etc/apt/sources.list.d/debian.sources \
+ && grep -q "$DEBIAN" /etc/apt/sources.list.d/debian.sources \
+ && apt-get update \
+ && apt-get purge -y docker-buildx-plugin docker-ce docker-ce-rootless-extras containerd.io \
+ && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y \
  && apt-get install -y --no-install-recommends postgresql-client ffmpeg unzip \
- && apt-get purge -y docker-buildx-plugin \
  && rm -rf /var/lib/apt/lists/*
 
 COPY --from=buildx /out/docker-buildx /usr/libexec/docker/cli-plugins/docker-buildx
