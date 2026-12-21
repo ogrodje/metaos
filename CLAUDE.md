@@ -356,7 +356,7 @@ yarn test       # the tests in src/**/__tests__, with vitest (also ./gradlew feT
   they're on, with an A–Z index (on phones a row of letters that stays at the top), then, folded, the candidates. Anyone
   not signed in gets only those on the released episodes, with only those episodes; candidates are the team's.
 - People's names (on the People page and an episode's page, and who recommended an idea) lead to their pages,
-  `/people/<ID>`, from the `person` query: a workspace like an episode's, with how many episodes they're on as what
+  `/people/<handle>` (Blogs; `/people/<ID>` leads there), from the `person` and `personByHandle` queries: a workspace like an episode's, with how many episodes they're on as what
   in its panel, each also a filter (`?role=HOST`), and where they're online; what's coming up (the team's), their
   released episodes by season, as rows or cards, and the episodes they recommended. Anyone not signed in
   gets the page of someone on a released episode, as the People page lists them, with only those episodes.
@@ -740,6 +740,52 @@ any member, staff too, as themselves (`requireMember`).
   Down, the score and who voted, and once it's moved on the score it had. The score names the voters on hover. The arrows are 13.2px, and ease in on hover, pop when pressed
   and when the vote lands, and the score bumps when it changes; none of it moves with `prefers-reduced-motion`.
   `VotesTest` has the rules, the races too; `VotesGraphQLTest` who sees and casts them.
+
+### Blogs
+
+Writers' posts, at their own addresses on ogrodje.si (OG-143, [`Posts.kt`](src/main/kotlin/si/ogrodje/metaos/Posts.kt),
+[`V57__blogs.sql`](src/main/resources/db/migration/V57__blogs.sql)). Staff write, and turn writing on for a member, one
+by one (`people.writer`; `set_person_writer`, `setPersonWriter`, and Writing in their person's panel); a writer
+publishes at once, and staff hide what shouldn't be there
+(`hide_post`, with a reason its author sees). Writing is a person's, so a member gets it once the team has their person
+(Members). MEMBERS.md has who gets what.
+
+- Everyone's page is `/people/<handle>`, as an episode's is at its code: `people.handle`, lower-case letters, digits
+  and dashes, 3 to 30, not one of the site's own words (`RESERVED_HANDLES`), which everyone has, made from their name
+  by Postgres as they're added, however they are (`handle_for` and its trigger, V57, which also gave everyone there
+  theirs; Hibernate reads it back, `@Generated`), the first that's free (`ana-novak`, `ana-novak-2`, never one someone
+  had). `/people/<ID>` and a handle they had (`person_handles`) lead to it with a 301 (`personPath`, `isPersonId`); a
+  query that names a person asks for their `handle`, so links go straight there. A writer's posts are under it,
+  `/people/<handle>/<slug>`, and a slug a post had (`post_slugs`) leads to it too. `set_my_handle` changes one's own (a
+  writer's), `set_person_handle` anyone's (staff's).
+- A post (`posts`) is Markdown, with a title, a summary, a cover and its language (Slovenian or English). What its
+  author writes is a draft (`post_drafts`, with a version, so a save that wasn't made on the latest is refused, not lost), which only they see,
+  until it's published: published is what everyone sees, the draft its changes until they publish them again or discard
+  them. Its slug comes from its title once it's first published, unless they give one. Unpublished, it stays theirs;
+  archived (`archived_at`), it stays at its address, marked as no longer current, folded on their page, out of the feed
+  and the sitemap, and takes no new votes; unpublishing takes it out of the archive. Deleted, soft.
+- Pictures go in as any picture does (Pictures, `add_post_image`, `addPostImage`): published in the public bucket, as
+  Markdown to put in the text or as its cover. Its page renders the text with `renderArticle` (`markdown.ts`): links and
+  pictures as comments' are, pictures only from MetaOS's buckets.
+- Members vote on published posts as on ideas (`post_votes`, Votes): not their own, not archived ones;
+  `vote_on_post`, `upvote_post`, `downvote_post`, `list_post_votes`, `voteOnPost`, `Post.votes`.
+- MCP (`PostsMCP`): writers' own tools are `WRITER_TOOLS` (`Members.kt`), listed only to writers, and marked on the Usage
+  page (`writer` in `fe/src/tools.ts`, `UsageToolsTest`); an assistant publishes as its writer does, at once. GraphQL
+  (`PostsGraphQL`): `posts`, `post`, `postAt`, `myPosts`, `hiddenPosts`, `personByHandle`, `Person.posts`, and their
+  mutations, with `metaos:write`. Both tables of posts and their votes have audit triggers, so they're in the live
+  updates and the histories (`ChangeKind.POST`, `History.kt`), and Home's recent activity links them.
+- On the front-end ([`fe/src/posts.ts`](fe/src/posts.ts)): a writer's page puts their posts first (`PersonPosts.vue`,
+  `PostRow.vue`): the latest large, with its cover, the rest as rows, the archived folded; then their released
+  episodes, as On Ogrodje, a row of three cards until Show all or a role is picked (someone with no posts gets their
+  episodes as ever); a post's page (`PostView.vue`, a workspace: its text in `MarkdownText`'s `article`, its votes, dates
+  and author in the panel, and for its author Edit and Archive, for staff Hide), Write in a writer's menu (`/write`,
+  `WriteView.vue`: their address and posts) and the editor (`/write/<id>`, `PostEditView.vue`: it saves 1.5 s after
+  typing and on ⌘S, says when what's shown was saved elsewhere, and asks before leaving what it couldn't save). Pages
+  anyone may see render on the server; `/write` is the browser's only, as the team's pages.
+- Each writer has an RSS feed of their current posts, whole (`/people/<handle>/feed.xml`, [`fe/src/feed.ts`](fe/src/feed.ts),
+  `fe/server/routes/people/[handle]/feed.xml.ts`, kept by Cloudflare a quarter of an hour; not found for someone who
+  neither writes nor wrote); the sitemap has everyone's pages, at their handles, and the current posts.
+- `PostsTest` has the rules, over MCP and GraphQL.
 
 ### Google (Drive and Gmail)
 

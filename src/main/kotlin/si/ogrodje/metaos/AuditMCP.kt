@@ -65,6 +65,11 @@ private val TOLD_DISTRIBUTIONS = """
  * what it says about itself, or to whose it is), not what a look at the channel found, nor what YouTube made of it
  * since (its status, its thumbnail's address)
  */
+// A writer's posts once they're published: what they write before isn't anyone else's (Posts.kt)
+private val TOLD_POSTS = """
+    table_name = 'posts' and coalesce(new_row ->> 'first_published_at', old_row ->> 'first_published_at') is not null
+""".trimIndent()
+
 private val TOLD_YOUTUBE = """
     table_name = 'youtube_videos'
     and actor_id is not null
@@ -143,6 +148,8 @@ class AuditLog(
                or (table_name in ('session_documents', 'session_koofr_folders', 'session_dropbox_folders')
                    and ? in (old_row ->> 'session_id', new_row ->> 'session_id'))
                or (table_name = 'idea_votes' and ? in (old_row ->> 'episode_id', new_row ->> 'episode_id'))
+               or (table_name = 'post_votes' and ? in (old_row ->> 'post_id', new_row ->> 'post_id'))
+               or ($TOLD_POSTS and ? in (old_row ->> 'person_id', new_row ->> 'person_id'))
                or (table_name = 'comments'
                    and ? in (old_row ->> 'episode_id', new_row ->> 'episode_id', old_row ->> 'session_id', new_row ->> 'session_id'))
                or ($TOLD_DISTRIBUTIONS and ? in (old_row ->> 'episode_id', new_row ->> 'episode_id'))
@@ -166,7 +173,7 @@ class AuditLog(
             order by id
             """.trimIndent(),
             toRow, id, id.toString(), id.toString(), id.toString(), id.toString(), id.toString(), id.toString(), id.toString(),
-            id.toString(), id.toString(), id.toString(), id.toString(), id.toString(), id.toString(),
+            id.toString(), id.toString(), id.toString(), id.toString(), id.toString(), id.toString(), id.toString(), id.toString(),
         )
 
     fun recent(limit: Int): List<AuditRow> =
@@ -198,12 +205,13 @@ class AuditLog(
             (table_name in ('episodes', 'sessions', 'people', 'episode_people', 'episode_documents', 'session_documents',
                                  'episode_koofr_folders', 'session_koofr_folders', 'episode_dropbox_folders',
                                  'session_dropbox_folders', 'comments', 'episode_media', 'transcripts', 'organisations',
-                                 'person_organisations', 'episode_organisations', 'idea_votes')
+                                 'person_organisations', 'episode_organisations', 'idea_votes', 'post_votes')
                or (table_name = 'accounts' and old_row ->> 'person_id' is distinct from new_row ->> 'person_id')
                or ($TOLD_DISTRIBUTIONS)
                or (table_name = 'events' and coalesce(client, '') <> '$WORKFLOWS_CLIENT')
                or ($TOLD_YOUTUBE)
-               or ($TOLD_CLIPS))
+               or ($TOLD_CLIPS)
+               or ($TOLD_POSTS))
             """.trimIndent()
     }
 

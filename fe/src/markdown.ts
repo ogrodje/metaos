@@ -1,10 +1,13 @@
 import MarkdownIt from 'markdown-it'
 
 // Raw HTML stays text (html: false) and links go only to safe protocols (markdown-it's own check), so no summary or
-// comment can run a script here, AI-written ones included. Single line breaks stay breaks, as the summaries are written.
+// comment can run a script here, AI-written ones included. Single line breaks stay breaks, as the summaries are written;
+// in a post (Posts.kt) they don't, as Markdown is written for posts, a paragraph by a blank line.
 const markdown = new MarkdownIt({ html: false, linkify: true, breaks: true })
+const article = new MarkdownIt({ html: false, linkify: true, breaks: false, typographer: false })
 // Bare domains (ogrodje.si) are links too, as before markdown-it 15 turned that off
 markdown.linkify.set({ fuzzyLink: true })
+article.linkify.set({ fuzzyLink: true })
 
 // Where pictures may load from. A picture loads as soon as the page shows it, so its host learns who looked, and its URL
 // carries whatever the writer put in it, e.g. text an agent was steered into copying there. A picture from anywhere
@@ -27,11 +30,15 @@ const IMAGE_HOSTS = new Set([
   'app.koofr.net',
 ])
 
-/** Whether a picture at [src] may load by itself: https, and one of [IMAGE_HOSTS] exactly */
+// Development's public bucket, which Google serves at its own host: there, only that bucket, not anyone's
+const IMAGE_PREFIXES = ['https://storage.googleapis.com/ogrodje-metaos-public-dev/']
+
+/** Whether a picture at [src] may load by itself: https, and one of [IMAGE_HOSTS] exactly, or under [IMAGE_PREFIXES] */
 export function imageAllowed(src: string): boolean {
   try {
     const url = new URL(src)
-    return url.protocol === 'https:' && IMAGE_HOSTS.has(url.hostname) && !url.username && !url.password
+    if (url.protocol !== 'https:' || url.username || url.password) return false
+    return IMAGE_HOSTS.has(url.hostname) || IMAGE_PREFIXES.some((prefix) => url.href.startsWith(prefix) && !url.pathname.includes('..'))
   } catch {
     // Relative, or not a URL at all
     return false
@@ -40,21 +47,33 @@ export function imageAllowed(src: string): boolean {
 
 // Links lead out of MetaOS, so they open in a tab of their own
 const openInTab = 'target="_blank" rel="noopener noreferrer"'
-const linkOpen = markdown.renderer.rules.link_open ?? ((tokens, index, options, _env, self) => self.renderToken(tokens, index, options))
-markdown.renderer.rules.link_open = (tokens, index, options, env, self) => {
-  tokens[index]?.attrSet('target', '_blank')
-  tokens[index]?.attrSet('rel', 'noopener noreferrer')
-  return linkOpen(tokens, index, options, env, self)
+
+function safely(renderer: typeof markdown, { lazy }: { lazy: boolean }) {
+  const linkOpen = renderer.renderer.rules.link_open ?? ((tokens, index, options, _env, self) => self.renderToken(tokens, index, options))
+  renderer.renderer.rules.link_open = (tokens, index, options, env, self) => {
+    tokens[index]?.attrSet('target', '_blank')
+    tokens[index]?.attrSet('rel', 'noopener noreferrer')
+    return linkOpen(tokens, index, options, env, self)
+  }
+
+  // A picture from elsewhere: a link to it, named by its alt text. In a post, pictures load as they're scrolled to.
+  const image = renderer.renderer.rules.image!
+  renderer.renderer.rules.image = (tokens, index, options, env, self) => {
+    const token = tokens[index]!
+    const src = String(token.attrGet('src') ?? '')
+    if (imageAllowed(src)) {
+      if (lazy) token.attrSet('loading', 'lazy')
+      return image(tokens, index, options, env, self)
+    }
+    const text = self.renderInlineAsText(token.children ?? [], options, env) || src
+    return `<a href="${renderer.utils.escapeHtml(src)}" ${openInTab}>${renderer.utils.escapeHtml(text)}</a>`
+  }
 }
 
-// A picture from elsewhere: a link to it, named by its alt text
-const image = markdown.renderer.rules.image!
-markdown.renderer.rules.image = (tokens, index, options, env, self) => {
-  const token = tokens[index]!
-  const src = String(token.attrGet('src') ?? '')
-  if (imageAllowed(src)) return image(tokens, index, options, env, self)
-  const text = self.renderInlineAsText(token.children ?? [], options, env) || src
-  return `<a href="${markdown.utils.escapeHtml(src)}" ${openInTab}>${markdown.utils.escapeHtml(text)}</a>`
-}
+safely(markdown, { lazy: false })
+safely(article, { lazy: true })
 
 export const renderMarkdown = (source: string) => markdown.render(source)
+
+/** A post's text (Posts.kt): paragraphs by blank lines, as Markdown is written for posts */
+export const renderArticle = (source: string) => article.render(source)

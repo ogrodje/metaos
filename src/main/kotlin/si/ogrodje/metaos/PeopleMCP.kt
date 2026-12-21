@@ -22,6 +22,9 @@ data class PersonDto(
     val githubUrl: String? = null,
     // Whether they're on Ogrodje's team, as the team says; none when their roles tell
     val team: Team? = null,
+    // Their address, /people/<handle>, and whether the team turned writing posts on for them (Posts.kt)
+    val handle: String? = null,
+    val writer: Boolean = false,
 )
 data class PersonEpisodeDto(val episodeId: UUID?, val code: String?, val title: String, val roles: List<Role>)
 data class CurrentUserDto(
@@ -41,7 +44,7 @@ data class CurrentUserDto(
 )
 
 fun Person.toDto() =
-    PersonDto(id, name, email, bio, homepageUrl, linkedinUrl, twitterUrl, instagramUrl, facebookUrl, githubUrl, team)
+    PersonDto(id, name, email, bio, homepageUrl, linkedinUrl, twitterUrl, instagramUrl, facebookUrl, githubUrl, team, handle, writer)
 
 /** The user a token belongs to, with their account and the person they are (Accounts.signedInPerson) */
 fun Jwt.toCurrentUserDto(accounts: Accounts) = CurrentUserDto(
@@ -96,7 +99,8 @@ class PeopleMCP(
     ): PersonDto {
         if (email != null) requireLinker()
         require(email == null || people.findByEmail(email) == null) { "Person with email $email already exists" }
-        return people.save(Person(name = name, email = email)).also(accounts::linkByEmail).toDto()
+        // Flushed, so it has the handle Postgres gave it
+        return people.saveAndFlush(Person(name = name, email = email)).also(accounts::linkByEmail).toDto()
     }
 
     @Transactional

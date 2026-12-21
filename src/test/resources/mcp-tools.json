@@ -70,6 +70,52 @@
     },
     "title" : "Add episode distribution"
   },
+  "add_post_image" : {
+    "annotations" : {
+      "destructiveHint" : true,
+      "idempotentHint" : true,
+      "openWorldHint" : true,
+      "readOnlyHint" : false,
+      "title" : "Add post image"
+    },
+    "description" : "Publish a picture for one of the signed-in writer's posts, from the web (url) or sent inline (data): PNG, JPEG, WebP or GIF. It's public at once, at its URL; returns the Markdown to put in the post, which update_post_draft does. As its cover, it's the draft's cover too, shown at the top and in link previews. Members who aren't staff add up to 20 pictures an hour. Writers only: staff, and members Ogrodje's team turned writing on for.",
+    "inputSchema" : {
+      "$schema" : "https://json-schema.org/draft/2020-12/schema",
+      "properties" : {
+        "alt" : {
+          "description" : "What's in it, for those who can't see it",
+          "type" : "string"
+        },
+        "cover" : {
+          "description" : "Make it the post's cover",
+          "type" : "boolean"
+        },
+        "data" : {
+          "description" : "Instead of url: the picture itself, base64 (also a data: URL), up to 7 MB",
+          "type" : "string"
+        },
+        "name" : {
+          "description" : "The file's name, e.g. diagram.png; required with data or upload",
+          "type" : "string"
+        },
+        "post" : {
+          "description" : "The post's ID, or its address: https://ogrodje.si/people/<handle>/<slug>, /people/<handle>/<slug> or <handle>/<slug>",
+          "type" : "string"
+        },
+        "upload" : {
+          "description" : "Staff, instead: the ID start_image_upload gave, once the file's been sent there",
+          "type" : "string"
+        },
+        "url" : {
+          "description" : "An https URL of the picture, on any public site",
+          "type" : "string"
+        }
+      },
+      "required" : [ "post" ],
+      "type" : "object"
+    },
+    "title" : "Add post image"
+  },
   "analyse_cameras" : {
     "annotations" : {
       "destructiveHint" : true,
@@ -100,6 +146,28 @@
       "type" : "object"
     },
     "title" : "Analyse cameras"
+  },
+  "archive_post" : {
+    "annotations" : {
+      "destructiveHint" : true,
+      "idempotentHint" : true,
+      "openWorldHint" : true,
+      "readOnlyHint" : false,
+      "title" : "Archive post"
+    },
+    "description" : "Archive one of the signed-in writer's published posts that's no longer current: it stays at its address, which says it's archived, listed apart on their page and out of their feed, and takes no more votes. unarchive_post brings it back; unpublish_post takes it off the site instead",
+    "inputSchema" : {
+      "$schema" : "https://json-schema.org/draft/2020-12/schema",
+      "properties" : {
+        "post" : {
+          "description" : "The post's ID, or its address: https://ogrodje.si/people/<handle>/<slug>, /people/<handle>/<slug> or <handle>/<slug>",
+          "type" : "string"
+        }
+      },
+      "required" : [ "post" ],
+      "type" : "object"
+    },
+    "title" : "Archive post"
   },
   "assign_person_to_episode" : {
     "annotations" : {
@@ -734,6 +802,40 @@
     },
     "title" : "Create person"
   },
+  "create_post" : {
+    "annotations" : {
+      "destructiveHint" : false,
+      "idempotentHint" : false,
+      "openWorldHint" : false,
+      "readOnlyHint" : false,
+      "title" : "Create post"
+    },
+    "description" : "Start a post as the signed-in writer, as a draft nobody else sees until publish_post. Writers only: staff, and members Ogrodje's team turned writing on for. A writer without a handle gets one from their name (set_my_handle changes it)",
+    "inputSchema" : {
+      "$schema" : "https://json-schema.org/draft/2020-12/schema",
+      "properties" : {
+        "body" : {
+          "description" : "Its text. Markdown, as GitHub's: headings, lists, links, code, quotes, tables. Pictures show only from Ogrodje's media (add_post_image gives their Markdown); others are links. Up to 100000 characters",
+          "type" : "string"
+        },
+        "language" : {
+          "description" : "What it's written in: sl (the default) or en",
+          "type" : "string"
+        },
+        "summary" : {
+          "description" : "A line or two about it, for lists and link previews, up to 300 characters",
+          "type" : "string"
+        },
+        "title" : {
+          "description" : "Its title, up to 120 characters",
+          "type" : "string"
+        }
+      },
+      "required" : [ "title" ],
+      "type" : "object"
+    },
+    "title" : "Create post"
+  },
   "create_session" : {
     "annotations" : {
       "destructiveHint" : false,
@@ -912,6 +1014,28 @@
     },
     "title" : "Delete person"
   },
+  "delete_post" : {
+    "annotations" : {
+      "destructiveHint" : true,
+      "idempotentHint" : true,
+      "openWorldHint" : true,
+      "readOnlyHint" : false,
+      "title" : "Delete post"
+    },
+    "description" : "Delete one of the signed-in writer's posts, its draft too; its address leads nowhere since",
+    "inputSchema" : {
+      "$schema" : "https://json-schema.org/draft/2020-12/schema",
+      "properties" : {
+        "post" : {
+          "description" : "The post's ID, or its address: https://ogrodje.si/people/<handle>/<slug>, /people/<handle>/<slug> or <handle>/<slug>",
+          "type" : "string"
+        }
+      },
+      "required" : [ "post" ],
+      "type" : "object"
+    },
+    "title" : "Delete post"
+  },
   "delete_session" : {
     "annotations" : {
       "destructiveHint" : true,
@@ -957,6 +1081,28 @@
     },
     "title" : "Delete show"
   },
+  "discard_post_draft" : {
+    "annotations" : {
+      "destructiveHint" : true,
+      "idempotentHint" : true,
+      "openWorldHint" : false,
+      "readOnlyHint" : false,
+      "title" : "Discard post draft"
+    },
+    "description" : "Throw away what the signed-in writer wrote in one of their posts since it was published; the published post stays as it is. One never published is deleted instead (delete_post)",
+    "inputSchema" : {
+      "$schema" : "https://json-schema.org/draft/2020-12/schema",
+      "properties" : {
+        "post" : {
+          "description" : "The post's ID, or its address: https://ogrodje.si/people/<handle>/<slug>, /people/<handle>/<slug> or <handle>/<slug>",
+          "type" : "string"
+        }
+      },
+      "required" : [ "post" ],
+      "type" : "object"
+    },
+    "title" : "Discard post draft"
+  },
   "downvote_idea" : {
     "annotations" : {
       "destructiveHint" : true,
@@ -978,6 +1124,28 @@
       "type" : "object"
     },
     "title" : "Downvote idea"
+  },
+  "downvote_post" : {
+    "annotations" : {
+      "destructiveHint" : true,
+      "idempotentHint" : true,
+      "openWorldHint" : false,
+      "readOnlyHint" : false,
+      "title" : "Downvote post"
+    },
+    "description" : "Vote a published post down as the signed-in member, which replaces their vote up, if any; voting down again changes nothing (vote_on_post with NONE takes a vote back). Returns the post's votes",
+    "inputSchema" : {
+      "$schema" : "https://json-schema.org/draft/2020-12/schema",
+      "properties" : {
+        "post" : {
+          "description" : "The post's ID, or its address: https://ogrodje.si/people/<handle>/<slug>, /people/<handle>/<slug> or <handle>/<slug>",
+          "type" : "string"
+        }
+      },
+      "required" : [ "post" ],
+      "type" : "object"
+    },
+    "title" : "Downvote post"
   },
   "edit_comment" : {
     "annotations" : {
@@ -1447,6 +1615,28 @@
     },
     "title" : "Get person avatar"
   },
+  "get_post" : {
+    "annotations" : {
+      "destructiveHint" : false,
+      "idempotentHint" : true,
+      "openWorldHint" : false,
+      "readOnlyHint" : true,
+      "title" : "Get post"
+    },
+    "description" : "A post with its text, in Markdown, and its votes; to its author also what they're writing and haven't published (draft, with its version, which update_post_draft takes)",
+    "inputSchema" : {
+      "$schema" : "https://json-schema.org/draft/2020-12/schema",
+      "properties" : {
+        "post" : {
+          "description" : "The post's ID, or its address: https://ogrodje.si/people/<handle>/<slug>, /people/<handle>/<slug> or <handle>/<slug>",
+          "type" : "string"
+        }
+      },
+      "required" : [ "post" ],
+      "type" : "object"
+    },
+    "title" : "Get post"
+  },
   "get_show" : {
     "annotations" : {
       "destructiveHint" : false,
@@ -1580,6 +1770,32 @@
       "type" : "object"
     },
     "title" : "Get YouTube video"
+  },
+  "hide_post" : {
+    "annotations" : {
+      "destructiveHint" : true,
+      "idempotentHint" : true,
+      "openWorldHint" : true,
+      "readOnlyHint" : false,
+      "title" : "Hide post"
+    },
+    "description" : "Hide a post that shouldn't be on ogrodje.si, e.g. one reported as unlawful or against Ogrodje's rules, saying why: its author sees the reason. Nobody but its author and staff sees it then",
+    "inputSchema" : {
+      "$schema" : "https://json-schema.org/draft/2020-12/schema",
+      "properties" : {
+        "post" : {
+          "description" : "The post's ID, or its address: https://ogrodje.si/people/<handle>/<slug>, /people/<handle>/<slug> or <handle>/<slug>",
+          "type" : "string"
+        },
+        "reason" : {
+          "description" : "Why, for its author, up to 1000 characters",
+          "type" : "string"
+        }
+      },
+      "required" : [ "post", "reason" ],
+      "type" : "object"
+    },
+    "title" : "Hide post"
   },
   "link_account" : {
     "annotations" : {
@@ -2459,6 +2675,23 @@
     },
     "title" : "List video fetches"
   },
+  "list_my_posts" : {
+    "annotations" : {
+      "destructiveHint" : false,
+      "idempotentHint" : true,
+      "openWorldHint" : false,
+      "readOnlyHint" : true,
+      "title" : "List my posts"
+    },
+    "description" : "The signed-in writer's own posts, drafts, published and unpublished, the latest changed first, without their text (get_post has it). Hidden ones say why staff hid them",
+    "inputSchema" : {
+      "$schema" : "https://json-schema.org/draft/2020-12/schema",
+      "properties" : { },
+      "required" : [ ],
+      "type" : "object"
+    },
+    "title" : "List my posts"
+  },
   "list_organisations" : {
     "annotations" : {
       "destructiveHint" : false,
@@ -2649,6 +2882,64 @@
       "type" : "object"
     },
     "title" : "List person organisations"
+  },
+  "list_post_votes" : {
+    "annotations" : {
+      "destructiveHint" : false,
+      "idempotentHint" : true,
+      "openWorldHint" : false,
+      "readOnlyHint" : true,
+      "title" : "List post votes"
+    },
+    "description" : "A post's votes: its score (ups minus downs), how many up and down, the signed-in user's own vote, and, for the team, who voted which way, ups first",
+    "inputSchema" : {
+      "$schema" : "https://json-schema.org/draft/2020-12/schema",
+      "properties" : {
+        "post" : {
+          "description" : "The post's ID, or its address: https://ogrodje.si/people/<handle>/<slug>, /people/<handle>/<slug> or <handle>/<slug>",
+          "type" : "string"
+        }
+      },
+      "required" : [ "post" ],
+      "type" : "object"
+    },
+    "title" : "List post votes"
+  },
+  "list_posts" : {
+    "annotations" : {
+      "destructiveHint" : false,
+      "idempotentHint" : true,
+      "openWorldHint" : false,
+      "readOnlyHint" : true,
+      "title" : "List posts"
+    },
+    "description" : "The posts writers published on ogrodje.si, the newest first, without their text (get_post has it): everyone's, or one writer's by their handle. Staff also list those they hid (hidden)",
+    "inputSchema" : {
+      "$schema" : "https://json-schema.org/draft/2020-12/schema",
+      "properties" : {
+        "handle" : {
+          "description" : "A writer's handle, e.g. ana-novak; everyone's when omitted",
+          "type" : "string"
+        },
+        "hidden" : {
+          "description" : "Staff only: the published posts staff hid instead",
+          "type" : "boolean"
+        },
+        "limit" : {
+          "description" : "How many, up to 100; 20 when omitted",
+          "format" : "int32",
+          "type" : "integer"
+        },
+        "offset" : {
+          "description" : "How many to skip, for the next ones",
+          "format" : "int32",
+          "type" : "integer"
+        }
+      },
+      "required" : [ ],
+      "type" : "object"
+    },
+    "title" : "List posts"
   },
   "list_recent_changes" : {
     "annotations" : {
@@ -3188,6 +3479,32 @@
       "type" : "object"
     },
     "title" : "Prepare Patreon post"
+  },
+  "publish_post" : {
+    "annotations" : {
+      "destructiveHint" : true,
+      "idempotentHint" : true,
+      "openWorldHint" : true,
+      "readOnlyHint" : false,
+      "title" : "Publish post"
+    },
+    "description" : "Publish one of the signed-in writer's posts: its draft becomes what anyone sees on ogrodje.si, at once, at /people/<handle>/<slug>; nobody approves it first. Its slug comes from its title the first time, unless one's given; given later, the old one leads to it still. Returns it with its url. Writers only: staff, and members Ogrodje's team turned writing on for.",
+    "inputSchema" : {
+      "$schema" : "https://json-schema.org/draft/2020-12/schema",
+      "properties" : {
+        "post" : {
+          "description" : "The post's ID, or its address: https://ogrodje.si/people/<handle>/<slug>, /people/<handle>/<slug> or <handle>/<slug>",
+          "type" : "string"
+        },
+        "slug" : {
+          "description" : "Its address under the writer's, e.g. moj-prvi-zapis; from its title when omitted",
+          "type" : "string"
+        }
+      },
+      "required" : [ "post" ],
+      "type" : "object"
+    },
+    "title" : "Publish post"
   },
   "read_document" : {
     "annotations" : {
@@ -4069,6 +4386,28 @@
     },
     "title" : "Set episode status"
   },
+  "set_my_handle" : {
+    "annotations" : {
+      "destructiveHint" : true,
+      "idempotentHint" : true,
+      "openWorldHint" : false,
+      "readOnlyHint" : false,
+      "title" : "Set my handle"
+    },
+    "description" : "Change the signed-in writer's handle, their address on ogrodje.si, /people/<handle>, and their posts': 3 to 30 lower-case letters, digits and dashes. The one they had leads to them still, and nobody else takes it. Writers only: staff, and members Ogrodje's team turned writing on for.",
+    "inputSchema" : {
+      "$schema" : "https://json-schema.org/draft/2020-12/schema",
+      "properties" : {
+        "handle" : {
+          "description" : "The handle, e.g. ana-novak",
+          "type" : "string"
+        }
+      },
+      "required" : [ "handle" ],
+      "type" : "object"
+    },
+    "title" : "Set my handle"
+  },
   "set_organisation_logo" : {
     "annotations" : {
       "destructiveHint" : true,
@@ -4309,6 +4648,33 @@
     },
     "title" : "Set person email"
   },
+  "set_person_handle" : {
+    "annotations" : {
+      "destructiveHint" : true,
+      "idempotentHint" : true,
+      "openWorldHint" : false,
+      "readOnlyHint" : false,
+      "title" : "Set person handle"
+    },
+    "description" : "Change a person's handle, their address on ogrodje.si, /people/<handle>, and their posts': 3 to 30 lower-case letters, digits and dashes. Everyone has one from their name; the one they had leads to them still",
+    "inputSchema" : {
+      "$schema" : "https://json-schema.org/draft/2020-12/schema",
+      "properties" : {
+        "handle" : {
+          "description" : "The handle, e.g. ana-novak",
+          "type" : "string"
+        },
+        "personId" : {
+          "description" : "Person ID",
+          "format" : "uuid",
+          "type" : "string"
+        }
+      },
+      "required" : [ "personId", "handle" ],
+      "type" : "object"
+    },
+    "title" : "Set person handle"
+  },
   "set_person_link" : {
     "annotations" : {
       "destructiveHint" : true,
@@ -4368,6 +4734,33 @@
       "type" : "object"
     },
     "title" : "Set person team"
+  },
+  "set_person_writer" : {
+    "annotations" : {
+      "destructiveHint" : true,
+      "idempotentHint" : true,
+      "openWorldHint" : false,
+      "readOnlyHint" : false,
+      "title" : "Set person writer"
+    },
+    "description" : "Turn writing posts on or off for a person, who then publishes at once, as nobody approves a post. One who's to write gets a handle from their name, if they have none. Their posts stay when it's turned off; hide_post hides one. Staff write anyway",
+    "inputSchema" : {
+      "$schema" : "https://json-schema.org/draft/2020-12/schema",
+      "properties" : {
+        "personId" : {
+          "description" : "Person ID",
+          "format" : "uuid",
+          "type" : "string"
+        },
+        "writer" : {
+          "description" : "Whether they write",
+          "type" : "boolean"
+        }
+      },
+      "required" : [ "personId", "writer" ],
+      "type" : "object"
+    },
+    "title" : "Set person writer"
   },
   "set_youtube_video_thumbnail" : {
     "annotations" : {
@@ -4504,6 +4897,50 @@
       "type" : "object"
     },
     "title" : "Transcribe episode"
+  },
+  "unarchive_post" : {
+    "annotations" : {
+      "destructiveHint" : true,
+      "idempotentHint" : true,
+      "openWorldHint" : true,
+      "readOnlyHint" : false,
+      "title" : "Unarchive post"
+    },
+    "description" : "Take one of the signed-in writer's posts out of the archive: current again, in their feed, taking votes",
+    "inputSchema" : {
+      "$schema" : "https://json-schema.org/draft/2020-12/schema",
+      "properties" : {
+        "post" : {
+          "description" : "The post's ID, or its address: https://ogrodje.si/people/<handle>/<slug>, /people/<handle>/<slug> or <handle>/<slug>",
+          "type" : "string"
+        }
+      },
+      "required" : [ "post" ],
+      "type" : "object"
+    },
+    "title" : "Unarchive post"
+  },
+  "unhide_post" : {
+    "annotations" : {
+      "destructiveHint" : true,
+      "idempotentHint" : true,
+      "openWorldHint" : true,
+      "readOnlyHint" : false,
+      "title" : "Unhide post"
+    },
+    "description" : "Show a post staff hid again, as it was",
+    "inputSchema" : {
+      "$schema" : "https://json-schema.org/draft/2020-12/schema",
+      "properties" : {
+        "post" : {
+          "description" : "The post's ID, or its address: https://ogrodje.si/people/<handle>/<slug>, /people/<handle>/<slug> or <handle>/<slug>",
+          "type" : "string"
+        }
+      },
+      "required" : [ "post" ],
+      "type" : "object"
+    },
+    "title" : "Unhide post"
   },
   "unlink_account" : {
     "annotations" : {
@@ -4752,6 +5189,28 @@
       "type" : "object"
     },
     "title" : "Unlink Koofr folder from session"
+  },
+  "unpublish_post" : {
+    "annotations" : {
+      "destructiveHint" : true,
+      "idempotentHint" : true,
+      "openWorldHint" : true,
+      "readOnlyHint" : false,
+      "title" : "Unpublish post"
+    },
+    "description" : "Take one of the signed-in writer's published posts off the site; it stays theirs, to publish again",
+    "inputSchema" : {
+      "$schema" : "https://json-schema.org/draft/2020-12/schema",
+      "properties" : {
+        "post" : {
+          "description" : "The post's ID, or its address: https://ogrodje.si/people/<handle>/<slug>, /people/<handle>/<slug> or <handle>/<slug>",
+          "type" : "string"
+        }
+      },
+      "required" : [ "post" ],
+      "type" : "object"
+    },
+    "title" : "Unpublish post"
   },
   "update_clip" : {
     "annotations" : {
@@ -5258,6 +5717,53 @@
     },
     "title" : "Update person organisation"
   },
+  "update_post_draft" : {
+    "annotations" : {
+      "destructiveHint" : true,
+      "idempotentHint" : true,
+      "openWorldHint" : false,
+      "readOnlyHint" : false,
+      "title" : "Update post draft"
+    },
+    "description" : "Change the draft of one of the signed-in writer's posts; nobody else sees it until publish_post. What's omitted stays as it is, empty text clears a summary. The text replaces the draft's whole: get_post first to change part of it. With version, a save is refused once another was saved meanwhile. Writers only: staff, and members Ogrodje's team turned writing on for.",
+    "inputSchema" : {
+      "$schema" : "https://json-schema.org/draft/2020-12/schema",
+      "properties" : {
+        "body" : {
+          "description" : "Its whole text. Markdown, as GitHub's: headings, lists, links, code, quotes, tables. Pictures show only from Ogrodje's media (add_post_image gives their Markdown); others are links",
+          "type" : "string"
+        },
+        "language" : {
+          "description" : "sl or en",
+          "type" : "string"
+        },
+        "post" : {
+          "description" : "The post's ID, or its address: https://ogrodje.si/people/<handle>/<slug>, /people/<handle>/<slug> or <handle>/<slug>",
+          "type" : "string"
+        },
+        "removeCover" : {
+          "description" : "Take its cover picture off",
+          "type" : "boolean"
+        },
+        "summary" : {
+          "description" : "A line or two about it, up to 300 characters",
+          "type" : "string"
+        },
+        "title" : {
+          "description" : "Its title, up to 120 characters",
+          "type" : "string"
+        },
+        "version" : {
+          "description" : "The draft's version as get_post gave it",
+          "format" : "int32",
+          "type" : "integer"
+        }
+      },
+      "required" : [ "post" ],
+      "type" : "object"
+    },
+    "title" : "Update post draft"
+  },
   "update_session" : {
     "annotations" : {
       "destructiveHint" : true,
@@ -5529,6 +6035,28 @@
     },
     "title" : "Upvote idea"
   },
+  "upvote_post" : {
+    "annotations" : {
+      "destructiveHint" : true,
+      "idempotentHint" : true,
+      "openWorldHint" : false,
+      "readOnlyHint" : false,
+      "title" : "Upvote post"
+    },
+    "description" : "Vote a published post up as the signed-in member, which replaces their vote down, if any; voting up again changes nothing (vote_on_post with NONE takes a vote back). Returns the post's votes",
+    "inputSchema" : {
+      "$schema" : "https://json-schema.org/draft/2020-12/schema",
+      "properties" : {
+        "post" : {
+          "description" : "The post's ID, or its address: https://ogrodje.si/people/<handle>/<slug>, /people/<handle>/<slug> or <handle>/<slug>",
+          "type" : "string"
+        }
+      },
+      "required" : [ "post" ],
+      "type" : "object"
+    },
+    "title" : "Upvote post"
+  },
   "use_artwork_draft" : {
     "annotations" : {
       "destructiveHint" : true,
@@ -5636,6 +6164,33 @@
       "type" : "object"
     },
     "title" : "Vote on idea"
+  },
+  "vote_on_post" : {
+    "annotations" : {
+      "destructiveHint" : true,
+      "idempotentHint" : true,
+      "openWorldHint" : false,
+      "readOnlyHint" : false,
+      "title" : "Vote on post"
+    },
+    "description" : "Vote on a published post as the signed-in member: UP or DOWN, which replaces their earlier vote, or NONE, which takes it back. Not on one's own posts. Returns the post's votes",
+    "inputSchema" : {
+      "$schema" : "https://json-schema.org/draft/2020-12/schema",
+      "properties" : {
+        "post" : {
+          "description" : "The post's ID, or its address: https://ogrodje.si/people/<handle>/<slug>, /people/<handle>/<slug> or <handle>/<slug>",
+          "type" : "string"
+        },
+        "vote" : {
+          "description" : "UP, DOWN or NONE",
+          "enum" : [ "UP", "DOWN", "NONE" ],
+          "type" : "string"
+        }
+      },
+      "required" : [ "post", "vote" ],
+      "type" : "object"
+    },
+    "title" : "Vote on post"
   },
   "whoami" : {
     "annotations" : {

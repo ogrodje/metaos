@@ -39,13 +39,35 @@ const pages: RouteRecordRaw[] = [
     meta: { title: 'pages.people' },
     component: () => import('../views/PeopleView.vue'),
   },
-  // A person's page, with every episode they're on; for anyone not signed in, those on the released episodes and only
-  // those episodes
+  // A person's page, at their handle (everyone has one, Posts.kt), as an episode's is at its code: their ID, or a handle
+  // they had, leads there. Every episode they're on, and a writer's posts first; for anyone not signed in, those on the
+  // released episodes and only those episodes
   {
     path: '/people/:id',
     name: 'person',
     meta: { title: 'pages.person' },
     component: () => import('../views/PersonView.vue'),
+  },
+  // A post, under its writer's page, anyone's once it's published; an old address, by a handle or slug it had, leads to
+  // where it is now
+  {
+    path: '/people/:handle/:slug',
+    name: 'post',
+    meta: { title: 'pages.post' },
+    component: () => import('../views/PostView.vue'),
+  },
+  // Where writers write: their posts, then each in the editor; in the browser only
+  {
+    path: '/write',
+    name: 'write',
+    meta: { title: 'pages.write' },
+    component: () => import('../views/WriteView.vue'),
+  },
+  {
+    path: '/write/:id',
+    name: 'write-post',
+    meta: { title: 'pages.writePost' },
+    component: () => import('../views/PostEditView.vue'),
   },
   // Organisations, Ogrodje's supporters and partners and the companies people work at, behind sign-in; at a Slovenian
   // address in Slovenian and an English one in English (LOCAL_PATHS)

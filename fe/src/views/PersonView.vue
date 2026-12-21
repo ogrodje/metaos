@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { RouterLink, useRoute } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
+import { navigateTo } from '#imports'
 import { type Account, ACCOUNT_FIELDS } from '@/accounts'
 import { keepUnchanged, useLiveRefresh } from '@/changes'
 import EpisodeCard from '@/components/EpisodeCard.vue'
@@ -15,6 +16,8 @@ import PersonAvatar from '@/components/PersonAvatar.vue'
 import PictureEdit from '@/components/PictureEdit.vue'
 import ProfileEdit from '@/components/ProfileEdit.vue'
 import PersonSignIns, { type MyAccount } from '@/components/PersonSignIns.vue'
+import PersonPosts from '@/components/PersonPosts.vue'
+import WriterSwitch from '@/components/WriterSwitch.vue'
 import SocialLinks from '@/components/SocialLinks.vue'
 import ViewToggle, { type ListView } from '@/components/ViewToggle.vue'
 import { type Episode, EPISODE_FIELDS, episodePath, LIST_PICTURE_FIELDS, type Role, roleName } from '@/episodes'
@@ -22,7 +25,8 @@ import { errorMessage, graphql } from '@/graphql'
 import { IMAGE_FIELDS } from '@/images'
 import { seasonOf, seasonTitle } from '@/lists'
 import { organisationPath, type Work, WORK_FIELDS, workPeriod } from '@/organisations'
-import { type Person, rolesOf, socialLinks } from '@/people'
+import { isPersonId, type Person, personPath, rolesOf, socialLinks } from '@/people'
+import { POST_ITEM_FIELDS, type PostItem, writerPath } from '@/posts'
 import { useQueryState } from '@/query'
 import { personData, shorten, usePageMeta, useSiteUrl } from '@/seo'
 import { useFirstLoad } from '@/ssr'
@@ -37,15 +41,22 @@ interface PersonDetails extends Omit<Person, 'episodes' | 'accounts'> {
   accounts: Account[]
   // Where they work or worked, the team's
   organisations: (Work & { organisation: { id: string, name: string } })[]
+  // Their address, /people/<handle>; whether the team turned writing on for them; their published posts
+  handle: string | null
+  writer: boolean
+  posts: PostItem[]
 }
 
 const auth = useAuthStore()
 const route = useRoute()
+const router = useRouter()
 const { t, dateLocale, path } = useLocale()
 const siteUrl = useSiteUrl()
 
-// The page is for the person in the path when it opens: going to another person opens another page
+// The page is for the person in the path when it opens: going to another person opens another page. At their handle
+// (OG-143), or by their ID or a handle they had, which lead to the one they have now
 const id = String(route.params.id)
+const byHandle = !isPersonId(id)
 
 // Undefined while it loads; null when there's no such person, or none the user may see
 const person = ref<PersonDetails | null>()
@@ -55,24 +66,27 @@ const me = ref<MyAccount | null>()
 const canLinkAccounts = ref(false)
 // The person you are, by your account or your verified email, whose profile you keep (OG-109)
 const myPerson = ref<string | null>(null)
+// Whether you write posts: staff, and members the team turned writing on for (Posts.kt)
+const iWrite = ref(false)
 
 interface PersonPage {
   person: PersonDetails | null
-  me: { person: { id: string } | null, account: MyAccount | null, canLinkAccounts: boolean } | null
+  me: { person: { id: string } | null, account: MyAccount | null, canLinkAccounts: boolean, writer: boolean } | null
 }
 
 // Everything about them, and your account; for anyone not on the team, only their released episodes, and none they
 // recommended nor their sign-ins
 async function fetchPerson(id: string) {
-  return graphql<PersonPage>(`query ($id: ID!) {
-    person(id: $id) {
-      id name bio homepageUrl linkedinUrl twitterUrl instagramUrl facebookUrl githubUrl avatar { ${IMAGE_FIELDS} }
+  return graphql<PersonPage>(`query ($id: ${byHandle ? 'String!' : 'ID!'}) {
+    person: ${byHandle ? 'personByHandle(handle: $id)' : 'person(id: $id)'} {
+      id name handle writer bio homepageUrl linkedinUrl twitterUrl instagramUrl facebookUrl githubUrl avatar { ${IMAGE_FIELDS} }
+      posts { ${POST_ITEM_FIELDS} }
       episodes { episode { ${EPISODE_FIELDS} ${LIST_PICTURE_FIELDS} } roles }
       recommended { ${EPISODE_FIELDS} }
       accounts { ${ACCOUNT_FIELDS} }
       organisations { ${WORK_FIELDS} organisation { id name } }
     }
-    me { person { id } account { id username name email person { id } } canLinkAccounts }
+    me { person { id } account { id username name email person { id } } canLinkAccounts writer }
   }`, { id })
 }
 
@@ -81,6 +95,7 @@ function show(data: PersonPage) {
   me.value = keepUnchanged(me.value, data.me?.account ?? null)
   canLinkAccounts.value = data.me?.canLinkAccounts === true
   myPerson.value = data.me?.person?.id ?? null
+  iWrite.value = data.me?.writer === true
 }
 
 // Only the latest load counts: an earlier one may answer after it
@@ -102,9 +117,22 @@ async function loadPerson(id: string, quietly = false) {
 }
 
 // First as anyone may see them, as the server rendered it
-const first = await useFirstLoad(`person:${id}`, () => fetchPerson(id))
+const first = await useFirstLoad(`person:${byHandle ? '@' : ''}${id}`, () => fetchPerson(id))
 if (first.data) show(first.data)
 error.value = first.error
+
+// Everyone is at their handle, the one they have now: from their ID's address, or a handle they had, for good
+function atTheirHandle(handle: string | null | undefined) {
+  if (!handle || (byHandle && handle === id)) return undefined
+  return { path: path(writerPath(handle)), query: route.query, hash: route.hash }
+}
+const moved = atTheirHandle(first.data?.person?.handle)
+if (moved) await navigateTo(moved, { redirectCode: 301, replace: true })
+// As the team, or a member, sees them once signed in
+watch(() => person.value?.handle, (handle) => {
+  const to = atTheirHandle(handle)
+  if (to) void router.replace(to)
+})
 
 // Again when the user signs in or out: on the team, with all of their episodes, also of someone who isn't on a released
 // one, who was none so far, and loads until it's known; a member, with those in the works, and their own page
@@ -124,6 +152,7 @@ usePageMeta(() => {
   const about = [shown.bio?.replace(/[\s.]+$/, ''), shown.episodes.length ? t('person.onOgrodje', { roles: rolesOf(shown, t) }) : null]
     .filter(Boolean)
   return {
+    path: path(personPath(shown)),
     description: about.length ? shorten(`${about.join('. ')}.`) : null,
     image: shown.avatar,
     structured: personData(shown, siteUrl),
@@ -185,6 +214,14 @@ const hasLinks = computed(() => (person.value ? socialLinks(person.value).length
 
 // Your own page, once you're a member: you keep your profile and picture; the team keeps anyone's (Profiles.kt)
 const mine = computed(() => auth.member && !!person.value && myPerson.value === person.value.id)
+// And you write there, when you're a writer
+const writesHere = computed(() => mine.value && iWrite.value)
+
+// A writer's posts come first (OG-143), and their released episodes are a row of cards under them until all are asked
+// for, or a role is picked; without posts, the page is their episodes as ever
+const hasPosts = computed(() => !!person.value && (person.value.posts.length > 0 || writesHere.value))
+const allReleased = ref(false)
+const condensed = computed(() => hasPosts.value && !allReleased.value && role.value === 'all' && released.value.length > 3)
 const editable = computed(() => auth.team || mine.value)
 const editing = ref(false)
 </script>
@@ -246,6 +283,10 @@ const editing = ref(false)
             </li>
           </ul>
         </FactGroup>
+        <!-- Whether they write posts, which the team turns on and off (Posts.kt) -->
+        <FactGroup v-if="auth.team" :title="t('posts.writing')">
+          <WriterSwitch :person="person" @changed="reloadQuietly"/>
+        </FactGroup>
         <FactGroup v-if="hasLinks || firstOn">
           <dl>
             <Fact v-if="hasLinks" :label="t('person.online')"><span class="icons"><SocialLinks :person="person"/></span></Fact>
@@ -260,7 +301,12 @@ const editing = ref(false)
       </FactPanel>
 
       <div class="main">
-        <p v-if="!person.episodes.length && !person.recommended.length" class="note">{{ t('person.noEpisodes') }}</p>
+        <p v-if="!person.episodes.length && !person.recommended.length && !hasPosts" class="note">
+          {{ t('person.noEpisodes') }}
+        </p>
+
+        <!-- What they wrote, the latest first; on your own page, where you write -->
+        <PersonPosts v-if="hasPosts" :posts="person.posts" :handle="person.handle" :writes-here="writesHere"/>
 
         <section v-if="comingUp.length" aria-labelledby="coming-up">
           <div class="heading">
@@ -274,11 +320,17 @@ const editing = ref(false)
 
         <section v-if="released.length" aria-labelledby="released">
           <div class="heading">
-            <h2 id="released">{{ t('person.released') }}</h2>
+            <h2 id="released">{{ hasPosts ? t('person.onOgrodjeHeading') : t('person.released') }}</h2>
             <span class="count">{{ released.length }}</span>
-            <ViewToggle v-model="view" class="view"/>
+            <button v-if="condensed" type="button" class="text-button more" @click="allReleased = true">
+              {{ t('people.showAll', { n: released.length }, released.length) }}
+            </button>
+            <ViewToggle v-else v-model="view" class="view"/>
           </div>
-          <ul v-if="view === 'grid'" class="episode-cards">
+          <ul v-if="condensed" class="episode-cards">
+            <EpisodeCard v-for="on in released.slice(0, 3)" :key="on.episode.id" :episode="on.episode" :role="t('person.as', { roles: on.as })"/>
+          </ul>
+          <ul v-else-if="view === 'grid'" class="episode-cards">
             <EpisodeCard v-for="on in released" :key="on.episode.id" :episode="on.episode" :role="t('person.as', { roles: on.as })"/>
           </ul>
           <template v-for="group in bySeason" v-else :key="group.title">

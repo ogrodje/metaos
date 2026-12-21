@@ -18,6 +18,8 @@ export type Team = 'FOUNDER' | 'ACTIVE' | 'PAST' | 'NONE'
 export interface Person {
   id: string
   name: string
+  // Their address, /people/<handle> (everyone has one, Posts.kt), when a query asks for it
+  handle?: string | null
   // A line about who they are, e.g. their role and company
   bio: string | null
   homepageUrl: string | null
@@ -35,14 +37,19 @@ export interface Person {
   accounts?: Account[]
 }
 
-/** A person's page */
-export function personPath(person: Pick<Person, 'id'>) {
-  return `/people/${person.id}`
+/** Whether a person's address is by their ID rather than their handle, which is never as long */
+export function isPersonId(value: string) {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)
+}
+
+/** A person's page: at their handle, which everyone has (Posts.kt), else by their ID, which leads there */
+export function personPath(person: Pick<Person, 'id'> & { handle?: string | null }) {
+  return `/people/${person.handle ?? person.id}`
 }
 
 /** The fields of a Person, for a query */
 export const PERSON_FIELDS = `
-  id name bio homepageUrl linkedinUrl twitterUrl instagramUrl facebookUrl githubUrl avatar { ${IMAGE_FIELDS} } team
+  id name handle bio homepageUrl linkedinUrl twitterUrl instagramUrl facebookUrl githubUrl avatar { ${IMAGE_FIELDS} } team
   episodes { episode { id code title } roles }
 `
 

@@ -107,7 +107,7 @@ async function loadMaking(load: number, quietly: boolean) {
       inProduction { ${EPISODE_FIELDS} }
       episodes { status }
       ideas { id }
-      recentChanges(limit: 60) { ${CHANGE_FIELDS} about { kind id name code } }
+      recentChanges(limit: 60) { ${CHANGE_FIELDS} about { kind id name code path } }
     }`)
     if (load !== loads) return
     making.value = keepUnchanged(making.value, { upcoming: data.upcomingRecordings, inProduction: data.inProduction })

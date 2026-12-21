@@ -174,6 +174,8 @@ class DetailsGraphQL(
     private val episodePeople: EpisodePeopleRepository,
     private val history: History,
     private val accounts: Accounts,
+    private val posts: Posts,
+    private val handles: Handles,
 ) {
 
     // A released episode's page is anyone's, as the Episodes page lists it; any other is members' (without what's the
@@ -186,15 +188,20 @@ class DetailsGraphQL(
     @PreAuthorize(SIGNED_IN)
     fun session(@Argument id: UUID): Session? = sessionRepository.findByIdOrNull(id)
 
-    // So is the page of someone on a released episode, as the People page lists them; a member's of someone on an
-    // episode in the works too, and their own; anyone else's is the team's
+    // So is the page of someone on a released episode, as the People page lists them, and a writer's with a published
+    // post (Posts.kt); a member's of someone on an episode in the works too, and their own; anyone else's is the team's
     @QueryMapping
-    fun person(@Argument id: UUID): Person? =
-        peopleRepository.findByIdOrNull(id)?.takeIf { person ->
-            val member = memberReads()
-            signedIn() || member && accounts.signedInPerson()?.id == person.id ||
-                episodePeople.findByPersonWithEpisode(person).any { it.visible(member) }
-        }
+    fun person(@Argument id: UUID): Person? = peopleRepository.findByIdOrNull(id)?.takeIf(::visible)
+
+    // The same, by their handle, now or before (Handles)
+    @QueryMapping
+    fun personByHandle(@Argument handle: String): Person? = handles.find(handle)?.takeIf(::visible)
+
+    private fun visible(person: Person): Boolean {
+        val member = memberReads()
+        return signedIn() || member && accounts.signedInPerson()?.id == person.id || posts.writes(person) ||
+            episodePeople.findByPersonWithEpisode(person).any { it.visible(member) }
+    }
 
     @SchemaMapping(typeName = "Episode")
     fun machineSummary(episode: Episode): String? = episode.machineSummary.takeIf { signedIn() }

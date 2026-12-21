@@ -13,6 +13,7 @@ export default defineEventHandler((event) => {
     'Disallow: /clips',
     'Disallow: /youtube',
     'Disallow: /search',
+    'Disallow: /write',
     'Disallow: /sessions/',
     'Disallow: /organizacije',
     'Disallow: /en/organisations',

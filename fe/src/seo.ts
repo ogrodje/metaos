@@ -3,6 +3,7 @@ import { useHead, useRuntimeConfig, useSeoMeta } from '#imports'
 import { type Episode, episodePath, links } from '@/episodes'
 import { type Image, src } from '@/images'
 import { type Person, personPath, socialLinks } from '@/people'
+import { type Post, postDate } from '@/posts'
 
 // What search engines and link previews (Discord, Slack, X, ...) show for a page, beyond its title (title.ts): what it's
 // about in a sentence, its picture, and what it is, as schema.org's structured data. All in the page the server renders,
@@ -122,7 +123,7 @@ export function episodeData(
     actor: episode.people.filter((person) => person.roles.some((role) => ON_AIR.has(role))).map((person) => ({
       '@type': 'Person',
       name: person.name,
-      url: url(personPath({ id: person.personId })),
+      url: url(personPath({ id: person.personId, handle: person.handle })),
     })),
     sameAs: links(episode).map((link) => link.url),
   }
@@ -138,5 +139,26 @@ export function personData(person: Omit<Person, 'episodes'>, url: (path: string)
     ...(person.bio ? { description: person.bio } : {}),
     ...(person.avatar ? { image: src(person.avatar, 640) } : {}),
     sameAs: socialLinks(person).map((link) => link.url),
+  }
+}
+
+/** A published post as schema.org's BlogPosting, by its author */
+export function postData(
+  post: Pick<Post, 'title' | 'summary' | 'body' | 'path' | 'cover' | 'language' | 'firstPublishedAt' | 'publishedAt' | 'updatedAt' | 'editedAt' | 'author'>,
+  url: (path: string) => string,
+) {
+  const about = post.summary ?? plainText(post.body)
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'BlogPosting',
+    headline: post.title,
+    ...(post.path ? { url: url(post.path), mainEntityOfPage: url(post.path) } : {}),
+    ...(about ? { description: shorten(about) } : {}),
+    ...(postDate(post) ? { datePublished: postDate(post) } : {}),
+    ...(post.editedAt ? { dateModified: post.editedAt } : {}),
+    ...(post.cover ? { image: previewOf(post.cover).url } : {}),
+    inLanguage: post.language,
+    ...(post.author ? { author: { '@type': 'Person', name: post.author.name, url: url(personPath(post.author)) } } : {}),
+    publisher: { '@type': 'Organization', name: 'Ogrodje', url: 'https://ogrodje.si' },
   }
 }

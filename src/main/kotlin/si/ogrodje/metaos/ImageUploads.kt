@@ -78,14 +78,14 @@ class ImageUploads(
         require(contentType in IMAGE_TYPES) { "A picture is PNG, JPEG, WebP or GIF: image/png, image/jpeg, image/webp or image/gif" }
         require(size in 1..MAX_IMAGE_BYTES) { "A picture is up to ${MAX_IMAGE_BYTES / 1024 / 1024} MB" }
         val id = UUID.randomUUID()
-        transaction.executeWithoutResult { started(id, size) }
+        transaction.executeWithoutResult { started(id, size.toLong()) }
         val upload = storage().uploadUrl(uploadPath(id), contentType, UPLOAD_FOR)
         return ImageUploadDto(id, upload.url.toString(), upload.headers.map { (name, value) -> HeaderDto(name, value) }, upload.expires.toString())
     }
 
     // Kept, so a member who isn't staff starts only so many an hour, whichever pod they ask (one at a time, by a lock on
     // them), and so the file keeps to its size when it's set ([withinSize])
-    private fun started(id: UUID, size: Int) {
+    private fun started(id: UUID, size: Long) {
         val user = currentJwt()?.subject
         if (user != null && !teamView()) {
             jdbc.queryForList("select pg_advisory_xact_lock(hashtext('image_uploads'), hashtext(?))", user)
@@ -165,6 +165,18 @@ class ImageUploads(
         val image = images.publish(from)
         transaction.executeWithoutResult { organisations.find(organisationId).logoImageId = image.id }
         images.toDto(image)
+    }
+
+    /**
+     * Publishes a picture of any size for a post (Posts.kt), from an upload, inline data or the web. One that wasn't an
+     * upload counts among a member's uploads too, which only so many start an hour.
+     */
+    fun postPicture(from: PictureFrom): Image = uploaded(from) {
+        require(from is PictureFrom.Upload || from is PictureFrom.Data || from is PictureFrom.Url) {
+            "A post's picture is an upload, inline data or one on the web"
+        }
+        if (from !is PictureFrom.Upload) transaction.executeWithoutResult { started(UUID.randomUUID(), (from as? PictureFrom.Data)?.bytes?.size?.toLong() ?: 0) }
+        images.publish(from)
     }
 
     /** Takes the organisation's logo off it; the one it had */

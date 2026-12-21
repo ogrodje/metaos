@@ -57,7 +57,14 @@ data class EpisodeDetailsDto(
     val tinySummary: String?,
     val machineSummary: String?,
 )
-data class EpisodePersonDto(val personId: UUID?, val name: String, val email: String?, val roles: List<Role>)
+data class EpisodePersonDto(
+    val personId: UUID?,
+    val name: String,
+    val email: String?,
+    val roles: List<Role>,
+    // Their address, /people/<handle>
+    val handle: String? = null,
+)
 
 fun Episode.toDto() = EpisodeDto(
     id = id, code = code, title = title, status = status, sessionId = session?.id, show = show?.name,
@@ -82,7 +89,7 @@ val Episode.label get() = code ?: "\"$title\""
 
 private fun Person.onEpisode(assignments: List<EpisodePerson>) = onEpisodeAs(assignments.map { it.role })
 
-private fun Person.onEpisodeAs(roles: List<Role>) = EpisodePersonDto(id, name, email, roles.sorted())
+private fun Person.onEpisodeAs(roles: List<Role>) = EpisodePersonDto(id, name, email, roles.sorted(), handle)
 
 // One entry per person, with all of their roles on the episode; hosts first
 fun List<EpisodePerson>.toEpisodePersonDtos(): List<EpisodePersonDto> = map { it.person to it.role }.toEpisodePersonDtos()

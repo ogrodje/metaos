@@ -41,6 +41,31 @@ type Query {
     person(id: ID!): Person
 
     """
+    A person by their handle, their address at /people/<handle>, or one they had (then Person.handle is the one they
+    have now, where the page goes); null when there's none, or when whoever's asking may not see them, as with person. A
+    writer with a published post is anyone's to see.
+    """
+    personByHandle(handle: String!): Person
+
+    "A post by its ID, when whoever's asking may see it: anyone a published one that isn't hidden, its author and staff any"
+    post(id: ID!): Post
+
+    """
+    A post by its address, /people/<handle>/<slug>, or one it had (its handle and slug are then the ones it has now, where
+    the page goes); null when there's none, or whoever's asking may not see it
+    """
+    postAt(handle: String!, slug: String!): PostAt
+
+    "The published posts, the newest first: limit of them (up to 100), past offset"
+    posts(limit: Int! = 20, offset: Int! = 0): [Post!]!
+
+    "The signed-in member's own posts, drafts and all, the latest changed first. Needs a member."
+    myPosts: [Post!]!
+
+    "Published posts staff hid, the latest hidden first. Needs a signed-in user."
+    hiddenPosts: [Post!]!
+
+    """
     Episodes (ideas too), people and recording sessions that match the text, the best first, at most limit of each (up
     to 100). An episode code, however it's typed (S05E08, s5e8, 5x08), or an episode's ID finds that episode on its own,
     and a season (S04) its episodes. Case and diacritics don't matter, and the start of a word is enough. Needs a
@@ -379,6 +404,55 @@ type Mutation {
     setOrganisationLogo(organisationId: ID!, upload: ID!, name: String!): Image!
     "Take the organisation's logo off it; the one it had"
     removeOrganisationLogo(organisationId: ID!): Image
+
+    """
+    Start a post, as a draft only its author sees, in Markdown. Writers only: staff, and members the team turned writing
+    on for (setPersonWriter). A writer without a handle gets one from their name.
+    """
+    createPost(title: String!, summary: String, body: String, language: String): Post!
+    """
+    Save the draft of one of your posts: what's left out stays as it is, empty text clears a summary.
+    With version, the draft's as you last had it, a save is refused once another was saved meanwhile. Writers only.
+    """
+    savePostDraft(
+        id: ID!, version: Int, title: String, summary: String, body: String, language: String,
+        removeCover: Boolean = false
+    ): Post!
+    """
+    Publish one of your posts: its draft becomes what anyone sees, at once, at /people/<handle>/<slug>. Its slug comes from
+    its title the first time, unless one's given; given later, the old one leads to it still. Writers only.
+    """
+    publishPost(id: ID!, slug: String): Post!
+    "Take one of your published posts off the site; it stays yours, to publish again"
+    unpublishPost(id: ID!): Post!
+    """
+    Archive one of your published posts that's no longer current: it stays at its address, which says it's archived,
+    listed apart on your page and out of your feed, and takes no more votes. Its author's.
+    """
+    archivePost(id: ID!): Post!
+    "Take one of your posts out of the archive: current again, in your feed, taking votes. Its author's."
+    unarchivePost(id: ID!): Post!
+    "Throw away what you wrote in one of your posts since it was published; one never published is deleted instead"
+    discardPostDraft(id: ID!): Post!
+    "Delete one of your posts, its draft too"
+    deletePost(id: ID!): Boolean!
+    """
+    Publish an upload, of a file called name, as a picture in one of your posts: it's public at once, at its URL, with
+    the Markdown to put in the post. As its cover, the draft's cover too. Writers only. The upload is gone afterwards.
+    """
+    addPostImage(id: ID!, upload: ID!, name: String!, alt: String, cover: Boolean = false): PostImage!
+    "Change your handle, your address at /people/<handle>; the one you had leads to you still. Writers only."
+    setMyHandle(handle: String!): Person!
+    "Vote on a published post as yourself: UP, DOWN, or NONE to take your vote back; not on your own. Its votes then."
+    voteOnPost(id: ID!, vote: Vote!): Votes!
+    "Turn writing posts on or off for a person. Staff only."
+    setPersonWriter(personId: ID!, writer: Boolean!): Person!
+    "Change a person's handle, their address at /people/<handle>; the one they had leads to them still. Staff only."
+    setPersonHandle(personId: ID!, handle: String!): Person!
+    "Hide a post that shouldn't be on the site, saying why, which its author sees. Staff only."
+    hidePost(id: ID!, reason: String!): Post!
+    "Show a hidden post again. Staff only."
+    unhidePost(id: ID!): Post!
     """
     Start uploading a video or audio file for an episode, of size bytes, up to 50 GB: video (MP4 or MOV) for a video,
     audio (MP3, M4A, WAV or FLAC) for an audio. The browser sends it straight to MetaOS's bucket, then addEpisodeMedia
@@ -1418,6 +1492,8 @@ type ChangeSubject {
     name: String!
     "An episode's code, once it has one"
     code: String
+    "Where it is on the site: a person's page, at their handle, or a post's, once it's published"
+    path: String
 }
 
 "One field of a change. From and to are null when there's nothing short to show, e.g. for a summary."
@@ -1538,6 +1614,8 @@ enum EpisodeStatus {
 
 type EpisodePerson {
     personId: ID!
+    "Their address, /people/<handle>"
+    handle: String
     name: String!
     roles: [Role!]!
     "Their picture, as their avatar"
@@ -1569,6 +1647,8 @@ type CurrentUser {
     member: Boolean!
     "Whether they're staff, who use MetaOS: the team's data, changes and MCP"
     staff: Boolean!
+    "Whether they write posts: staff, and members the team turned writing on for, once they're a person in MetaOS"
+    writer: Boolean!
 }
 
 """
@@ -1607,8 +1687,10 @@ enum ChangeKind {
     DROPBOX_FOLDER
     "A comment written, edited or deleted"
     COMMENT
-    "A vote on an idea cast, changed or taken back"
+    "A vote on an idea or a post cast, changed or taken back"
     VOTE
+    "A post published, changed, unpublished, hidden or deleted"
+    POST
     "A sign-in linked to a person or unlinked"
     ACCOUNT
     "A video or audio file uploaded, changed or removed"
@@ -1658,6 +1740,12 @@ type Person {
     organisations: [OrganisationPerson!]!
     "Whether they're on Ogrodje's team, as the team says; null when their roles on episodes tell"
     team: Team
+    "Their address, /people/<handle>: everyone has one, from their name unless it was changed"
+    handle: String
+    "Whether the team turned writing posts on for them; staff write anyway"
+    writer: Boolean!
+    "Their published posts, the newest first"
+    posts: [Post!]!
 }
 
 "Whether someone is on Ogrodje's team, in the order the People page lists it"
@@ -2267,4 +2355,84 @@ type ClipSource {
     transcription: Transcription
     "What it still needs, while it isn't ready"
     missing: String
+}
+
+"Where a post is: written and never published, published, or taken off by its author since"
+enum PostStatus {
+    DRAFT
+    PUBLISHED
+    UNPUBLISHED
+}
+
+"""
+A writer's post (OG-143, Posts.kt), in Markdown, as it's published; to its author also what they're writing. One never
+published goes by its draft's title and body, as it has none of its own yet.
+"""
+type Post {
+    id: ID!
+    "Its author; null once they're deleted"
+    author: Person
+    "Where it is on the site, /people/<handle>/<slug>, once it's published"
+    path: String
+    slug: String
+    status: PostStatus!
+    title: String!
+    summary: String
+    "Markdown"
+    body: String!
+    cover: Image
+    "sl or en"
+    language: String!
+    "When it went on the site this time; null while it isn't on it"
+    publishedAt: String
+    "When it was first published, which it's dated by"
+    firstPublishedAt: String
+    "When what's published last changed, once it was published"
+    editedAt: String
+    "Whether its author archived it: still at its address, no longer current, taking no more votes"
+    archived: Boolean!
+    "When its author archived it"
+    archivedAt: String
+    "When it or its draft last changed"
+    updatedAt: String
+    "Whether staff hid it"
+    hidden: Boolean!
+    "Why staff hid it: its author's and staff's"
+    hiddenReason: String
+    "What its author wrote and hasn't published: theirs only"
+    draft: PostDraft
+    "Whether it's the signed-in user's"
+    mine: Boolean!
+    "Its votes: the score is anyone's, who voted the team's"
+    votes: Votes!
+}
+
+"What a post's author is writing and hasn't published"
+type PostDraft {
+    title: String!
+    summary: String
+    body: String!
+    cover: Image
+    language: String!
+    "Sent back with the next save, which is refused once another was saved meanwhile"
+    version: Int!
+    savedAt: String!
+}
+
+"A post found by its address, and its address as it is now"
+type PostAt {
+    post: Post!
+    handle: String!
+    slug: String!
+}
+
+"A picture published for a post"
+type PostImage {
+    image: Image!
+    "The picture as the post shows it: a copy at most 1280 px wide, or the original"
+    url: String!
+    "What to put in the post's Markdown"
+    markdown: String!
+    "The post, its cover set when it was one"
+    post: Post!
 }

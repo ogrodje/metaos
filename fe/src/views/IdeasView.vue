@@ -42,7 +42,7 @@ async function loadIdeas(quietly = false) {
   }
   if (!auth.member) return
   try {
-    const data = await graphql<{ ideas: Idea[] }>(`{ ideas { ${EPISODE_FIELDS} addedDate recommendedBy { id name avatar { ${IMAGE_FIELDS} } } ${VOTE_FIELDS} } }`)
+    const data = await graphql<{ ideas: Idea[] }>(`{ ideas { ${EPISODE_FIELDS} addedDate recommendedBy { id name handle avatar { ${IMAGE_FIELDS} } } ${VOTE_FIELDS} } }`)
     if (load !== loads) return
     ideas.value = keepUnchanged(ideas.value, data.ideas)
     error.value = undefined

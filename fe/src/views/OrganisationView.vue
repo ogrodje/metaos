@@ -35,7 +35,7 @@ import { useLocale } from '@/useLocale'
 
 /** An organisation with who works there and the episodes it supported, for its page */
 interface OrganisationDetails extends Organisation {
-  people: (Work & { person: { id: string, name: string, avatar: Image | null } })[]
+  people: (Work & { person: { id: string, name: string, handle: string | null, avatar: Image | null } })[]
   episodes: Episode[]
   events: TeamEvent[]
   eventScrapes: EventScrape[]
@@ -62,7 +62,7 @@ async function load(quietly = false) {
     const data = await graphql<{ organisation: OrganisationDetails | null }>(`query ($id: ID!) {
       organisation(id: $id) {
         ${ORGANISATION_FIELDS}
-        people { ${WORK_FIELDS} person { id name avatar { ${IMAGE_FIELDS} } } }
+        people { ${WORK_FIELDS} person { id name handle avatar { ${IMAGE_FIELDS} } } }
         episodes { ${EPISODE_FIELDS} ${LIST_PICTURE_FIELDS} }
         events { ${TEAM_EVENT_FIELDS} }
         eventScrapes { ${EVENT_SCRAPE_FIELDS} }

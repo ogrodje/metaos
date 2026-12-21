@@ -16,7 +16,7 @@ export interface Account {
   name: string | null
   email: string | null
   emailVerified: boolean
-  person: { id: string, name: string } | null
+  person: { id: string, name: string, handle?: string | null } | null
   linkedHow: AccountLink | null
   linkedAt: string | null
   // By name; null when its email did
@@ -25,7 +25,7 @@ export interface Account {
 }
 
 /** An account's fields, for a query */
-export const ACCOUNT_FIELDS = 'id username name email emailVerified person { id name } linkedHow linkedAt linkedBy createdAt'
+export const ACCOUNT_FIELDS = 'id username name email emailVerified person { id name handle } linkedHow linkedAt linkedBy createdAt'
 
 export const LINK_ACCOUNT = `mutation ($id: ID!, $person: ID!) { account: linkAccount(id: $id, person: $person) { ${ACCOUNT_FIELDS} } }`
 export const UNLINK_ACCOUNT = `mutation ($id: ID!) { account: unlinkAccount(id: $id) { ${ACCOUNT_FIELDS} } }`

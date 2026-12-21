@@ -1,6 +1,7 @@
 package si.ogrodje.metaos
 
 import jakarta.persistence.*
+import org.hibernate.annotations.Generated
 import org.hibernate.annotations.SoftDelete
 import org.hibernate.annotations.SoftDeleteType
 import org.springframework.data.jpa.repository.JpaRepository
@@ -37,6 +38,14 @@ class Person(
 
     // Whether they're on Ogrodje's team, as the team says; without it, their roles tell (the People page's kindOf)
     @Enumerated(EnumType.STRING) @Column(columnDefinition = "text") var team: Team? = null
+
+    // Their address, /people/<handle> (Posts.kt): everyone has one, which Postgres makes from their name as they're added
+    // (handle_for, V57) and Hibernate reads back; changed through Handles.set only
+    @Generated(event = [org.hibernate.generator.EventType.INSERT])
+    @Column(columnDefinition = "text") var handle: String? = null
+
+    // Whether they write posts, as staff turned it on; staff write anyway (Posts.kt)
+    @Column(nullable = false) var writer: Boolean = false
 
     fun setSocialLink(network: SocialNetwork, url: String?) {
         require(url == null || network.accepts(url)) { "$url is not a $network URL" }
@@ -114,6 +123,7 @@ class EpisodePerson(
 
 interface PeopleRepository : JpaRepository<Person, UUID> {
     fun findByEmail(email: String): Person?
+    fun findByHandle(handle: String): Person?
 
     // Soft-deleted people are hidden from JPA queries, so finding and restoring one takes native SQL
     @Query("select count(*) > 0 from people where id = :id and deleted_at is not null", nativeQuery = true)

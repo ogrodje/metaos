@@ -87,6 +87,9 @@ export default defineNuxtConfig({
     '/zasebnost': PUBLIC,
     '/vizija': PUBLIC,
     '/navodila': PUBLIC,
+    // A writer's own, not the team's: who's writing is who's asking (Posts.kt)
+    '/write': TEAM,
+    '/write/**': TEAM,
     '/ideas': TEAM,
     '/transcriptions': TEAM,
     '/clips': TEAM,
@@ -107,6 +110,8 @@ export default defineNuxtConfig({
     '/en/zasebnost': PUBLIC,
     '/en/vizija': PUBLIC,
     '/en/navodila': PUBLIC,
+    '/en/write': TEAM,
+    '/en/write/**': TEAM,
     '/en/ideas': TEAM,
     '/en/transcriptions': TEAM,
     '/en/clips': TEAM,

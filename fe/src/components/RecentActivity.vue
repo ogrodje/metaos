@@ -25,7 +25,8 @@ function pathOf(subject: ChangeSubject) {
   if (subject.kind === 'EPISODE') return path(episodePath(subject))
   if (subject.kind === 'SESSION') return path(sessionPath(subject))
   if (subject.kind === 'ORGANISATION') return path(organisationPath(subject))
-  return path(personPath(subject))
+  if (subject.kind === 'POST') return path(subject.path ?? `/write/${subject.id}`)
+  return path(subject.path ?? personPath(subject))
 }
 
 // Today's by the time, the rest by the day
