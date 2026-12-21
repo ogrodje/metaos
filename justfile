@@ -248,6 +248,43 @@ registry-login:
       jq -r '.auths["ams.vultrcr.com"].auth' | base64 -d)
     printf '%s' "${login#*:}" | docker login ams.vultrcr.com --username "${login%%:*}" --password-stdin
 
+# The Vultr registry's retention (infra/elysium/README.md, Images): each repository keeps the two images pushed last,
+# tagged or not, and Vultr deletes the rest daily. Vultr's API, as its Terraform provider has none of it; again sets
+# it as this says, changing nothing when it is so. `dry-run` asks Vultr what a run would delete now, deleting nothing
+registry-retention mode="apply":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    auth="Authorization: Bearer ${VULTR_API_KEY:?VULTR_API_KEY: secretspec set VULTR_API_KEY}"
+    api=https://api.vultr.com/v2
+    id=$(curl -sSf -H "$auth" $api/registries | jq -r '.registries[] | select(.name == "ogrodje") | .id')
+    keep=2
+    rule=$(jq -nc --argjson n $keep '{rule_type: "artifacts pushed", count: $n, repository_action: "matches",
+      repository_match: "**", tag_action: "matches", tag_match: "**", untagged: true}')
+    case "{{mode}}" in
+      apply)
+        rules=$(curl -sS -H "$auth" "$api/registry/$id/retention/rules" | jq -c '.retention_rules // []')
+        ours=$(jq --argjson n $keep '[.[] | select((.disabled | not) and .template == "latestPushedK"
+          and .params.latestPushedK == $n and .scope_selectors.repository[0].pattern == "**"
+          and .tag_selectors[0].pattern == "**" and (.tag_selectors[0].extras | fromjson | .untagged))] | length' <<<"$rules")
+        if [ "$(jq length <<<"$rules")" = 1 ] && [ "$ours" = 1 ]; then
+          echo "Retention: keeps the $keep images pushed last in each repository, as it is"
+        else
+          for r in $(jq -r '.[].id' <<<"$rules"); do
+            curl -sSf -X DELETE -H "$auth" "$api/registry/$id/retention/rules/$r"
+          done
+          curl -sSf -X POST -H "$auth" -H 'Content-Type: application/json' -d "$rule" \
+            "$api/registry/$id/retention/rules" | jq -c '{id, template, params, scope_selectors, tag_selectors}'
+        fi
+        curl -sSf -X PUT -H "$auth" -H 'Content-Type: application/json' -d '{"cron": "daily"}' \
+          "$api/registry/$id/retention/schedule" | jq -c .
+        ;;
+      dry-run)
+        curl -sSf -X POST -H "$auth" -H 'Content-Type: application/json' -d '{"dry_run": true}' \
+          "$api/registry/$id/retention/executions" | jq -c .
+        ;;
+      *) echo "just registry-retention [apply|dry-run]" >&2; exit 1 ;;
+    esac
+
 # A read-only login of the Vultr registry for Fencer's Container Registry scanning, which scans each image's `latest`
 # (master's), written to a file only you can read, to copy into Fencer (Admin → Integrations → Container Registry:
 # URL ams.vultrcr.com/ogrodje) and then delete: Fencer keeps it, we don't. It doesn't run out; as every Vultr login,

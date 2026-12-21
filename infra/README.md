@@ -141,4 +141,6 @@ The states' bucket is made by a stack, so the first applies go in this order:
 - **Sentry:** project `metaos` of organization `ogrodje`, its uptime check of `https://ogrodje.si/readyz` and its
   alerts, made in Sentry's pages (CLAUDE.md, Sentry): the SDKs need only its DSN.
 - **The servers:** ogrodje-one (its kubelet) and low.
+- **Vultr's registry's retention:** each repository keeps its two latest images (`just registry-retention`,
+  infra/elysium/README.md, Images), as Vultr's Terraform provider has no retention.
 - **MetaOS's own Deployments:** `k8s/base`, rolled out by `deploy.yml` with each change.
