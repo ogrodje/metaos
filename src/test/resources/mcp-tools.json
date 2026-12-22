@@ -1411,7 +1411,7 @@
       "readOnlyHint" : true,
       "title" : "Get episode transcript"
     },
-    "description" : "An episode's transcripts, latest first, each of one of its files, in a language, by a provider (google or soniox), with what was said, a line a stretch, each from where it starts: [h:mm:ss] text, or [h:mm:ss] Speaker 1: text where the provider tells speakers apart (Soniox), by their names once they're named. Also its files' transcriptions that are on (QUEUED, with its place in line, STARTING, RECOGNIZING), or that failed or were cancelled last",
+    "description" : "An episode's transcripts, latest first, each of one of its files, in a language, by a provider (google or soniox), with what was said, a line a stretch, each from where it starts: [h:mm:ss] text, or [h:mm:ss] Speaker 1: text where the provider tells speakers apart (Soniox), by their names once they're named, and as it's been corrected (update_transcript_segment; get_transcript_segments has the segments to correct). Also its files' transcriptions that are on (QUEUED, with its place in line, STARTING, RECOGNIZING), or that failed or were cancelled last",
     "inputSchema" : {
       "$schema" : "https://json-schema.org/draft/2020-12/schema",
       "properties" : {
@@ -1658,6 +1658,46 @@
       "type" : "object"
     },
     "title" : "Get show"
+  },
+  "get_transcript_segments" : {
+    "annotations" : {
+      "destructiveHint" : false,
+      "idempotentHint" : true,
+      "openWorldHint" : false,
+      "readOnlyHint" : true,
+      "title" : "Get transcript segments"
+    },
+    "description" : "A transcript's segments to correct what was said: each stretch with its ID (its place, which corrections never change), start and end in seconds, speaker label, text and revision, which update_transcript_segment wants as it was read; and, once corrected, what the provider heard. All of them, or those between from and to, or that contain a text (any case), at most limit",
+    "inputSchema" : {
+      "$schema" : "https://json-schema.org/draft/2020-12/schema",
+      "properties" : {
+        "contains" : {
+          "description" : "Only the segments that contain this text, in any case",
+          "type" : "string"
+        },
+        "from" : {
+          "description" : "Only from this time: seconds, or [h:]mm:ss",
+          "type" : "string"
+        },
+        "id" : {
+          "description" : "The transcript's ID, from get_episode_transcript",
+          "format" : "uuid",
+          "type" : "string"
+        },
+        "limit" : {
+          "description" : "At most this many segments; 200 by default, up to 5,000",
+          "format" : "int32",
+          "type" : "integer"
+        },
+        "to" : {
+          "description" : "Only up to this time: seconds, or [h:]mm:ss",
+          "type" : "string"
+        }
+      },
+      "required" : [ "id" ],
+      "type" : "object"
+    },
+    "title" : "Get transcript segments"
   },
   "get_transcription" : {
     "annotations" : {
@@ -3135,6 +3175,29 @@
     },
     "title" : "List shows"
   },
+  "list_transcript_edits" : {
+    "annotations" : {
+      "destructiveHint" : false,
+      "idempotentHint" : true,
+      "openWorldHint" : false,
+      "readOnlyHint" : true,
+      "title" : "List transcript edits"
+    },
+    "description" : "The corrections made to a transcript, the oldest first: each with its segment, what it said and who said it before and after, who made it and when, the change it was made in (undo_transcript_change undoes that) and when it was undone, if it was",
+    "inputSchema" : {
+      "$schema" : "https://json-schema.org/draft/2020-12/schema",
+      "properties" : {
+        "id" : {
+          "description" : "The transcript's ID, from get_episode_transcript",
+          "format" : "uuid",
+          "type" : "string"
+        }
+      },
+      "required" : [ "id" ],
+      "type" : "object"
+    },
+    "title" : "List transcript edits"
+  },
   "list_transcriptions" : {
     "annotations" : {
       "destructiveHint" : false,
@@ -3897,6 +3960,49 @@
       "type" : "object"
     },
     "title" : "Render clip"
+  },
+  "replace_in_transcript" : {
+    "annotations" : {
+      "destructiveHint" : true,
+      "idempotentHint" : true,
+      "openWorldHint" : false,
+      "readOnlyHint" : false,
+      "title" : "Replace in transcript"
+    },
+    "description" : "Find and replace in what a transcript says, e.g. for a name the provider misheard: in every segment it's in, all or nothing, each keeping its timing. With dryRun it only lists the segments it matches, as they would be, and how many times: look at those first. Answers with how many segments it changed, and the change's ID for undo_transcript_change. The text is found as it is, or as a regular expression (Java's), whose groups the replacement has as $1",
+    "inputSchema" : {
+      "$schema" : "https://json-schema.org/draft/2020-12/schema",
+      "properties" : {
+        "dryRun" : {
+          "description" : "Only list what it matches, changing nothing; false by default",
+          "type" : "boolean"
+        },
+        "find" : {
+          "description" : "What to find",
+          "type" : "string"
+        },
+        "id" : {
+          "description" : "The transcript's ID, from get_episode_transcript",
+          "format" : "uuid",
+          "type" : "string"
+        },
+        "ignoreCase" : {
+          "description" : "Find it in any case; false by default",
+          "type" : "boolean"
+        },
+        "regex" : {
+          "description" : "Find it as a regular expression; false by default",
+          "type" : "boolean"
+        },
+        "replacement" : {
+          "description" : "What to put in its place; empty to take it out",
+          "type" : "string"
+        }
+      },
+      "required" : [ "id", "find", "replacement" ],
+      "type" : "object"
+    },
+    "title" : "Replace in transcript"
   },
   "restore_episode" : {
     "annotations" : {
@@ -4863,7 +4969,7 @@
       "readOnlyHint" : false,
       "title" : "Transcribe episode"
     },
-    "description" : "Transcribe one of an episode's files, in a durable workflow on Temporal, by a provider: google, Google's Speech-to-Text (model long, in the EU), which doesn't punctuate Slovenian or tell speakers apart, or soniox, Soniox (stt-async-v5, in the US), which does both. By default its full audio, else its full video, in the language its show's episodes are spoken in (Slovenian; Borderless's English) unless told another. It takes minutes for an episode, or with Google up to a day in a batch, for a fifth of the price; a provider transcribes a few files at once, and the rest wait their turn. list_transcriptions and get_episode_transcript say how it's going, and the latter reads it once it's done; cancel_transcription stops it. A file has a transcript by each provider, to compare them; one it has is transcribed again by that provider only with replace, which replaces it",
+    "description" : "Transcribe one of an episode's files, in a durable workflow on Temporal, by a provider: google, Google's Speech-to-Text (model long, in the EU), which doesn't punctuate Slovenian or tell speakers apart, or soniox, Soniox (stt-async-v5, in the US), which does both. By default its full audio, else its full video, in the language its show's episodes are spoken in (Slovenian; Borderless's English) unless told another. It takes minutes for an episode, or with Google up to a day in a batch, for a fifth of the price; a provider transcribes a few files at once, and the rest wait their turn. list_transcriptions and get_episode_transcript say how it's going, and the latter reads it once it's done; cancel_transcription stops it. A file has a transcript by each provider, to compare them; one it has is transcribed again by that provider only with replace, which replaces it, and the corrections made to it (update_transcript_segment, replace_in_transcript), of which it warns",
     "inputSchema" : {
       "$schema" : "https://json-schema.org/draft/2020-12/schema",
       "properties" : {
@@ -4919,6 +5025,29 @@
       "type" : "object"
     },
     "title" : "Unarchive post"
+  },
+  "undo_transcript_change" : {
+    "annotations" : {
+      "destructiveHint" : true,
+      "idempotentHint" : true,
+      "openWorldHint" : false,
+      "readOnlyHint" : false,
+      "title" : "Undo transcript change"
+    },
+    "description" : "Undo the corrections of one change (the ID update_transcript_segment, update_transcript_segments and replace_in_transcript answer with, and list_transcript_edits has), all or none: each segment is put back as it was, with its timed words. A segment that was corrected again since needs that change undone first. The corrections stay in the history, as undone",
+    "inputSchema" : {
+      "$schema" : "https://json-schema.org/draft/2020-12/schema",
+      "properties" : {
+        "change" : {
+          "description" : "The change's ID",
+          "format" : "uuid",
+          "type" : "string"
+        }
+      },
+      "required" : [ "change" ],
+      "type" : "object"
+    },
+    "title" : "Undo transcript change"
   },
   "unhide_post" : {
     "annotations" : {
@@ -5837,6 +5966,94 @@
       "type" : "object"
     },
     "title" : "Update show"
+  },
+  "update_transcript_segment" : {
+    "annotations" : {
+      "destructiveHint" : true,
+      "idempotentHint" : true,
+      "openWorldHint" : false,
+      "readOnlyHint" : false,
+      "title" : "Update transcript segment"
+    },
+    "description" : "Correct one segment of a transcript: what it says, or who says it, as the provider heard it wrongly. Its timing stays, and its words keep theirs where they're still there. Give the segment's revision as get_transcript_segments said it: if it's another since, it's refused, not overwritten. The provider's own text is kept with it, and the correction is in the episode's history and can be undone (undo_transcript_change). get_episode_transcript then says what's corrected. Answers with the segment and the change's ID",
+    "inputSchema" : {
+      "$schema" : "https://json-schema.org/draft/2020-12/schema",
+      "properties" : {
+        "id" : {
+          "description" : "The transcript's ID, from get_episode_transcript",
+          "format" : "uuid",
+          "type" : "string"
+        },
+        "revision" : {
+          "description" : "Its revision, as get_transcript_segments said it",
+          "format" : "int32",
+          "type" : "integer"
+        },
+        "segment" : {
+          "description" : "The segment's ID, from get_transcript_segments",
+          "format" : "int32",
+          "type" : "integer"
+        },
+        "speaker" : {
+          "description" : "Who says it now: a speaker's label as the transcript has it, 2 or Speaker 2",
+          "type" : "string"
+        },
+        "text" : {
+          "description" : "What it says now: its whole text",
+          "type" : "string"
+        }
+      },
+      "required" : [ "id", "segment", "revision" ],
+      "type" : "object"
+    },
+    "title" : "Update transcript segment"
+  },
+  "update_transcript_segments" : {
+    "annotations" : {
+      "destructiveHint" : true,
+      "idempotentHint" : true,
+      "openWorldHint" : false,
+      "readOnlyHint" : false,
+      "title" : "Update transcript segments"
+    },
+    "description" : "Correct several segments of a transcript in one call, as update_transcript_segment does one: all or nothing, so if one is refused (it's at another revision since it was read, or it isn't there, or its speaker isn't one of the transcript's) none is saved. Up to 500 a call; one undo_transcript_change undoes them all",
+    "inputSchema" : {
+      "$schema" : "https://json-schema.org/draft/2020-12/schema",
+      "properties" : {
+        "changes" : {
+          "description" : "The corrections: each a segment (ID), its revision as it was read, and its new text and/or speaker",
+          "items" : {
+            "properties" : {
+              "revision" : {
+                "format" : "int32",
+                "type" : "integer"
+              },
+              "segment" : {
+                "format" : "int32",
+                "type" : "integer"
+              },
+              "speaker" : {
+                "type" : [ "string", "null" ]
+              },
+              "text" : {
+                "type" : [ "string", "null" ]
+              }
+            },
+            "required" : [ "revision", "segment" ],
+            "type" : "object"
+          },
+          "type" : "array"
+        },
+        "id" : {
+          "description" : "The transcript's ID, from get_episode_transcript",
+          "format" : "uuid",
+          "type" : "string"
+        }
+      },
+      "required" : [ "id", "changes" ],
+      "type" : "object"
+    },
+    "title" : "Update transcript segments"
   },
   "update_youtube_video" : {
     "annotations" : {

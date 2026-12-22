@@ -1223,7 +1223,7 @@ GraphQL (`TranscriptsGraphQL`) and the Transcriptions page alike, as Sessions an
   what a provider heard into stretches of 20 s at most, at a pause of a second, or at a sentence's end once it's 8 s
   long (`inStretches`), so chapters are to the quarter-minute whatever pieces the provider heard (Google's `long`: a
   minute). It's in the database, as JSONB, in `transcript_contents`, a table without an audit trigger (an hour's is
-  ~400 KB, ~150 KB stored, which the audit log would keep again); and in the bucket, the same, as `transcript.json`
+  ~400 KB, ~150 KB stored, which the audit log would keep again; its corrections, below, are rows of their own); and in the bucket, the same, as `transcript.json`
   (`path`), next to what the provider answered (`raw_path`), from which it can be made again. The `transcripts` row
   says what it's of, who heard it and with which model, how many stretches and words, its speakers (their labels, till
   they're named), who asked, and two languages: `spoken_language`, what's said in the file, and `language`, what the
@@ -1235,6 +1235,26 @@ GraphQL (`TranscriptsGraphQL`) and the Transcriptions page alike, as Sessions an
   cleared. A label the transcript hasn't got is refused, as is someone who isn't on the episode. A person goes by their
   name as it is now. `History.kt` tells it: "Named Speaker 2 in S05E10.mp3: Mladen Prajdić", "Took the name off
   Speaker 1 in ...".
+- What was said is corrected (OG-145, [`TranscriptEdits.kt`](src/main/kotlin/si/ogrodje/metaos/TranscriptEdits.kt),
+  [`V58__transcript_edits.sql`](src/main/resources/db/migration/V58__transcript_edits.sql)), as the provider heard it
+  wrongly: one stretch's text and/or its speaker (a label the transcript has), several in one call, or a find and
+  replace across it (as it is or a regular expression, with `dryRun`). A stretch is known by its place in the list
+  (`TranscriptLine.id`, which corrections never change: none splits or joins them) and its `revision` (in its JSON,
+  0 for a transcript made before), which every correction and undo raises; a correction is made on the revision it
+  was read at, and refused if the stretch is at another, so nothing's overwritten unseen. A call is one transaction
+  on the transcript's text, locked (`lockById`): all or none. Timings stay: the stretch's start and end, and its
+  words' where they're still there; words that replace others, or come between, share their time as their letters
+  weigh (`retimed`), so a clip's captions follow the corrections (clips read the transcript each time they render;
+  those already rendered stay as they were). What the provider heard stays in the stretch (`original`, once
+  corrected, and in the bucket's `transcript.json`, never rewritten), and each correction is a row of
+  `transcript_edits`: before and after, the stretch as it was (words and all), who and which call (`change_id`). Undoing
+  a call puts its stretches back (a stretch corrected again since needs that call undone first) and marks the rows
+  `undone_at`; the revision goes on up. The rows have an audit trigger, so the episode's history has them ("Corrected
+  the transcript of S05E13.mp3 at 0:06:09", with the text before and after; "Moved a line of ...", "Undid a
+  correction to ...") by whom and through which tool, but the Discord feed and Home's activity leave them out. They
+  stay when the transcript is replaced (not a reference), which `transcribe_episode` with `replace` says: "Its
+  transcript has N manual corrections, which this replaces" (GraphQL: `Transcription.replacedEdits`). `transcripts.words`
+  and `segments` stay the provider's counts. Editing on the episode's page isn't built.
 - The workflow ends with the transcript saved; what's done with one (e.g. an episode's `machine_summary`) is for agents,
   the Editor to come, through these tools.
 - MCP: `transcribe_episode` (its full audio, else its full video, or a file by ID; `provider`, `language`, `batch`,
@@ -1242,10 +1262,13 @@ GraphQL (`TranscriptsGraphQL`) and the Transcriptions page alike, as Sessions an
   watch it), `list_transcriptions` (the latest first; by status, `on` for those on, provider and episode),
   `cancel_transcription`, `get_episode_transcript` (`[h:mm:ss] text`, or `[h:mm:ss] Speaker 1: text`, a line a stretch,
   from the database; `media` and `provider` narrow it; and its files' transcriptions that are on, or that failed or were
-  cancelled last), `name_transcript_speaker` and `remove_transcript` (the bucket keeps its files).
+  cancelled last), `name_transcript_speaker`, `remove_transcript` (the bucket keeps its files), and for corrections
+  `get_transcript_segments` (IDs, revisions, speakers; by time or text), `update_transcript_segment`,
+  `update_transcript_segments`, `replace_in_transcript`, `list_transcript_edits` and `undo_transcript_change`.
 - GraphQL: `transcriptions` (by statuses and provider), `transcription` (one by its ID), `transcript` (with `lines`,
   what was said), `speechProviders` and `Episode.transcripts`, for the team (empty or refused for anyone else);
-  `transcribeEpisode`, `cancelTranscription`, `nameTranscriptSpeaker` and `removeTranscript`, with `metaos:write`;
+  `transcriptEdits`; `transcribeEpisode`, `cancelTranscription`, `nameTranscriptSpeaker`, `removeTranscript`,
+  `updateTranscriptSegments`, `replaceInTranscript` and `undoTranscriptChange`, with `metaos:write`;
   `TranscriptSpeaker` has its `person`.
 - The Transcriptions page (`/transcriptions`, the team's, a tab; `TranscriptionsView.vue`,
   [`fe/src/transcriptions.ts`](fe/src/transcriptions.ts)) transcribes a file, from Transcribe an episode at the end of

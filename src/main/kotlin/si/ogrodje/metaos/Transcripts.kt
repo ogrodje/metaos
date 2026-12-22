@@ -3,6 +3,7 @@ package si.ogrodje.metaos
 import com.fasterxml.jackson.annotation.JsonInclude
 import jakarta.persistence.*
 import org.springframework.data.jpa.repository.JpaRepository
+import org.springframework.data.jpa.repository.Lock
 import org.springframework.data.jpa.repository.Query
 import java.time.OffsetDateTime
 import java.time.temporal.ChronoUnit
@@ -21,9 +22,14 @@ data class TranscriptSpeaker(val label: String, val name: String? = null, val pe
 @JsonInclude(JsonInclude.Include.NON_NULL)
 data class TranscriptWord(val start: Double, val end: Double, val text: String, val confidence: Double? = null)
 
+/** What the provider heard in a stretch that was corrected since: its text and its speaker's label, as it gave them */
+data class TranscriptOriginal(val text: String, val speaker: String?)
+
 /**
  * A stretch of what one speaker said, from [start] to [end], in seconds from the start of the file, with its [words]
- * where the provider timed them (none where it didn't)
+ * where the provider timed them (none where it didn't). A stretch is known by its place in the transcript's list, which
+ * corrections never change, and by its [revision], which each correction raises, so one made on what was read before
+ * another's is refused (TranscriptEdits.kt). Once corrected it keeps what the provider [original]ly heard.
  */
 data class TranscriptSegment(
     val speaker: String?,
@@ -31,6 +37,8 @@ data class TranscriptSegment(
     val end: Double,
     val text: String,
     val words: List<TranscriptWord> = emptyList(),
+    val revision: Int = 0,
+    @get:JsonInclude(JsonInclude.Include.NON_NULL) val original: TranscriptOriginal? = null,
 )
 
 /**
@@ -132,14 +140,15 @@ class Transcript(
 
 /**
  * What a transcript says: its [TranscriptContent], as JSON (transcript_contents), in a table of its own, which the
- * audit log leaves out, as it would keep the megabyte again; it goes with its transcript, and never changes
+ * audit log leaves out, as it would keep the megabyte again; it goes with its transcript, and changes only by
+ * corrections (TranscriptEdits.kt), whose rows say what each was, in the history
  */
 @Entity
 @Table(name = "transcript_contents")
 class TranscriptText(
     @Id @Column(name = "transcript_id") val transcriptId: UUID,
     // Sent as text, which Postgres takes for JSON (stringtype=unspecified)
-    @Column(nullable = false, columnDefinition = "jsonb") val content: String,
+    @Column(nullable = false, columnDefinition = "jsonb") var content: String,
 ) {
     override fun equals(other: Any?) = this === other || (other is TranscriptText && transcriptId == other.transcriptId)
     override fun hashCode() = transcriptId.hashCode()
@@ -156,4 +165,60 @@ interface TranscriptsRepository : JpaRepository<Transcript, UUID> {
     fun findSpoken(mediaId: UUID, provider: String): Transcript?
 }
 
-interface TranscriptTextsRepository : JpaRepository<TranscriptText, UUID>
+interface TranscriptTextsRepository : JpaRepository<TranscriptText, UUID> {
+    /** What a transcript says, locked till the transaction ends, for a correction: two at once would lose one */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select t from TranscriptText t where t.transcriptId = :id")
+    fun lockById(id: UUID): TranscriptText?
+}
+
+/**
+ * One stretch of a transcript corrected (V58__transcript_edits.sql): what it said and who said it before, and after,
+ * and the stretch as it was, words and all, to put back. The edits of one call share its [changeId], which is undone
+ * together. It's in the episode's history, by whom and through which tool (audit_log); [editorId] and [editor] say who
+ * too, as transcripts' requesters do. The transcript is linked by ID, not a reference: one that's transcribed again
+ * is another transcript, and its edits stay, as what happened.
+ */
+@Entity
+@Table(name = "transcript_edits")
+class TranscriptEdit(
+    @Column(nullable = false) val changeId: UUID,
+    @Column(name = "transcript_id", nullable = false) val transcriptId: UUID,
+    @Column(name = "episode_id", nullable = false) val episodeId: UUID,
+    @Column(nullable = false, columnDefinition = "text") val mediaName: String,
+    // The stretch's place in the transcript, and where it starts, seconds from the start of the file
+    @Column(nullable = false) val segment: Int,
+    @Column(nullable = false) val segmentStart: Double,
+    // The stretch's revision after this edit
+    @Column(nullable = false) val revision: Int,
+    @Column(nullable = false, columnDefinition = "text") val oldText: String,
+    @Column(nullable = false, columnDefinition = "text") val newText: String,
+    @Column(columnDefinition = "text") val oldSpeaker: String?,
+    @Column(columnDefinition = "text") val newSpeaker: String?,
+    // The stretch as it was, a [TranscriptSegment] as JSON, sent as text, which Postgres takes for JSON
+    @Column(nullable = false, columnDefinition = "jsonb") val oldSegment: String,
+    @Column(columnDefinition = "text") val editorId: String?,
+    @Column(columnDefinition = "text") val editor: String?,
+) {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.UUID)
+    var id: UUID? = null
+        protected set
+
+    @Column(nullable = false) val createdAt: OffsetDateTime = now()
+
+    // When it was undone
+    var undoneAt: OffsetDateTime? = null
+
+    override fun equals(other: Any?) = this === other || (other is TranscriptEdit && id != null && id == other.id)
+    override fun hashCode() = javaClass.hashCode()
+    override fun toString() = "TranscriptEdit(id=$id, transcriptId=$transcriptId, segment=$segment)"
+}
+
+interface TranscriptEditsRepository : JpaRepository<TranscriptEdit, UUID> {
+    fun findByTranscriptIdOrderByCreatedAtAscSegmentAsc(transcriptId: UUID): List<TranscriptEdit>
+    fun findByChangeIdOrderBySegment(changeId: UUID): List<TranscriptEdit>
+    fun findByTranscriptIdAndUndoneAtIsNull(transcriptId: UUID): List<TranscriptEdit>
+    fun countByTranscriptIdAndUndoneAtIsNull(transcriptId: UUID): Int
+}

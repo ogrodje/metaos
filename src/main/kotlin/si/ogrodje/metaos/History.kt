@@ -47,7 +47,7 @@ private fun kindOf(table: String) = when (table) {
     "idea_votes", "post_votes" -> ChangeKind.VOTE
     "posts" -> ChangeKind.POST
     "accounts" -> ChangeKind.ACCOUNT
-    "episode_media", "transcripts", "youtube_videos" -> ChangeKind.MEDIA
+    "episode_media", "transcripts", "transcript_edits", "youtube_videos" -> ChangeKind.MEDIA
     "distributions" -> ChangeKind.DISTRIBUTION
     "people" -> ChangeKind.PERSON
     "organisations", "person_organisations", "episode_organisations" -> ChangeKind.ORGANISATION
@@ -64,7 +64,7 @@ private fun AuditRow.subject(): Pair<ChangeKind, String>? {
         "sessions" -> ChangeKind.SESSION to rowId.toString()
         "people" -> ChangeKind.PERSON to rowId.toString()
         "episode_people", "episode_documents", "episode_koofr_folders", "episode_dropbox_folders", "episode_media",
-        "transcripts", "distributions", "youtube_videos", "idea_votes", "clips", "clip_analyses", "clip_suggestion_runs" ->
+        "transcripts", "transcript_edits", "distributions", "youtube_videos", "idea_votes", "clips", "clip_analyses", "clip_suggestion_runs" ->
             id("episode_id")?.let { ChangeKind.EPISODE to it }
         "session_documents", "session_koofr_folders", "session_dropbox_folders" -> id("session_id")?.let { ChangeKind.SESSION to it }
         "comments" -> id("episode_id")?.let { ChangeKind.EPISODE to it } ?: id("session_id")?.let { ChangeKind.SESSION to it }
@@ -297,6 +297,7 @@ private class Names(
         "accounts" -> account(row)
         "episode_media" -> media(row)
         "transcripts" -> transcript(row)
+        "transcript_edits" -> transcriptEdit(row)
         "youtube_videos" -> youtubeVideo(row, subject)
         "distributions" -> distribution(row)
         "people" -> change(row, "person", PERSON_COLUMNS)
@@ -526,6 +527,29 @@ private class Names(
             "INSERT" -> Described("Transcribed $name")
             "DELETE" -> Described("Removed the transcript of $name")
             else -> row.diff()["speakers"]?.let { speakersNamed(name, it) } ?: Described("Changed the transcript of $name")
+        }
+    }
+
+    // A stretch of a transcript corrected, or a correction undone (TranscriptEdits.kt): Corrected the transcript of S05E13.mp3 at 0:06:09
+    private fun transcriptEdit(row: AuditRow): Described {
+        val values = row.new.ifEmpty { row.old }
+        val where = "the transcript of ${values["media_name"]} at ${(values["segment_start"] as? Number)?.let { timestamp(it.toDouble()) }}"
+        // An undone one is told as what undoing it did: the text and speaker it had before
+        val undone = row.operation == "UPDATE" && row.new["undone_at"] != null && row.old["undone_at"] == null
+        val (oldText, newText) = values["old_text"]?.toString() to values["new_text"]?.toString()
+        val (oldSpeaker, newSpeaker) = values["old_speaker"]?.toString() to values["new_speaker"]?.toString()
+        val (fromText, toText) = if (undone) newText to oldText else oldText to newText
+        val (fromSpeaker, toSpeaker) = if (undone) newSpeaker to oldSpeaker else oldSpeaker to newSpeaker
+        val fields = listOfNotNull(
+            if (fromText != toText) FieldChangeDto("Text", fromText, toText) else null,
+            if (fromSpeaker != toSpeaker) FieldChangeDto("Speaker", fromSpeaker?.let(::speakerTitle), toSpeaker?.let(::speakerTitle)) else null,
+        )
+        return when {
+            row.operation == "DELETE" -> Described("Removed a correction to $where")
+            undone -> Described("Undid a correction to $where", fields)
+            row.operation == "UPDATE" -> Described("Changed a correction to $where")
+            oldText != newText -> Described("Corrected $where", fields)
+            else -> Described("Moved a line of $where to ${newSpeaker?.let(::speakerTitle)}", fields)
         }
     }
 

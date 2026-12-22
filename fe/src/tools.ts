@@ -7,7 +7,7 @@ import type { Translate } from '@/i18n'
 // as MEMBER_TOOLS in Members.kt, which UsageToolsTest also checks; the rest are staff's.
 
 /** The tools' version, as MetaOS gives it to assistants, which `just mcp-tools` writes (McpToolsTest) */
-export const TOOLS_VERSION = '1.17.0'
+export const TOOLS_VERSION = '1.18.0'
 
 export interface Tool {
   name: string
@@ -292,6 +292,12 @@ export const TOOL_GROUPS: { id: string, tools: { name: string, member?: boolean,
       { name: 'cancel_transcription' },
       { name: 'get_episode_transcript' },
       { name: 'name_transcript_speaker' },
+      { name: 'get_transcript_segments' },
+      { name: 'update_transcript_segment' },
+      { name: 'update_transcript_segments' },
+      { name: 'replace_in_transcript' },
+      { name: 'list_transcript_edits' },
+      { name: 'undo_transcript_change' },
       { name: 'remove_transcript' },
     ],
   },

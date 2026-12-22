@@ -143,7 +143,7 @@ class AuditLog(
             select * from audit_log
             where row_id = ?
                or (table_name in ('episode_people', 'episode_documents', 'episode_koofr_folders', 'episode_dropbox_folders', 'episode_media',
-                                  'transcripts')
+                                  'transcripts', 'transcript_edits')
                    and ? in (old_row ->> 'episode_id', new_row ->> 'episode_id', old_row ->> 'person_id', new_row ->> 'person_id'))
                or (table_name in ('session_documents', 'session_koofr_folders', 'session_dropbox_folders')
                    and ? in (old_row ->> 'session_id', new_row ->> 'session_id'))
