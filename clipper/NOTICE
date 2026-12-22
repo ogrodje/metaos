@@ -27,8 +27,8 @@ ideas and numbers, written again here.
 
 It carries, in src/main/resources:
 
-- fonts/: Inter Display (Black, ExtraBold, Bold, SemiBold), by The Inter Project Authors, under the SIL Open Font
-  License 1.1 (fonts/Inter-LICENSE.txt), as podcast-clipper does.
+- fonts/: Iosevka (Heavy, ExtraBold, Bold, SemiBold; v34.9.2, Latin, Greek and Cyrillic subset), by Renzhi Li (Belleve
+  Invis), under the SIL Open Font License 1.1 (fonts/Iosevka-LICENSE.txt).
 - models/face_detection_yunet_2023mar.onnx: YuNet, OpenCV Zoo's face detector, by Shiqi Yu, under the MIT License
   (models/YuNet-LICENSE.txt).
 - brand/ogrodje.png: Ogrodje's logo, Ogrodje's own.

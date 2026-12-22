@@ -41,12 +41,12 @@ interface Layer : AutoCloseable {
     fun rgba(): ByteArray
 }
 
-/** The weights of Inter the overlays use, its Display cut, drawn for large sizes (resources/fonts, SIL OFL) */
+/** The weights of Iosevka the overlays use, subset to Latin, Greek and Cyrillic (resources/fonts, SIL OFL) */
 enum class Face(val file: String) {
-    BLACK("InterDisplay-Black.ttf"),
-    EXTRABOLD("InterDisplay-ExtraBold.ttf"),
-    BOLD("InterDisplay-Bold.ttf"),
-    SEMIBOLD("InterDisplay-SemiBold.ttf");
+    BLACK("Iosevka-Heavy.ttf"),
+    EXTRABOLD("Iosevka-ExtraBold.ttf"),
+    BOLD("Iosevka-Bold.ttf"),
+    SEMIBOLD("Iosevka-SemiBold.ttf");
 
     val bytes: ByteArray by lazy {
         requireNotNull(Face::class.java.getResourceAsStream("/fonts/$file")) { "No font $file" }.use { it.readBytes() }

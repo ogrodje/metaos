@@ -1,8 +1,10 @@
 package si.ogrodje.clipper
 
 import org.junit.jupiter.api.DynamicTest
+import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestFactory
 import si.ogrodje.clipper.overlay.CaptionStyle
+import si.ogrodje.clipper.overlay.Face
 import si.ogrodje.clipper.overlay.Java2DRenderer
 import si.ogrodje.clipper.overlay.Layer
 import si.ogrodje.clipper.overlay.Png
@@ -10,6 +12,7 @@ import si.ogrodje.clipper.overlay.caption
 import si.ogrodje.clipper.overlay.endCard
 import si.ogrodje.clipper.overlay.headline
 import si.ogrodje.clipper.overlay.sticker
+import java.awt.Font
 import java.io.File
 import javax.imageio.ImageIO
 import kotlin.math.abs
@@ -29,11 +32,20 @@ class OverlayGoldenTest {
 
     private val parts: Map<String, () -> Layer> = mapOf(
         "headline" to { headline(r, "Bodo otroci spet\nprogramirali na Raspberry Pi?", 72f, "Ana Novak", Float.MAX_VALUE) },
-        "caption-clean" to { caption(r, listOf("Zdaj", "so", "pa", "starši"), 1, CaptionStyle.CLEAN, 86f, 788f) },
-        "caption-bold" to { caption(r, listOf("TAKO", "ŽE", "TUDI"), 2, CaptionStyle.BOLD, 90f, 788f) },
+        "caption-clean" to { caption(r, listOf("Čez", "žogo", "ŠČŽĆ", "starši"), 1, CaptionStyle.CLEAN, 86f, 788f) },
+        "caption-bold" to { caption(r, listOf("ŠČŽĆ", "ŽE", "ĆEVAPČIČI"), 2, CaptionStyle.BOLD, 90f, 788f) },
         "sticker" to { sticker(r, "Linux!", 60f) },
         "endcard" to { endCard(r, 540, 960, 1.2, "Poletna vročica", "S05E08", "ogrodje.si", 0.5f, 394f) },
     )
+
+    @Test
+    fun `every face has Slovenian and Croatian letters`() {
+        for (face in Face.entries) {
+            val font = Font.createFont(Font.TRUETYPE_FONT, face.bytes.inputStream())
+            assertTrue(font.canDisplayUpTo("ŠČŽĆšččžćđĐ") == -1, "$face lacks a letter")
+            assertTrue(font.family.startsWith("Iosevka"), "$face is ${font.family}")
+        }
+    }
 
     @TestFactory
     fun overlays() = parts.map { (name, draw) ->
