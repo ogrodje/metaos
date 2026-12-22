@@ -8,7 +8,7 @@ import kotlin.math.roundToInt
 /*
  * The parts a clip's overlays are made of, ported from podcast-clipper's brand.py and fx.py (Frenk Dragar, MIT; see
  * NOTICE): the headline with its accent bar, the captions (the spoken word in the accent, or caps with it on a plate),
- * the sticker and the end card, in Ogrodje's look: Inter, the logo's pink (DESIGN.md's accent), white text with a
+ * the sticker and the end card, in Ogrodje's look: Iosevka, the logo's pink (DESIGN.md's accent), white text with a
  * black outline over the video. Each is drawn into a layer of its own size; Overlays.kt places them.
  */
 
