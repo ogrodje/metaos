@@ -135,6 +135,8 @@ class TranscriptionTest @Autowired constructor(
     private val jsonMapper: JsonMapper,
     private val shows: ShowsRepository,
     private val mcp: TranscriptsMCP,
+    private val edits: TranscriptEdits,
+    private val transcriptions: Transcriptions,
     private val speech: SpeechToText,
     private val providers: SpeechProviders,
     private val client: WorkflowClient,
@@ -523,7 +525,7 @@ class TranscriptionTest @Autowired constructor(
     }
 
     // A transcript that tells two speakers apart, as Soniox's do, of an episode with a host, a guest and a candidate
-    private fun twoSpeakers(code: String): Triple<Transcript, Person, Person> {
+    private fun twoSpeakers(code: String, segments: List<TranscriptSegment>? = null): Triple<Transcript, Person, Person> {
         val episode = episodes.saveAndFlush(Episode(title = "Govorci", code = code))
         val host = people.saveAndFlush(Person(name = "Oto Brglez $code", email = null))
         val guest = people.saveAndFlush(Person(name = "Mladen Prajdić $code", email = null))
@@ -534,7 +536,7 @@ class TranscriptionTest @Autowired constructor(
         val audio = file(episode, MediaKind.FULL_AUDIO, "$code.mp3")
         val content = TranscriptContent(
             "soniox", "stt-async-v5", "sl-SI",
-            listOf(TranscriptSegment("1", 0.0, 2.0, "Pozdravljeni."), TranscriptSegment("2", 2.5, 4.0, "Hvala za povabilo.")),
+            segments ?: listOf(TranscriptSegment("1", 0.0, 2.0, "Pozdravljeni."), TranscriptSegment("2", 2.5, 4.0, "Hvala za povabilo.")),
         )
         val transcript = transcripts.saveAndFlush(
             Transcript(
@@ -614,6 +616,349 @@ class TranscriptionTest @Autowired constructor(
             .andExpect(jsonPath("$.data.nameTranscriptSpeaker.speakers[1].name").value("Gost"))
         graphql("""mutation { nameTranscriptSpeaker(id: "${transcript.id}", label: "7", name: "Gost") { id } }""", writer)
             .andExpect(jsonPath("$.errors[0].message", org.hamcrest.Matchers.containsString("has no speaker 7")))
+    }
+
+    // A stretch of one speaker, its words half a second each from [start], as Soniox's are
+    private fun said(speaker: String, start: Double, text: String): TranscriptSegment {
+        val words = text.split(" ").mapIndexed { i, word -> TranscriptWord(start + i * 0.5, start + (i + 1) * 0.5, word, 0.9) }
+        return TranscriptSegment(speaker, start, words.last().end, text, words)
+    }
+
+    private fun corrections(code: String) = twoSpeakers(
+        code,
+        listOf(
+            said("1", 0.0, "Pozdravljeni na Kolindays danes"),
+            said("2", 3.0, "Vse je justright za nas"),
+            said("1", 6.0, "Tukaj je buildright now"),
+        ),
+    ).first
+
+    private fun stored(transcript: Transcript) = jsonMapper.readValue<TranscriptContent>(texts.findById(checkNotNull(transcript.id)).get().content)
+
+    @Test
+    fun `corrects what a stretch says, keeping its timing, its words' where they are, and what the provider heard`() {
+        val transcript = corrections("S09E96")
+        val id = checkNotNull(transcript.id)
+        signedInAs("ana")
+
+        val read = mcp.getTranscriptSegments(id, null, null, null, null)
+        assertEquals(3, read.total)
+        assertEquals(listOf(0, 1, 2), read.lines.map { it.id })
+        assertEquals(listOf(0, 0, 0), read.lines.map { it.revision })
+        assertTrue(read.lines.none { it.edited })
+
+        val before = stored(transcript).segments[0]
+        val changed = mcp.updateTranscriptSegment(id, 0, 0, "Pozdravljeni na KulenDayz danes", null)
+        assertEquals(1, changed.changed)
+        assertNotNull(changed.changeId)
+        val line = changed.lines.single()
+        assertEquals(TranscriptLine(0, "1", 0.0, 2.0, "Pozdravljeni na KulenDayz danes", 1, true, "Pozdravljeni na Kolindays danes", "1"), line)
+
+        // Read back corrected, with its timing as it was, and the words that stayed, as they were
+        assertTrue(
+            "[0:00:00] Speaker 1: Pozdravljeni na KulenDayz danes" in mcp.getEpisodeTranscript("S09E96", null, null).transcripts.single().text
+        )
+        val after = stored(transcript).segments[0]
+        assertEquals(before.start to before.end, after.start to after.end)
+        assertEquals(before.words[0], after.words[0])
+        assertEquals(before.words[1], after.words[1])
+        assertEquals(before.words[3], after.words[3])
+        // The one word that replaced one took its time
+        assertEquals(TranscriptWord(before.words[2].start, before.words[2].end, "KulenDayz"), after.words[2])
+        assertEquals(TranscriptOriginal("Pozdravljeni na Kolindays danes", "1"), after.original)
+
+        // Between times, and by what they contain
+        assertEquals(listOf(1), mcp.getTranscriptSegments(id, "0:03", "4", null, null).lines.map { it.id })
+        assertEquals(listOf(0), mcp.getTranscriptSegments(id, null, null, "kulendayz", null).lines.map { it.id })
+        assertEquals(listOf(0, 1), mcp.getTranscriptSegments(id, null, null, null, 2).lines.map { it.id })
+
+        // In the episode's history, who, when, and what it said before and after
+        val entry = history.of(transcript.episodeId).single { it.summary == "Corrected the transcript of S09E96.mp3 at 0:00:00" }
+        assertEquals("ana", entry.actor)
+        assertEquals(
+            listOf(FieldChangeDto("Text", "Pozdravljeni na Kolindays danes", "Pozdravljeni na KulenDayz danes")),
+            entry.fields,
+        )
+        val listed = mcp.listTranscriptEdits(id).single()
+        assertEquals("ana", listed.editedBy)
+        assertEquals(changed.changeId, listed.changeId)
+        assertEquals("Pozdravljeni na Kolindays danes" to "Pozdravljeni na KulenDayz danes", listed.oldText to listed.newText)
+        assertNull(listed.undoneAt)
+
+        // What it says already is no change
+        assertEquals(0, mcp.updateTranscriptSegment(id, 0, 1, "  Pozdravljeni na KulenDayz   danes ", null).changed)
+        assertEquals(1, mcp.getTranscriptSegments(id, null, null, null, null).lines[0].revision)
+    }
+
+    @Test
+    fun `shares the time of the words a correction replaces, or comes between, as their letters weigh`() {
+        val words = listOf(TranscriptWord(1.0, 1.4, "justright"), TranscriptWord(2.0, 2.5, "now"))
+        assertEquals(
+            listOf(TranscriptWord(1.0, 1.0 + 0.4 * 4 / 9, "just"), TranscriptWord(1.0 + 0.4 * 4 / 9, 1.4, "right"), words[1]),
+            retimed(words, "just right now", 0.9, 2.6),
+        )
+        // Between two it keeps, in the gap they leave
+        val inserted = retimed(words, "justright really now", 0.9, 2.6)
+        assertEquals(listOf("justright", "really", "now"), inserted.map { it.text })
+        assertEquals(1.4 to 2.0, inserted[1].start to inserted[1].end)
+        // Taken out, its time with it; at the start, from the stretch's own
+        assertEquals(listOf(words[1]), retimed(words, "now", 0.9, 2.6))
+        assertEquals(0.9 to 1.0, retimed(words, "so justright now", 0.9, 2.6)[0].let { it.start to it.end })
+        // Words that weren't timed stay so
+        assertEquals(emptyList(), retimed(emptyList(), "no words here", 0.0, 1.0))
+    }
+
+    @Test
+    fun `refuses a correction made on an outdated revision, and says so, rather than overwrite`() {
+        val transcript = corrections("S09E97")
+        val id = checkNotNull(transcript.id)
+        signedInAs("ana")
+        mcp.updateTranscriptSegment(id, 1, 0, "Vse je just right za nas", null)
+
+        val stale = assertFailsWith<IllegalArgumentException> { mcp.updateTranscriptSegment(id, 1, 0, "Vse je kar prav za nas", null) }
+        assertTrue("has changed since it was read: it's at revision 1, not 0" in stale.message.orEmpty(), stale.message)
+        assertEquals("Vse je just right za nas", stored(transcript).segments[1].text)
+        // Read again, it goes through
+        assertEquals(2, mcp.updateTranscriptSegment(id, 1, 1, "Vse je kar prav za nas", null).lines.single().revision)
+    }
+
+    @Test
+    fun `corrects several stretches in one call, all or none`() {
+        val transcript = corrections("S09E98")
+        val id = checkNotNull(transcript.id)
+        signedInAs("ana")
+        val original = stored(transcript)
+
+        // None where one's refused: a stretch that isn't there, an outdated one, a speaker there's none of, an empty text
+        listOf(
+            SegmentChange(9, 0, "Nič"),
+            SegmentChange(1, 5, "Zastarelo"),
+            SegmentChange(1, 0, speaker = "3"),
+            SegmentChange(1, 0, text = "   "),
+            SegmentChange(1, 0),
+        ).forEach { bad ->
+            assertFailsWith<IllegalArgumentException>(bad.toString()) {
+                mcp.updateTranscriptSegments(id, listOf(SegmentChange(0, 0, "Pozdravljeni na KulenDayz danes"), bad))
+            }
+            assertEquals(original, stored(transcript))
+        }
+        assertTrue(mcp.listTranscriptEdits(id).isEmpty())
+        // Twice in a call is a mistake too
+        assertFailsWith<IllegalArgumentException> {
+            mcp.updateTranscriptSegments(id, listOf(SegmentChange(0, 0, "A"), SegmentChange(0, 0, "B")))
+        }
+        assertFailsWith<IllegalArgumentException> { mcp.updateTranscriptSegments(id, emptyList()) }
+
+        val changed = mcp.updateTranscriptSegments(
+            id, listOf(SegmentChange(2, 0, "Tukaj je build right now"), SegmentChange(0, 0, "Pozdravljeni na KulenDayz danes")),
+        )
+        assertEquals(2, changed.changed)
+        assertEquals(listOf(0, 2), changed.lines.map { it.id })
+        assertEquals(1, mcp.listTranscriptEdits(id).map { it.changeId }.distinct().size)
+        assertEquals(
+            listOf("Pozdravljeni na KulenDayz danes", "Vse je justright za nas", "Tukaj je build right now"),
+            stored(transcript).segments.map { it.text },
+        )
+        // Timings as they were
+        assertEquals(original.segments.map { it.start to it.end }, stored(transcript).segments.map { it.start to it.end })
+    }
+
+    @Test
+    fun `moves a stretch to another speaker, one of the transcript's`() {
+        val transcript = corrections("S09E99")
+        val id = checkNotNull(transcript.id)
+        signedInAs("ana")
+
+        val moved = mcp.updateTranscriptSegment(id, 1, 0, null, "Speaker 1").lines.single()
+        assertEquals("1" to "2", moved.speaker to moved.originalSpeaker)
+        assertEquals("Vse je justright za nas", moved.text)
+        assertTrue("[0:00:03] Speaker 1: Vse je justright za nas" in mcp.getEpisodeTranscript("S09E99", null, null).transcripts.single().text)
+        // The speakers themselves are as they were
+        assertEquals(listOf("1", "2"), transcriptions.speakers(transcript).map { it.label })
+
+        val unknown = assertFailsWith<IllegalArgumentException> { mcp.updateTranscriptSegment(id, 1, 1, null, "7") }
+        assertTrue("has no speaker 7; its speakers are Speaker 1, Speaker 2" in unknown.message.orEmpty(), unknown.message)
+        val entry = history.of(transcript.episodeId).single { it.summary == "Moved a line of the transcript of S09E99.mp3 at 0:00:03 to Speaker 1" }
+        assertEquals(listOf(FieldChangeDto("Speaker", "Speaker 2", "Speaker 1")), entry.fields)
+        // Back to the provider's is no longer a correction
+        assertNull(mcp.updateTranscriptSegment(id, 1, 1, null, "2").lines.single().originalSpeaker)
+    }
+
+    @Test
+    fun `finds and replaces across a transcript, listing what it matches first`() {
+        val transcript = corrections("S09E100")
+        val id = checkNotNull(transcript.id)
+        signedInAs("ana")
+        val original = stored(transcript)
+
+        val dry = mcp.replaceInTranscript(id, "right", " right", false, false, true)
+        assertTrue(dry.dryRun)
+        assertEquals(2 to 2, dry.matches to dry.occurrences)
+        assertEquals(0, dry.changed)
+        assertNull(dry.changeId)
+        assertEquals(
+            listOf(1 to "Vse je just right za nas", 2 to "Tukaj je build right now"),
+            dry.segments.map { it.segment to it.after },
+        )
+        assertEquals("0:00:03", dry.segments[0].time)
+        assertEquals(original, stored(transcript))
+        assertTrue(mcp.listTranscriptEdits(id).isEmpty())
+
+        val done = mcp.replaceInTranscript(id, "right", " right", false, false, false)
+        assertEquals(2, done.changed)
+        assertNotNull(done.changeId)
+        assertEquals(listOf("Pozdravljeni na Kolindays danes", "Vse je just right za nas", "Tukaj je build right now"), stored(transcript).segments.map { it.text })
+        assertEquals(listOf(6, 5), stored(transcript).segments.drop(1).map { it.words.size })
+
+        // Nothing matches any more; in any case, and as a regular expression with a group
+        assertEquals("Nothing matches", mcp.replaceInTranscript(id, "justright", "x", false, false, false).note)
+        assertEquals(1, mcp.replaceInTranscript(id, "KOLINDAYS", "KulenDayz", false, true, false).changed)
+        assertEquals("Pozdravljeni na KulenDayz danes", stored(transcript).segments[0].text)
+        val grouped = mcp.replaceInTranscript(id, "(build) (right)", "\$2 \$1", true, false, false)
+        assertEquals(1 to 1, grouped.changed to grouped.occurrences)
+        assertEquals("Tukaj je right build now", stored(transcript).segments[2].text)
+        assertFailsWith<IllegalArgumentException> { mcp.replaceInTranscript(id, "(", "x", true, false, true) }
+        assertFailsWith<IllegalArgumentException> { mcp.replaceInTranscript(id, "", "x", false, false, true) }
+    }
+
+    @Test
+    fun `undoes a call's corrections, all or none, putting back the stretches with their words, in the order they were made in`() {
+        val transcript = corrections("S09E101")
+        val id = checkNotNull(transcript.id)
+        signedInAs("ana")
+        val original = stored(transcript)
+
+        val first = mcp.updateTranscriptSegments(id, listOf(SegmentChange(0, 0, "Pozdravljeni na KulenDayz danes"), SegmentChange(1, 0, speaker = "1")))
+        val second = mcp.updateTranscriptSegment(id, 0, 1, "Pozdravljeni na KulenDayz", null)
+
+        // Not the first while the second's on the same stretch, and then nothing of it is undone
+        val blocked = assertFailsWith<IllegalArgumentException> { mcp.undoTranscriptChange(checkNotNull(first.changeId)) }
+        assertTrue("was corrected again since" in blocked.message.orEmpty(), blocked.message)
+        assertEquals("1", stored(transcript).segments[1].speaker)
+
+        val undone = mcp.undoTranscriptChange(checkNotNull(second.changeId))
+        assertEquals(1, undone.changed)
+        assertEquals("Pozdravljeni na KulenDayz danes", undone.lines.single().text)
+        // A revision later than before, so what was read before is refused
+        assertEquals(3, undone.lines.single().revision)
+        assertFailsWith<IllegalArgumentException> { mcp.updateTranscriptSegment(id, 0, 2, "Zastarelo", null) }
+
+        mcp.undoTranscriptChange(checkNotNull(first.changeId))
+        // As the provider heard it, words and all, but for the revision
+        assertEquals(original.segments.map { it.copy(revision = 0) }, stored(transcript).segments.map { it.copy(revision = 0) })
+        assertEquals(listOf(4, 2, 0), stored(transcript).segments.map { it.revision })
+        assertTrue(stored(transcript).segments.none { it.original != null })
+        assertEquals("Pozdravljeni na Kolindays danes", mcp.getTranscriptSegments(id, null, null, null, null).lines[0].text)
+        assertEquals(3, mcp.listTranscriptEdits(id).count { it.undoneAt != null })
+        assertEquals(0, edits.manualEdits(transcript))
+
+        val again = assertFailsWith<IllegalArgumentException> { mcp.undoTranscriptChange(checkNotNull(first.changeId)) }
+        assertTrue("undone already" in again.message.orEmpty(), again.message)
+        assertFailsWith<IllegalArgumentException> { mcp.undoTranscriptChange(UUID.randomUUID()) }
+
+        // In the history, as what undoing did
+        val told = history.of(transcript.episodeId).map { it.summary }
+        assertEquals(2, told.count { it == "Undid a correction to the transcript of S09E101.mp3 at 0:00:00" }, told.toString())
+        assertTrue("Undid a correction to the transcript of S09E101.mp3 at 0:00:03" in told, told.toString())
+        val entry = history.of(transcript.episodeId).last { it.summary == "Undid a correction to the transcript of S09E101.mp3 at 0:00:00" }
+        assertEquals(listOf(FieldChangeDto("Text", "Pozdravljeni na KulenDayz danes", "Pozdravljeni na Kolindays danes")), entry.fields)
+    }
+
+    @Test
+    fun `reads a transcript made before corrections, and corrects it`() {
+        val (transcript, _, _) = twoSpeakers("S09E102")
+        val id = checkNotNull(transcript.id)
+        texts.saveAndFlush(
+            texts.findById(id).get().apply {
+                content = """{"provider":"soniox","model":"stt-async-v5","language":"sl-SI","segments":[""" +
+                    """{"speaker":"1","start":0.0,"end":2.0,"text":"Pozdravljeni.","words":[]},""" +
+                    """{"speaker":"2","start":2.5,"end":4.0,"text":"Hvala.","words":[{"start":2.5,"end":4.0,"text":"Hvala."}]}]}"""
+            }
+        )
+        signedInAs("ana")
+        assertEquals(listOf(0, 0), mcp.getTranscriptSegments(id, null, null, null, null).lines.map { it.revision })
+        mcp.updateTranscriptSegments(id, listOf(SegmentChange(0, 0, "Dober dan."), SegmentChange(1, 0, "Hvala lepa.")))
+        val content = stored(transcript)
+        assertEquals(listOf("Dober dan.", "Hvala lepa."), content.segments.map { it.text })
+        // Without words, none are made; with one, it's shared
+        assertEquals(emptyList(), content.segments[0].words)
+        assertEquals(listOf(2.5 to 3.25, 3.25 to 4.0), content.segments[1].words.map { it.start to it.end })
+    }
+
+    @Test
+    fun `warns that transcribing again with replace drops a transcript's corrections, which stay in the history`() {
+        val episode = episodes.saveAndFlush(Episode(title = "Popravki", code = "S09E103"))
+        val video = file(episode, MediaKind.FULL_VIDEO, "S09E103.mov")
+        fake.heard[video.path] = listOf(10.0 to "Zero Python je super.")
+        signedInAs("ana")
+        mcp.transcribeEpisode("S09E103", null, null, null, null, null)
+        await(checkNotNull(video.id))
+        val first = assertNotNull(transcripts.findSpoken(checkNotNull(video.id), "fake"))
+        assertNull(mcp.transcribeEpisode("S09E103", video.id, null, null, null, true).note.also { await(checkNotNull(video.id)) })
+
+        val made = assertNotNull(transcripts.findSpoken(checkNotNull(video.id), "fake"))
+        assertNotEquals(first.id, made.id)
+        mcp.replaceInTranscript(checkNotNull(made.id), "Zero Python", "EuroPython", false, false, false)
+        assertEquals(1, edits.manualEdits(made))
+
+        val warned = mcp.transcribeEpisode("S09E103", video.id, null, null, null, true)
+        assertTrue("has 1 manual correction," in warned.note.orEmpty(), warned.note)
+        await(checkNotNull(video.id))
+        val newer = assertNotNull(transcripts.findSpoken(checkNotNull(video.id), "fake"))
+        assertEquals("[0:00:00] Zero Python je super.", mcp.getEpisodeTranscript("S09E103", video.id, null).transcripts.single().text)
+        assertEquals(0, edits.manualEdits(newer))
+        assertTrue(history.of(checkNotNull(episode.id)).any { it.summary == "Corrected the transcript of S09E103.mov at 0:00:00" })
+    }
+
+    @Test
+    fun `corrects a transcript over GraphQL, with metaos write`() {
+        val transcript = corrections("S09E104")
+        val id = transcript.id
+        val update = """mutation { updateTranscriptSegments(transcript: "$id", changes: [
+            {segment: 0, revision: 0, text: "Pozdravljeni na KulenDayz danes"}, {segment: 1, revision: 0, speaker: "Speaker 1"}]) {
+            changeId changed lines { id revision edited text speaker originalText originalSpeaker } } }"""
+
+        graphql(update, reader).andExpect(jsonPath("$.errors[0].extensions.classification").value("FORBIDDEN"))
+        graphql(update).andExpect(jsonPath("$.errors[0].extensions.classification", anyOf(equalTo("UNAUTHORIZED"), equalTo("FORBIDDEN"))))
+        assertTrue(stored(transcript).segments.all { it.revision == 0 })
+
+        val changeId = JsonPath.read<String>(
+            graphql(update, writer)
+                .andExpect(jsonPath("$.errors").doesNotExist())
+                .andExpect(jsonPath("$.data.updateTranscriptSegments.changed").value(2))
+                .andExpect(jsonPath("$.data.updateTranscriptSegments.lines[0].text").value("Pozdravljeni na KulenDayz danes"))
+                .andExpect(jsonPath("$.data.updateTranscriptSegments.lines[0].originalText").value("Pozdravljeni na Kolindays danes"))
+                .andExpect(jsonPath("$.data.updateTranscriptSegments.lines[1].speaker").value("1"))
+                .andExpect(jsonPath("$.data.updateTranscriptSegments.lines[1].originalSpeaker").value("2"))
+                .andReturn().response.contentAsString,
+            "$.data.updateTranscriptSegments.changeId",
+        )
+
+        // Read back with their IDs and revisions, and the corrections listed
+        graphql("""{ transcript(id: "$id") { lines { id revision edited text } } transcriptEdits(transcript: "$id") { segment revision oldText newText undoneAt } }""", reader)
+            .andExpect(jsonPath("$.data.transcript.lines[*].id", contains(0, 1, 2)))
+            .andExpect(jsonPath("$.data.transcript.lines[*].revision", contains(1, 1, 0)))
+            .andExpect(jsonPath("$.data.transcript.lines[2].edited").value(false))
+            .andExpect(jsonPath("$.data.transcriptEdits[0].newText").value("Pozdravljeni na KulenDayz danes"))
+            .andExpect(jsonPath("$.data.transcriptEdits.length()").value(2))
+
+        // Outdated, it's refused, and says why
+        graphql(update, writer).andExpect(jsonPath("$.errors[0].message", org.hamcrest.Matchers.containsString("has changed since it was read")))
+
+        val find = """mutation { replaceInTranscript(transcript: "$id", find: "buildright", replacement: "build right", dryRun: true) { dryRun matches changed segments { segment before after } } }"""
+        graphql(find, writer)
+            .andExpect(jsonPath("$.data.replaceInTranscript.matches").value(1))
+            .andExpect(jsonPath("$.data.replaceInTranscript.changed").value(0))
+            .andExpect(jsonPath("$.data.replaceInTranscript.segments[0].after").value("Tukaj je build right now"))
+        assertEquals("Tukaj je buildright now", stored(transcript).segments[2].text)
+        graphql(find.replace("dryRun: true", "dryRun: false"), writer)
+            .andExpect(jsonPath("$.data.replaceInTranscript.changed").value(1))
+        assertEquals("Tukaj je build right now", stored(transcript).segments[2].text)
+
+        graphql("""mutation { undoTranscriptChange(change: "$changeId") { changed lines { id text } } }""", writer)
+            .andExpect(jsonPath("$.data.undoTranscriptChange.changed").value(2))
+            .andExpect(jsonPath("$.data.undoTranscriptChange.lines[0].text").value("Pozdravljeni na Kolindays danes"))
+        assertEquals("2", stored(transcript).segments[1].speaker)
     }
 
     @Test

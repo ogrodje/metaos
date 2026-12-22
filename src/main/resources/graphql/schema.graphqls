@@ -118,6 +118,12 @@ type Query {
     "A transcript by its ID, with what was said; null if there's none. Needs a signed-in user."
     transcript(id: ID!): Transcript
 
+    """
+    The corrections made to a transcript, the oldest first, as list_transcript_edits has them over MCP. Needs a signed-in
+    user.
+    """
+    transcriptEdits(transcript: ID!): [TranscriptEdit!]!
+
     "The speech-to-text providers MetaOS has, to transcribe with. Needs a signed-in user."
     speechProviders: [SpeechProvider!]!
 
@@ -532,6 +538,22 @@ type Mutation {
     fetchMissingEpisodeVideos(dryRun: Boolean! = false): MissingVideos!
     "Remove a transcript, and what it says; the bucket keeps its files, and the history that it was there. Its ID."
     removeTranscript(id: ID!): ID!
+    """
+    Correct stretches of a transcript, as update_transcript_segments does over MCP: each on the revision it was read at,
+    its new text and/or the speaker (a label) it's moved to. All or nothing: one at another revision since, or one that
+    isn't there, refuses them all. Timings stay. The change's ID undoes them (undoTranscriptChange).
+    """
+    updateTranscriptSegments(transcript: ID!, changes: [TranscriptSegmentChangeInput!]!): TranscriptChange!
+    """
+    Find and replace in what a transcript says, as replace_in_transcript does over MCP: as it is, or a regular expression
+    (replacement has $1 for its groups). With dryRun, only the stretches it matches, as they would be.
+    """
+    replaceInTranscript(
+        transcript: ID!, find: String!, replacement: String!, regex: Boolean! = false, ignoreCase: Boolean! = false,
+        dryRun: Boolean! = false
+    ): TranscriptReplacement!
+    "Undo the corrections of one change, all or none, as undo_transcript_change does over MCP"
+    undoTranscriptChange(change: ID!): TranscriptChange!
     """
     Make a clip of one of an episode's videos (episode by its code or ID; media, by default its full video), cut by its
     transcript's words: its pieces in order, at most 180 s together. Titled by its episode's code and headline unless
@@ -1154,6 +1176,11 @@ type Transcription {
     error: String
     "The transcript it made, while it's there"
     transcript: Transcript
+    """
+    While it's on: how many manual corrections the transcript it replaces has (transcribeEpisode with replace), which are
+    lost when it's done, but stay in the episode's history
+    """
+    replacedEdits: Int!
     "Who asked for it: their person's name, or else their username"
     requestedBy: String
     createdAt: String!
@@ -1200,10 +1227,83 @@ type TranscriptSpeaker {
 
 "A stretch of what was said, from start to end, in seconds from the start of the file"
 type TranscriptLine {
+    "Its place in the transcript, which corrections never change"
+    id: Int!
     speaker: String
     start: Float!
     end: Float!
     text: String!
+    "Which version of it this is: each correction raises it, and one is made on the revision it was read at"
+    revision: Int!
+    "Whether it's been corrected since the provider heard it"
+    edited: Boolean!
+    "What the provider heard, and and who said it, once it's corrected"
+    originalText: String
+    originalSpeaker: String
+}
+
+"A correction to one stretch: made on its revision as it was read, to its text and/or speaker (a label, 2 or Speaker 2)"
+input TranscriptSegmentChangeInput {
+    segment: Int!
+    revision: Int!
+    text: String
+    speaker: String
+}
+
+"The corrections one call made, and the stretches that changed, as they are now"
+type TranscriptChange {
+    "What undoes them (undoTranscriptChange); null where nothing changed"
+    changeId: ID
+    transcriptId: ID!
+    media: String!
+    changed: Int!
+    lines: [TranscriptLine!]!
+}
+
+"A stretch a find and replace matches: as it is, and as it would be"
+type TranscriptReplacementMatch {
+    segment: Int!
+    start: Float!
+    time: String!
+    revision: Int!
+    "How many times it matched in it"
+    occurrences: Int!
+    before: String!
+    after: String!
+}
+
+"What a find and replace matched and, unless it was a dry run, changed"
+type TranscriptReplacement {
+    transcriptId: ID!
+    media: String!
+    dryRun: Boolean!
+    "How many stretches it matches, and how many times in all"
+    matches: Int!
+    occurrences: Int!
+    "How many stretches it changed; none in a dry run"
+    changed: Int!
+    changeId: ID
+    "The first of the stretches it matches, up to 200"
+    segments: [TranscriptReplacementMatch!]!
+    note: String
+}
+
+"One correction to a transcript: a stretch's text and speaker before and after, and by whom"
+type TranscriptEdit {
+    id: ID!
+    "The call that made it, which undoTranscriptChange undoes"
+    changeId: ID!
+    segment: Int!
+    start: Float!
+    time: String!
+    revision: Int!
+    oldText: String!
+    newText: String!
+    oldSpeaker: String
+    newSpeaker: String
+    editedBy: String
+    at: String!
+    undoneAt: String
 }
 
 "A speech-to-text provider: its name, model, and how many files it hears at once"

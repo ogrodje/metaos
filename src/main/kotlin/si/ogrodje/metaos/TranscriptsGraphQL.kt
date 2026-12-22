@@ -19,6 +19,7 @@ class TranscriptsGraphQL(
     private val transcripts: TranscriptsRepository,
     private val episodes: EpisodesRepository,
     private val people: PeopleRepository,
+    private val edits: TranscriptEdits,
 ) {
 
     @QueryMapping
@@ -41,6 +42,10 @@ class TranscriptsGraphQL(
     @QueryMapping
     @PreAuthorize(SIGNED_IN)
     fun transcript(@Argument id: UUID): Transcript? = transcripts.findByIdOrNull(id)
+
+    @QueryMapping
+    @PreAuthorize(SIGNED_IN)
+    fun transcriptEdits(@Argument transcript: UUID): List<TranscriptEditDto> = edits.list(transcript)
 
     @QueryMapping
     @PreAuthorize(SIGNED_IN)
@@ -103,7 +108,12 @@ class TranscriptsGraphQL(
 
     // From the database, one transcript at a time: a page asks for what one says when it shows it
     @SchemaMapping(typeName = "Transcript")
-    fun lines(transcript: Transcript): List<TranscriptSegment> = transcriptions.content(transcript).segments
+    fun lines(transcript: Transcript): List<TranscriptLine> = edits.lines(transcript)
+
+    // While it's on: the corrections of the transcript it'll replace, which it drops
+    @SchemaMapping(typeName = "Transcription")
+    fun replacedEdits(job: Transcription): Int =
+        if (!job.status.on) 0 else transcripts.findSpoken(job.mediaId, job.provider)?.let(edits::manualEdits) ?: 0
 
     @MutationMapping
     @PreAuthorize(WRITES)
@@ -132,4 +142,24 @@ class TranscriptsGraphQL(
     @MutationMapping
     @PreAuthorize(WRITES)
     fun removeTranscript(@Argument id: UUID): UUID = checkNotNull(transcriptions.removeTranscript(id).id)
+
+    @MutationMapping
+    @PreAuthorize(WRITES)
+    fun updateTranscriptSegments(@Argument transcript: UUID, @Argument changes: List<SegmentChange>): TranscriptChangeDto =
+        edits.update(transcript, changes)
+
+    @MutationMapping
+    @PreAuthorize(WRITES)
+    fun replaceInTranscript(
+        @Argument transcript: UUID,
+        @Argument find: String,
+        @Argument replacement: String,
+        @Argument regex: Boolean,
+        @Argument ignoreCase: Boolean,
+        @Argument dryRun: Boolean,
+    ): TranscriptReplacementDto = edits.replace(transcript, find, replacement, regex, ignoreCase, dryRun)
+
+    @MutationMapping
+    @PreAuthorize(WRITES)
+    fun undoTranscriptChange(@Argument change: UUID): TranscriptChangeDto = edits.undo(change)
 }
