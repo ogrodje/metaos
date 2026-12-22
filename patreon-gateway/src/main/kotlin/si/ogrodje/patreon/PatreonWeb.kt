@@ -426,8 +426,8 @@ class PatreonWeb(private val browser: Browser, private val api: PatreonApi, priv
             throw PatreonBusyException("Patreon is turning the gateway away for now (${response?.status()}): try again in a few minutes")
         }
         dismissCookies(page)
-        val csrf = CSRF.find(page.content())?.groupValues?.get(1)
-            ?: throw SignedOutException("Patreon's page has no CSRF signature: the bot's session may have run out")
+        val csrf = csrfSignature(page.content())
+            ?: throw SignedOutException("Patreon's page has no CSRF signature: the bot's session may have run out, or Patreon's page changed")
         val session = Session(page, csrf, mapper)
         session.call("POST", "/api/session/acting-as", mapper.createObjectNode().also {
             it.putObject("data").put("acting_as_user_id", api.creatorUserId().toLong())
@@ -463,7 +463,6 @@ class PatreonWeb(private val browser: Browser, private val api: PatreonApi, priv
     }
 
     private companion object {
-        val CSRF = Regex("\"csrf_signature\"\\s*:\\s*\"([^\"]+)\"")
         val URL = Regex("https?://[^\\s<>\"]+[^\\s<>\".,;:!?)]")
         const val WEB_POST_FIELDS = "title,url,published_at,scheduled_for,edit_url,post_type,edited_at"
         // A post's own picture, its thumbnail: the media's relationship, and the post's to it
@@ -488,3 +487,14 @@ class PatreonWeb(private val browser: Browser, private val api: PatreonApi, priv
 }
 
 private fun JsonNode.text(field: String): String? = get(field)?.takeUnless { it.isNull }?.asString()
+
+/**
+ * The session's CSRF signature in a page of Patreon's, which its web API wants with every change: its `csrf-token` meta
+ * tag, else the `csrf_signature` in the page's data, as it was there alone until December 2026, when Patreon's pages
+ * came to have their data in a script's string, its quotes escaped, which the pattern for it as JSON didn't find.
+ */
+internal fun csrfSignature(html: String): String? =
+    (CSRF_META.find(html) ?: CSRF_SIGNATURE.find(html))?.groupValues?.get(1)
+
+private val CSRF_META = Regex("""<meta\s+name="csrf-token"\s+content="([^"]+)"""")
+private val CSRF_SIGNATURE = Regex("""\\?"csrf_signature\\?"\s*:\s*\\?"([^"\\]+)\\?"""")
