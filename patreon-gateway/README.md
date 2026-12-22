@@ -25,7 +25,9 @@ Kotlin and Spring Boot like MetaOS, with Playwright for Java; a Gradle build of 
   team (`PatreonWeb.kt`). Patreon's API can't make posts or upload media. The gateway doesn't click through the editor,
   though: Cloudflare checks headless browsers on the editor's page. It calls Patreon's own web API, as the editor does,
   from a page of the campaign that Cloudflare lets through (`/c/ogrodje`), with the page's CSRF signature
-  (`csrf_signature` in its HTML):
+  (its `csrf-token` meta tag; until December 2026 only `csrf_signature` in its data, which is there still, its quotes
+  escaped). To a team member who doesn't act as the creator yet, the page says "Creator mode required", with Switch, but
+  has the signature all the same:
   - `POST /api/session/acting-as` with the creator's user ID: a team member acts as the creator, as the web app's
     Switch does. While it does, `/api/current_user` answers with the creator, and the person is the page's `actor`.
   - `POST /api/posts/new`, then `PATCH /api/posts/{id}` with the title, the text as HTML and as the editor's own
