@@ -1,4 +1,4 @@
-# The cluster: Vultr runs its control plane (free, not HA), and its nodes are two pools, platform (two nodes) and
+# The cluster: Vultr runs its control plane (free, not HA), and its nodes are two pools, platform (three nodes) and
 # factory (one), which split the budget about 55/45 (../README.md).
 #
 # A pool's plan can't be changed in place: the provider ignores a new one. A bigger node is a new pool, the workloads
@@ -23,14 +23,16 @@ resource "vultr_kubernetes" "elysium" {
   # and Tailscale, both of which dial out
   enable_firewall = true
 
-  # platform: what every app on the cluster shares, and MetaOS. Two nodes of 4 vCPU, 8 GB, $48 a month each: MetaOS
-  # uses some 6 GiB (production on ogrodje-one, 2026-12-01), which one node with Postgres beside it hadn't room for;
-  # and with two, what runs twice (Postgres' primary and replica, MetaOS, cloudflared) is on both, so a node that goes,
-  # or that Vultr replaces in an upgrade, takes none of it down. The count changes in place, unlike the plan
+  # platform: what every app on the cluster shares, and MetaOS. Three nodes of 4 vCPU, 8 GB, $48 a month each: what
+  # runs twice (Postgres' primary and replica, MetaOS, cloudflared) is on two of them, so a node that goes, or that
+  # Vultr replaces in an upgrade, takes none of it down; and the other two hold all of it. Production uses some 9 GiB
+  # (2026-12-23): with two nodes, one going left the other 8 GB for it, which it thrashed on, with no swap, its programs'
+  # pages read back from disk, till nothing on it reached the API server or Postgres in time and ogrodje.si was down
+  # (2026-12-23). The count changes in place, unlike the plan
   node_pools {
     label         = "elysium-platform"
     plan          = "vhp-4c-8gb-amd"
-    node_quantity = 2
+    node_quantity = 3
 
     labels {
       key   = "ogrodje.si/pool"

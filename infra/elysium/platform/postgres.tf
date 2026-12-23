@@ -101,8 +101,11 @@ resource "kubernetes_manifest" "main_cluster" {
         limits   = { memory = "1Gi" }
       }
 
+      # The primary and the replica never on one node (required, not CNPG's preferred), so a node that goes takes one
       affinity = {
-        nodeSelector = { "ogrodje.si/pool" = local.pool }
+        nodeSelector          = { "ogrodje.si/pool" = local.pool }
+        enablePodAntiAffinity = true
+        podAntiAffinityType   = "required"
       }
 
       # Its WAL archived, and its base backups made, by the Barman Cloud plugin, into the store (backups.tf)
