@@ -136,7 +136,9 @@ patches:
             nodeSelector:
               ogrodje.si/pool: platform
 
-  # The two of each on both nodes, so either can go: a node's upgrade or failure leaves one serving. Counting only a
+  # The two of each on two nodes, never one, so either can go: a node's upgrade or failure leaves one serving. Refused
+  # rather than stacked (DoNotSchedule): with ScheduleAnyway both MetaOS pods ended up on one node, which went down
+  # with them (2026-12-23); with three platform nodes a cordoned one still leaves two to spread over. Counting only a
   # rollout's own pods, as the tunnel's cloudflared does, else the old ones' places decide where the new ones go. As
   # production uses them (kubectl top on ogrodje-one, 2026-12-01: 1.6 and 1.7 GiB), so the scheduler places them by
   # what they take rather than base's 768Mi, which ogrodje-one's one node never needed
@@ -152,7 +154,7 @@ patches:
             topologySpreadConstraints:
               - maxSkew: 1
                 topologyKey: kubernetes.io/hostname
-                whenUnsatisfiable: ScheduleAnyway
+                whenUnsatisfiable: DoNotSchedule
                 matchLabelKeys: [ pod-template-hash ]
                 labelSelector: { matchLabels: { app: metaos } }
             containers:
@@ -171,7 +173,7 @@ patches:
             topologySpreadConstraints:
               - maxSkew: 1
                 topologyKey: kubernetes.io/hostname
-                whenUnsatisfiable: ScheduleAnyway
+                whenUnsatisfiable: DoNotSchedule
                 matchLabelKeys: [ pod-template-hash ]
                 labelSelector: { matchLabels: { app: metaos-web } }
 
