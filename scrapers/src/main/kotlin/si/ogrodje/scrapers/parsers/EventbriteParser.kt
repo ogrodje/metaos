@@ -45,14 +45,38 @@ object EventbriteParser : Parser {
         return withDescriptions(events(url, raw)) { context.web.document(it) }
     }
 
-    /** A rate-limited organizer keeps all its listings and waits until the next scrape for more detail. */
+    /**
+     * Eventbrite writes an event's URL on the domain of the visitor's country, not the organizer page's, so an event's
+     * own page is on any of these: the sites Eventbrite runs, which each answer with Eventbrite's own (checked
+     * 2026-12-30: its footer's countries, and the sites that answer as Eventbrite, www. or not). Any other
+     * eventbrite.<tld> may be anyone's, so none is fetched.
+     */
+    private val eventbriteHosts = setOf(
+        "eventbrite.com", "eventbrite.ie", "eventbrite.co.uk", "eventbrite.com.au", "eventbrite.ca", "eventbrite.de",
+        "eventbrite.es", "eventbrite.fr", "eventbrite.it", "eventbrite.nl", "eventbrite.at", "eventbrite.be",
+        "eventbrite.ch", "eventbrite.dk", "eventbrite.fi", "eventbrite.se", "eventbrite.pt", "eventbrite.sg",
+        "eventbrite.hk", "eventbrite.com.ar", "eventbrite.com.br", "eventbrite.cl", "eventbrite.co", "eventbrite.com.mx",
+        "eventbrite.com.pe", "eventbrite.co.nz",
+    )
+
+    internal fun onEventbrite(url: URI) = url.scheme == "https" && on(url, *eventbriteHosts.toTypedArray())
+
+    /** What an event's own page says: its text, or null where it says it has none */
+    private data class Detail(val text: String?)
+
+    /**
+     * A rate-limited organizer keeps all its listings and waits until the next scrape for more detail. A page whose
+     * overview or summary has text gives it, whichever the other says. One that says outright that both are empty is
+     * the organizer giving none (confirmed empty); one that didn't load, or lacks either field, may only be
+     * incomplete, and keeps what an earlier scrape found.
+     */
     internal fun withDescriptions(events: List<ScrapedEvent>, fetch: (URI) -> Document): List<ScrapedEvent> {
         var rateLimited = false
         return events.map { event ->
             if (!event.description.isNullOrBlank()) return@map event
             val url = URI(event.eventUrl!!)
-            val description = if (rateLimited || url.scheme != "https" || !on(url, "eventbrite.com")) null else try {
-                detailDescription(fetch(url))
+            val detail = if (rateLimited || !onEventbrite(url)) null else try {
+                detail(fetch(url))
             } catch (e: WebException) {
                 rateLimited = e.status == 429
                 null
@@ -61,17 +85,29 @@ object EventbriteParser : Parser {
             } catch (_: JacksonException) {
                 null
             }
-            event.copy(description = description, descriptionIsFallback = description == null)
+            event.copy(
+                description = detail?.text,
+                descriptionIsFallback = detail?.text == null,
+                descriptionConfirmedEmpty = detail != null && detail.text == null,
+            )
         }
     }
 
-    private fun detailDescription(page: Document): String? {
+    private fun detail(page: Document): Detail? {
         val data = page.selectFirst("script#__NEXT_DATA__")?.data() ?: return null
         val context = Web.MAPPER.readTree(data).path("props").path("pageProps").path("context")
-        val blocks = context.path("structuredContent").path("modules").values()
+        val modules = context.path("structuredContent").path("modules")
+        val summary = context.path("basicInfo").path("summary")
+        val overview = modules.values()
             .filter { it.text("type") == "text" }
             .mapNotNull { it.text("text")?.let { html -> EventText.description(Jsoup.parseBodyFragment(html).body()) } }
-        return blocks.joinToString("\n\n").ifBlank { context.path("basicInfo").text("summary")?.trim()?.ifBlank { null } }
+            .joinToString("\n\n").ifBlank { null }
+        val text = overview ?: summary.takeIf { it.isString }?.stringValue()?.trim()?.ifBlank { null }
+        return when {
+            text != null -> Detail(text)
+            modules.isArray && summary.isString -> Detail(null)
+            else -> null
+        }
     }
 
     /** The events in the organizer page's `__NEXT_DATA__`, [raw]; fails on invalid JSON and on the bot check */

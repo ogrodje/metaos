@@ -1,0 +1,48 @@
+{
+ "props": {
+  "pageProps": {
+   "organizer": {
+    "id": "122087418229",
+    "name": "final_final"
+   },
+   "upcomingEvents": [
+    {
+     "id": "2007538752450",
+     "name": "Final_final_Meetup_01",
+     "url": "https://www.eventbrite.ie/e/final-final-meetup-01-tickets-2007538752450",
+     "start_date": "2027-01-13",
+     "start_time": "19:00:00",
+     "end_date": "2027-01-13",
+     "end_time": "19:00:00",
+     "timezone": "Europe/Ljubljana",
+     "is_online_event": false,
+     "hide_start_date": false,
+     "hide_end_date": false,
+     "summary": "",
+     "primary_venue": {
+      "_type": "venue",
+      "name": "Pritličje",
+      "id": "300644571",
+      "address": {
+       "city": "Ljubljana",
+       "country": "SI",
+       "region": "Ljubljana",
+       "longitude": "14.5068643",
+       "latitude": "46.0497093",
+       "postal_code": "1000",
+       "address_1": "2 Mestni trg",
+       "localized_address_display": "2 Mestni trg, 1000 Ljubljana",
+       "localized_multi_line_address_display": [
+        "2 Mestni trg",
+        "1000 Ljubljana"
+       ],
+       "localized_area_display": "Ljubljana"
+      }
+     },
+     "primary_venue_id": "300644571"
+    }
+   ],
+   "upcomingEventsTotal": 1
+  }
+ }
+}

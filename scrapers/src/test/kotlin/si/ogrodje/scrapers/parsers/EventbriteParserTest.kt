@@ -1,7 +1,11 @@
 package si.ogrodje.scrapers.parsers
 
+import com.microsoft.playwright.Locator
+import com.microsoft.playwright.Page
+import org.jsoup.Jsoup
 import si.ogrodje.scrapers.*
 import java.io.IOException
+import java.lang.reflect.Proxy
 import java.net.URI
 import java.time.Instant
 import kotlin.test.Test
@@ -52,6 +56,125 @@ class EventbriteParserTest {
         assertEquals("First paragraph.\n\nA\n\nB", enriched.last().description)
         assertFalse(enriched.last().descriptionIsFallback)
         assertEquals("Short summary", EventbriteParser.withDescriptions(events) { detail("") }.last().description)
+    }
+
+    // The organizer's page and the event's page as Eventbrite served them on 30 December 2026, trimmed. The organizer's
+    // page is on eventbrite.com, its event's link on eventbrite.ie, and the listing's summary is empty (OG-171)
+    private val finalFinal = URI("https://www.eventbrite.com/o/final-final-122087418229")
+    private val finalFinalEvent = "https://www.eventbrite.ie/e/final-final-meetup-01-tickets-2007538752450"
+
+    @Test
+    fun `an event linked on another Eventbrite domain gets its description from its page, in paragraphs`() {
+        val listed = EventbriteParser.events(finalFinal, FakeWeb.fixture("eventbrite-final-final.json")).single()
+        assertNull(listed.description)
+
+        val web = FakeWeb(mapOf(finalFinalEvent to FakeWeb.fixture("eventbrite-final-final-event.html")))
+        val event = EventbriteParser.withDescriptions(listOf(listed)) { web.document(it) }.single()
+        assertEquals(listOf(finalFinalEvent), web.asked)
+
+        val paragraphs = checkNotNull(event.description).split("\n\n")
+        assertEquals(6, paragraphs.size)
+        assertTrue(paragraphs.first().startsWith("Final_final_Meetup_01 je srečanje grafičnih oblikovalcev"))
+        assertTrue("Lučka Fabijan, Luka Kopajtič, Goran Radinović" in paragraphs[2])
+        assertEquals("Vstop je brezplačen, prijava pa obvezna.", paragraphs[4])
+        assertFalse(event.descriptionIsFallback)
+        assertFalse(event.descriptionConfirmedEmpty)
+        assertEquals(listed.copy(description = event.description), event)
+        assertEquals("eventbrite-2007538752450", event.externalId)
+        assertEquals(Instant.parse("2027-01-13T18:00:00Z"), event.start)
+        assertEquals("Pritličje", event.locationName)
+        assertEquals("Mestni trg 2, 1000 Ljubljana", event.locationAddress)
+        assertEquals(finalFinalEvent, event.eventUrl)
+        assertEquals(finalFinal.toString(), event.sourceUrl)
+    }
+
+    @Test
+    fun `a page with no overview and no summary is the organizer giving none, one that is incomplete or isn't an event's page isn't`() {
+        val none = EventbriteParser.events(finalFinal, FakeWeb.fixture("eventbrite-final-final.json")).single()
+        fun read(page: String) = EventbriteParser.withDescriptions(listOf(none)) { Jsoup.parse(page) }.single()
+
+        val empty = read(FakeWeb.fixture("eventbrite-no-description-event.html"))
+        assertNull(empty.description)
+        assertTrue(empty.descriptionIsFallback)
+        assertTrue(empty.descriptionConfirmedEmpty)
+
+        listOf(
+            "<html><body>Are you a human?</body></html>",
+            """<script id="__NEXT_DATA__">{"props":{"pageProps":{}}}</script>""",
+            // A summary that's empty where the overview isn't there at all, and the other way round: incomplete, not empty
+            """<script id="__NEXT_DATA__">{"props":{"pageProps":{"context":{"basicInfo":{"summary":""}}}}}</script>""",
+            """<script id="__NEXT_DATA__">{"props":{"pageProps":{"context":{"structuredContent":{"modules":[]}}}}}</script>""",
+        ).forEach { page ->
+            val unknown = read(page)
+            assertNull(unknown.description, page)
+            assertTrue(unknown.descriptionIsFallback)
+            assertFalse(unknown.descriptionConfirmedEmpty, page)
+        }
+        val failed = EventbriteParser.withDescriptions(listOf(none)) { throw WebException(503, "Unavailable") }.single()
+        assertTrue(failed.descriptionIsFallback)
+        assertFalse(failed.descriptionConfirmedEmpty)
+    }
+
+    @Test
+    fun `a positive summary or overview is read whichever the page lacks the other of`() {
+        val none = EventbriteParser.events(finalFinal, FakeWeb.fixture("eventbrite-final-final.json")).single()
+        fun read(page: String) = EventbriteParser.withDescriptions(listOf(none)) { Jsoup.parse(page) }.single()
+
+        val summaryOnly = read(FakeWeb.fixture("eventbrite-no-modules-event.html"))
+        assertEquals("Prvo srečanje grafičnih oblikovalcev. Vstop je brezplačen.", summaryOnly.description)
+        assertFalse(summaryOnly.descriptionIsFallback)
+        assertFalse(summaryOnly.descriptionConfirmedEmpty)
+
+        val overviewOnly = read("""<script id="__NEXT_DATA__">{"props":{"pageProps":{"context":{"structuredContent":{"modules":[{"type":"text","text":"<p>Overview.</p>"}]}}}}}</script>""")
+        assertEquals("Overview.", overviewOnly.description)
+        assertFalse(overviewOnly.descriptionIsFallback)
+        assertFalse(overviewOnly.descriptionConfirmedEmpty)
+
+        val blankOverview = read("""<script id="__NEXT_DATA__">{"props":{"pageProps":{"context":{"basicInfo":{"summary":" Summary. "},"structuredContent":{"modules":[{"type":"text","text":"<p><br></p>"}]}}}}}</script>""")
+        assertEquals("Summary.", blankOverview.description)
+    }
+
+    @Test
+    fun `scraping the organizer through the entry point fills the description of an event linked on eventbrite ie`() {
+        val web = FakeWeb(mapOf(finalFinalEvent to FakeWeb.fixture("eventbrite-final-final-event.html")))
+        val result = scrape(ScrapeRequest("o", "final_final", SourceField.EVENTBRITE, finalFinal.toString(), Instant.parse("2026-12-01T00:00:00Z")), web, organizerPage(FakeWeb.fixture("eventbrite-final-final.json")))
+        assertEquals(Source.EVENTBRITE, result.source)
+        val event = result.events.single()
+        assertTrue(checkNotNull(event.description).startsWith("Final_final_Meetup_01 je srečanje"))
+        assertEquals("eventbrite-2007538752450", event.externalId)
+        assertEquals(listOf(finalFinalEvent), web.asked)
+    }
+
+    // A browser that shows [nextData] as the organizer's page: navigate, wait for the script, read it
+    private fun organizerPage(nextData: String) = object : Pages {
+        override fun <T> use(work: (Page) -> T): T {
+            val locator = Proxy.newProxyInstance(javaClass.classLoader, arrayOf(Locator::class.java)) { self, method, _ ->
+                when (method.name) {
+                    "first" -> self
+                    "innerHTML" -> nextData
+                    else -> null
+                }
+            } as Locator
+            val page = Proxy.newProxyInstance(javaClass.classLoader, arrayOf(Page::class.java)) { _, method, _ ->
+                if (method.name == "locator") locator else null
+            } as Page
+            return work(page)
+        }
+    }
+
+    @Test
+    fun `takes an event's page on the sites Eventbrite runs, not any other eventbrite name`() {
+        listOf(
+            "https://www.eventbrite.com/e/x-1", "https://www.eventbrite.ie/e/x-1", "https://eventbrite.co.uk/e/x-1",
+            "https://www.eventbrite.com.au/e/x-1", "https://www.eventbrite.de/e/x-1", "https://WWW.EVENTBRITE.SE/e/x-1",
+            "https://www.eventbrite.co/e/x-1", "https://www.eventbrite.com.pe/e/x-1",
+        ).forEach { assertTrue(EventbriteParser.onEventbrite(URI(it)), it) }
+        listOf(
+            "http://www.eventbrite.ie/e/x-1", "https://eventbrite.ie.example.org/e/x-1", "https://noteventbrite.ie/e/x-1",
+            "https://example.org/eventbrite.ie", "https://eventbrite.com.example/e/x-1", "https://www.eventbrite.example.org/e/x-1",
+            "https://www.eventbrite.xyz/e/x-1", "https://www.eventbrite.ru/e/x-1", "https://www.eventbrite.io/e/x-1",
+            "https://www.eventbrite.com.co/e/x-1", "https://evil.eventbrite.ie/e/x-1", "https://user@www.eventbrite.ie.evil.example/e/x-1",
+        ).forEach { assertFalse(EventbriteParser.onEventbrite(URI(it)), it) }
     }
 
     @Test
