@@ -46,20 +46,29 @@ object EventbriteParser : Parser {
     }
 
     /**
-     * Eventbrite writes an event's URL on the domain of the visitor's country (eventbrite.ie, .co.uk, .de, ...), not
-     * the organizer page's, so an event's own page is on any of them.
+     * Eventbrite writes an event's URL on the domain of the visitor's country, not the organizer page's, so an event's
+     * own page is on any of these: the sites Eventbrite runs, which each answer with Eventbrite's own (checked
+     * 2026-12-30: its footer's countries, and the sites that answer as Eventbrite, www. or not). Any other
+     * eventbrite.<tld> may be anyone's, so none is fetched.
      */
-    private val eventbriteHost = Regex("""(?:[a-z0-9-]+\.)*eventbrite\.(?:[a-z]{2,3}|(?:com?|org)\.[a-z]{2})""")
+    private val eventbriteHosts = setOf(
+        "eventbrite.com", "eventbrite.ie", "eventbrite.co.uk", "eventbrite.com.au", "eventbrite.ca", "eventbrite.de",
+        "eventbrite.es", "eventbrite.fr", "eventbrite.it", "eventbrite.nl", "eventbrite.at", "eventbrite.be",
+        "eventbrite.ch", "eventbrite.dk", "eventbrite.fi", "eventbrite.se", "eventbrite.pt", "eventbrite.sg",
+        "eventbrite.hk", "eventbrite.com.ar", "eventbrite.com.br", "eventbrite.cl", "eventbrite.co", "eventbrite.com.mx",
+        "eventbrite.com.pe", "eventbrite.co.nz",
+    )
 
-    internal fun onEventbrite(url: URI) = url.scheme == "https" && eventbriteHost.matches((url.host ?: "").lowercase())
+    internal fun onEventbrite(url: URI) = url.scheme == "https" && on(url, *eventbriteHosts.toTypedArray())
 
-    /** What an event's own page says: its text, or null where it has the page's content and the content has none */
+    /** What an event's own page says: its text, or null where it says it has none */
     private data class Detail(val text: String?)
 
     /**
-     * A rate-limited organizer keeps all its listings and waits until the next scrape for more detail. A page that
-     * loaded with its content but no text, not even a summary, is the organizer giving none (confirmed empty); one
-     * that didn't load or isn't an event's page isn't, and keeps what an earlier scrape found.
+     * A rate-limited organizer keeps all its listings and waits until the next scrape for more detail. A page whose
+     * overview or summary has text gives it, whichever the other says. One that says outright that both are empty is
+     * the organizer giving none (confirmed empty); one that didn't load, or lacks either field, may only be
+     * incomplete, and keeps what an earlier scrape found.
      */
     internal fun withDescriptions(events: List<ScrapedEvent>, fetch: (URI) -> Document): List<ScrapedEvent> {
         var rateLimited = false
@@ -88,11 +97,17 @@ object EventbriteParser : Parser {
         val data = page.selectFirst("script#__NEXT_DATA__")?.data() ?: return null
         val context = Web.MAPPER.readTree(data).path("props").path("pageProps").path("context")
         val modules = context.path("structuredContent").path("modules")
-        if (!context.path("basicInfo").isObject || !modules.isArray) return null
-        val blocks = modules.values()
+        val summary = context.path("basicInfo").path("summary")
+        val overview = modules.values()
             .filter { it.text("type") == "text" }
             .mapNotNull { it.text("text")?.let { html -> EventText.description(Jsoup.parseBodyFragment(html).body()) } }
-        return Detail(blocks.joinToString("\n\n").ifBlank { context.path("basicInfo").text("summary")?.trim()?.ifBlank { null } })
+            .joinToString("\n\n").ifBlank { null }
+        val text = overview ?: summary.takeIf { it.isString }?.stringValue()?.trim()?.ifBlank { null }
+        return when {
+            text != null -> Detail(text)
+            modules.isArray && summary.isString -> Detail(null)
+            else -> null
+        }
     }
 
     /** The events in the organizer page's `__NEXT_DATA__`, [raw]; fails on invalid JSON and on the bot check */

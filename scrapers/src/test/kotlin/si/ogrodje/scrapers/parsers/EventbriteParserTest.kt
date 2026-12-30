@@ -89,22 +89,49 @@ class EventbriteParserTest {
     }
 
     @Test
-    fun `a page with no overview and no summary is the organizer giving none, one that isn't an event's page isn't`() {
+    fun `a page with no overview and no summary is the organizer giving none, one that is incomplete or isn't an event's page isn't`() {
         val none = EventbriteParser.events(finalFinal, FakeWeb.fixture("eventbrite-final-final.json")).single()
-        val empty = EventbriteParser.withDescriptions(listOf(none)) { Jsoup.parse(FakeWeb.fixture("eventbrite-no-description-event.html")) }.single()
+        fun read(page: String) = EventbriteParser.withDescriptions(listOf(none)) { Jsoup.parse(page) }.single()
+
+        val empty = read(FakeWeb.fixture("eventbrite-no-description-event.html"))
         assertNull(empty.description)
         assertTrue(empty.descriptionIsFallback)
         assertTrue(empty.descriptionConfirmedEmpty)
 
-        listOf("<html><body>Are you a human?</body></html>", """<script id="__NEXT_DATA__">{"props":{"pageProps":{}}}</script>""").forEach { page ->
-            val unknown = EventbriteParser.withDescriptions(listOf(none)) { Jsoup.parse(page) }.single()
-            assertNull(unknown.description)
+        listOf(
+            "<html><body>Are you a human?</body></html>",
+            """<script id="__NEXT_DATA__">{"props":{"pageProps":{}}}</script>""",
+            // A summary that's empty where the overview isn't there at all, and the other way round: incomplete, not empty
+            """<script id="__NEXT_DATA__">{"props":{"pageProps":{"context":{"basicInfo":{"summary":""}}}}}</script>""",
+            """<script id="__NEXT_DATA__">{"props":{"pageProps":{"context":{"structuredContent":{"modules":[]}}}}}</script>""",
+        ).forEach { page ->
+            val unknown = read(page)
+            assertNull(unknown.description, page)
             assertTrue(unknown.descriptionIsFallback)
-            assertFalse(unknown.descriptionConfirmedEmpty)
+            assertFalse(unknown.descriptionConfirmedEmpty, page)
         }
         val failed = EventbriteParser.withDescriptions(listOf(none)) { throw WebException(503, "Unavailable") }.single()
         assertTrue(failed.descriptionIsFallback)
         assertFalse(failed.descriptionConfirmedEmpty)
+    }
+
+    @Test
+    fun `a positive summary or overview is read whichever the page lacks the other of`() {
+        val none = EventbriteParser.events(finalFinal, FakeWeb.fixture("eventbrite-final-final.json")).single()
+        fun read(page: String) = EventbriteParser.withDescriptions(listOf(none)) { Jsoup.parse(page) }.single()
+
+        val summaryOnly = read(FakeWeb.fixture("eventbrite-no-modules-event.html"))
+        assertEquals("Prvo srečanje grafičnih oblikovalcev. Vstop je brezplačen.", summaryOnly.description)
+        assertFalse(summaryOnly.descriptionIsFallback)
+        assertFalse(summaryOnly.descriptionConfirmedEmpty)
+
+        val overviewOnly = read("""<script id="__NEXT_DATA__">{"props":{"pageProps":{"context":{"structuredContent":{"modules":[{"type":"text","text":"<p>Overview.</p>"}]}}}}}</script>""")
+        assertEquals("Overview.", overviewOnly.description)
+        assertFalse(overviewOnly.descriptionIsFallback)
+        assertFalse(overviewOnly.descriptionConfirmedEmpty)
+
+        val blankOverview = read("""<script id="__NEXT_DATA__">{"props":{"pageProps":{"context":{"basicInfo":{"summary":" Summary. "},"structuredContent":{"modules":[{"type":"text","text":"<p><br></p>"}]}}}}}</script>""")
+        assertEquals("Summary.", blankOverview.description)
     }
 
     @Test
@@ -136,14 +163,17 @@ class EventbriteParserTest {
     }
 
     @Test
-    fun `takes an event's page on any of Eventbrite's country domains, not a look-alike`() {
+    fun `takes an event's page on the sites Eventbrite runs, not any other eventbrite name`() {
         listOf(
             "https://www.eventbrite.com/e/x-1", "https://www.eventbrite.ie/e/x-1", "https://eventbrite.co.uk/e/x-1",
-            "https://www.eventbrite.com.au/e/x-1", "https://www.eventbrite.de/e/x-1", "https://WWW.EVENTBRITE.SI/e/x-1",
+            "https://www.eventbrite.com.au/e/x-1", "https://www.eventbrite.de/e/x-1", "https://WWW.EVENTBRITE.SE/e/x-1",
+            "https://www.eventbrite.co/e/x-1", "https://www.eventbrite.com.pe/e/x-1",
         ).forEach { assertTrue(EventbriteParser.onEventbrite(URI(it)), it) }
         listOf(
             "http://www.eventbrite.ie/e/x-1", "https://eventbrite.ie.example.org/e/x-1", "https://noteventbrite.ie/e/x-1",
             "https://example.org/eventbrite.ie", "https://eventbrite.com.example/e/x-1", "https://www.eventbrite.example.org/e/x-1",
+            "https://www.eventbrite.xyz/e/x-1", "https://www.eventbrite.ru/e/x-1", "https://www.eventbrite.io/e/x-1",
+            "https://www.eventbrite.com.co/e/x-1", "https://evil.eventbrite.ie/e/x-1", "https://user@www.eventbrite.ie.evil.example/e/x-1",
         ).forEach { assertFalse(EventbriteParser.onEventbrite(URI(it)), it) }
     }
 
