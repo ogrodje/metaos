@@ -230,6 +230,38 @@ class EventsTest @Autowired constructor(
     }
 
     @Test
+    fun `a refresh gives an imported event the description it lacked, in place, without touching staff's corrections`() {
+        val by = organisation("Eventbrite refresh test")
+        val id = "eventbrite-2007538752450"
+        val start = Instant.parse("2027-01-13T18:00:00Z")
+        // As the scraper first found it (OG-171): its page on eventbrite.ie wasn't read, so no text and a fallback
+        val first = FoundEvent("EVENTBRITE", id, "https://www.eventbrite.com/o/final-final-122087418229", "Final_final_Meetup_01",
+            start, start, description = null, eventUrl = "https://www.eventbrite.ie/e/final-final-meetup-01-tickets-2007538752450",
+            locationName = "Pritličje", locationAddress = "Mestni trg 2, 1000 Ljubljana", descriptionIsFallback = true)
+        assertEquals(FoundCounts(1, 0), keep(by, listOf(first)))
+        val saved = eventsMCP.list(organisationId = by, from = "2027-01-01").single()
+        assertNull(saved.description)
+        assertEquals(FoundCounts(0, 0), keep(by, listOf(first)))
+
+        val read = first.copy(description = "Prvo srečanje.\n\nVstop je brezplačen, prijava pa obvezna.", descriptionIsFallback = false)
+        assertEquals(FoundCounts(0, 1), keep(by, listOf(read)))
+        val refreshed = eventsMCP.list(organisationId = by, from = "2027-01-01").single()
+        assertEquals(saved.id, refreshed.id)
+        assertEquals("Prvo srečanje.\n\nVstop je brezplačen, prijava pa obvezna.", refreshed.description)
+        assertEquals(listOf(start, first.eventUrl, "Pritličje", "Mestni trg 2, 1000 Ljubljana"),
+            listOf(refreshed.start, refreshed.url, refreshed.locationName, refreshed.locationAddress))
+        assertEquals(FoundCounts(0, 0), keep(by, listOf(read)))
+        assertEquals(FoundCounts(0, 0), keep(by, listOf(first)))
+
+        eventsMCP.update(checkNotNull(saved.id), description = "Staff's text", registrationUrl = "https://example.org/signup")
+        assertEquals(FoundCounts(0, 1), keep(by, listOf(read.copy(description = "Revised overview"))))
+        val overridden = eventsMCP.list(organisationId = by, from = "2027-01-01").single()
+        assertEquals("Staff's text", overridden.description)
+        assertEquals("https://example.org/signup", overridden.registrationUrl)
+        assertEquals(1, eventsMCP.list(organisationId = by, from = "2027-01-01").size)
+    }
+
+    @Test
     fun `the team adds its own events, by days or times in Ljubljana`() {
         val by = organisation("Manual Test")
         val created = eventsMCP.create(by, "Ogrodje meetup", start = "2030-03-05T18:00", end = "2030-03-05T21:00", url = "https://ogrodje.si")

@@ -45,14 +45,29 @@ object EventbriteParser : Parser {
         return withDescriptions(events(url, raw)) { context.web.document(it) }
     }
 
-    /** A rate-limited organizer keeps all its listings and waits until the next scrape for more detail. */
+    /**
+     * Eventbrite writes an event's URL on the domain of the visitor's country (eventbrite.ie, .co.uk, .de, ...), not
+     * the organizer page's, so an event's own page is on any of them.
+     */
+    private val eventbriteHost = Regex("""(?:[a-z0-9-]+\.)*eventbrite\.(?:[a-z]{2,3}|(?:com?|org)\.[a-z]{2})""")
+
+    internal fun onEventbrite(url: URI) = url.scheme == "https" && eventbriteHost.matches((url.host ?: "").lowercase())
+
+    /** What an event's own page says: its text, or null where it has the page's content and the content has none */
+    private data class Detail(val text: String?)
+
+    /**
+     * A rate-limited organizer keeps all its listings and waits until the next scrape for more detail. A page that
+     * loaded with its content but no text, not even a summary, is the organizer giving none (confirmed empty); one
+     * that didn't load or isn't an event's page isn't, and keeps what an earlier scrape found.
+     */
     internal fun withDescriptions(events: List<ScrapedEvent>, fetch: (URI) -> Document): List<ScrapedEvent> {
         var rateLimited = false
         return events.map { event ->
             if (!event.description.isNullOrBlank()) return@map event
             val url = URI(event.eventUrl!!)
-            val description = if (rateLimited || url.scheme != "https" || !on(url, "eventbrite.com")) null else try {
-                detailDescription(fetch(url))
+            val detail = if (rateLimited || !onEventbrite(url)) null else try {
+                detail(fetch(url))
             } catch (e: WebException) {
                 rateLimited = e.status == 429
                 null
@@ -61,17 +76,23 @@ object EventbriteParser : Parser {
             } catch (_: JacksonException) {
                 null
             }
-            event.copy(description = description, descriptionIsFallback = description == null)
+            event.copy(
+                description = detail?.text,
+                descriptionIsFallback = detail?.text == null,
+                descriptionConfirmedEmpty = detail != null && detail.text == null,
+            )
         }
     }
 
-    private fun detailDescription(page: Document): String? {
+    private fun detail(page: Document): Detail? {
         val data = page.selectFirst("script#__NEXT_DATA__")?.data() ?: return null
         val context = Web.MAPPER.readTree(data).path("props").path("pageProps").path("context")
-        val blocks = context.path("structuredContent").path("modules").values()
+        val modules = context.path("structuredContent").path("modules")
+        if (!context.path("basicInfo").isObject || !modules.isArray) return null
+        val blocks = modules.values()
             .filter { it.text("type") == "text" }
             .mapNotNull { it.text("text")?.let { html -> EventText.description(Jsoup.parseBodyFragment(html).body()) } }
-        return blocks.joinToString("\n\n").ifBlank { context.path("basicInfo").text("summary")?.trim()?.ifBlank { null } }
+        return Detail(blocks.joinToString("\n\n").ifBlank { context.path("basicInfo").text("summary")?.trim()?.ifBlank { null } })
     }
 
     /** The events in the organizer page's `__NEXT_DATA__`, [raw]; fails on invalid JSON and on the bot check */
